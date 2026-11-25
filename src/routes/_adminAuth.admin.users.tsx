@@ -102,7 +102,7 @@ function AdminUsersPage() {
         toast.success("User updated");
       } else {
         await adminResources.users.create(body);
-        setBanner(`Invite sent to ${form.email}. Account expires in 48 hours if not activated.`);
+        setBanner(`Invite sent to ${form.email}. If they do not sign in within 48 hours, the account is switched off and you can add them again to send a new invite.`);
         toast.success("User created");
       }
       setOpen(false);
