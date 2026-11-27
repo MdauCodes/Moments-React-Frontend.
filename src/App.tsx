@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { RESTAURANT_PORTAL_ENABLED } from "@/lib/siteFeatures";
 import { MustReloadPrompt } from "@/components/MustReloadPrompt";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -97,6 +98,7 @@ const AccountWishlistPage = lazy(() => import("@/routes/account.wishlist"));
 const AccountBusinessPage = lazy(() => import("@/routes/account.business"));
 // Restaurant portal (handover doc 15 §16-§18): restaurant people are ordinary customers; the
 // store checks every permission. /restaurant/join is public (the emailed code is the proof).
+const RestaurantComingSoonPage = lazy(() => import("@/routes/restaurant.coming-soon"));
 const RestaurantJoinPage = lazy(() => import("@/routes/restaurant.join"));
 const RestaurantSetupPage = lazy(() => import("@/routes/restaurant.setup"));
 const RestaurantHomePage = lazy(() => import("@/routes/restaurant.index"));
@@ -320,18 +322,28 @@ export default function App() {
                     <Route path="/account/business" element={<AccountBusinessPage />} />
                     <Route path="/account/merchant" element={<AccountMerchantPage />} />
 
-                    {/* Restaurant portal */}
-                    <Route path="/restaurant" element={<RestaurantHomePage />} />
-                    <Route path="/restaurant/join" element={<RestaurantJoinPage />} />
-                    <Route path="/restaurant/setup" element={<RestaurantSetupPage />} />
-                    <Route path="/restaurant/team" element={<RestaurantTeamPage />} />
-                    <Route path="/restaurant/catalogue" element={<RestaurantCataloguePage />} />
-                    <Route path="/restaurant/browse" element={<RestaurantBrowsePage />} />
-                    <Route path="/restaurant/orders" element={<RestaurantOrdersPage />} />
-                    <Route path="/restaurant/orders/:orderId" element={<RestaurantPoPage />} />
-                    <Route path="/restaurant/order" element={<RestaurantOrderPage />} />
-                    <Route path="/restaurant/statement" element={<RestaurantStatementPage />} />
-                    <Route path="/restaurant/credit-application" element={<RestaurantCreditApplicationPage />} />
+                    {/* Restaurant portal (off while RESTAURANT_PORTAL_ENABLED is false: every
+                        /restaurant address shows the coming-soon page instead) */}
+                    {RESTAURANT_PORTAL_ENABLED ? (
+                      <>
+                      <Route path="/restaurant" element={<RestaurantHomePage />} />
+                      <Route path="/restaurant/join" element={<RestaurantJoinPage />} />
+                      <Route path="/restaurant/setup" element={<RestaurantSetupPage />} />
+                      <Route path="/restaurant/team" element={<RestaurantTeamPage />} />
+                      <Route path="/restaurant/catalogue" element={<RestaurantCataloguePage />} />
+                      <Route path="/restaurant/browse" element={<RestaurantBrowsePage />} />
+                      <Route path="/restaurant/orders" element={<RestaurantOrdersPage />} />
+                      <Route path="/restaurant/orders/:orderId" element={<RestaurantPoPage />} />
+                      <Route path="/restaurant/order" element={<RestaurantOrderPage />} />
+                      <Route path="/restaurant/statement" element={<RestaurantStatementPage />} />
+                      <Route path="/restaurant/credit-application" element={<RestaurantCreditApplicationPage />} />
+                      </>
+                    ) : (
+                      <>
+                        <Route path="/restaurant" element={<RestaurantComingSoonPage />} />
+                        <Route path="/restaurant/*" element={<RestaurantComingSoonPage />} />
+                      </>
+                    )}
 
                     {/* Admin — no auth. Wrapped (together with the auth-required block below) in
                         one Suspense boundary — every admin route is now a lazy chunk, see the

@@ -31,6 +31,7 @@ import { orderStore, type CustomerOrder } from "@/services/orderStore";
 import { profileStore, type CustomerProfile } from "@/services/profileStore";
 import { referralStore, type ReferralWallet } from "@/services/referralStore";
 import { restaurantApi, type MyRestaurant } from "@/services/restaurantApi";
+import { RESTAURANT_PORTAL_ENABLED } from "@/lib/siteFeatures";
 
 function fmt(n: number) {
   return new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 0 }).format(n);
@@ -67,7 +68,7 @@ function DashboardPage() {
       setProfile(p);
     });
     referralStore.getWallet().then(setWallet).catch(() => undefined);
-    restaurantApi.mine().then(setRestaurant).catch(() => undefined);
+    if (RESTAURANT_PORTAL_ENABLED) restaurantApi.mine().then(setRestaurant).catch(() => undefined);
   }, []);
 
   const defaultAddress = (profile?.addresses ?? []).find((a) => a.isDefault) ?? profile?.addresses?.[0];

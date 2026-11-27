@@ -10,3 +10,12 @@
  * live chats list.
  */
 export const WEBSITE_CHAT_ENABLED = false;
+
+/**
+ * RESTAURANT_PORTAL_ENABLED — the restaurant portal (/restaurant and everything under it: join,
+ * setup, team, catalogue, orders, POs, statement, credit application). Off since 27 Nov 2026 by the
+ * owner's word while the feature is corrected: every /restaurant address shows a "coming soon"
+ * page, the dashboard no longer links into the portal, and nothing in the portal is reachable.
+ * Flip back to true once the corrections are done and tested.
+ */
+export const RESTAURANT_PORTAL_ENABLED = false;
