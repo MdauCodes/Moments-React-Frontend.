@@ -20,16 +20,14 @@ import {
   portalColors as c,
 } from "@/components/restaurant/portalUi";
 import { randomWhatsAppNumber } from "@/data/products";
-import { restaurantApi, type HeadRequestRow, type MyCatalogue } from "@/services/restaurantApi";
+import { restaurantApi, type MyCatalogue, type NominationRow } from "@/services/restaurantApi";
 import {
   describeChange,
-  describeHeadRequest,
   firstName,
   isHeadRole,
   isPoClosed,
   creditUsedPct,
   kes,
-  ruleText,
   shortDate,
   splitTeam,
 } from "@/lib/restaurantPortal";
@@ -50,7 +48,8 @@ function HomeBody() {
   const isHead = isHeadRole(restaurant.myRole);
   const team = splitTeam(restaurant.members, restaurant.invites);
   const [catalogue, setCatalogue] = useState<MyCatalogue | null>(null);
-  const [headRequests, setHeadRequests] = useState<HeadRequestRow[]>([]);
+  const [waitingNominations, setWaitingNominations] = useState<NominationRow[]>([]);
+  const isOwner = restaurant.myRole === "OWNER";
 
   useEffect(() => {
     let live = true;
@@ -58,14 +57,16 @@ function HomeBody() {
       .catalogue()
       .then((cat) => live && setCatalogue(cat))
       .catch(() => undefined);
-    restaurantApi
-      .headRequests()
-      .then((rows) => live && setHeadRequests(rows.filter((r) => r.status === "PENDING")))
-      .catch(() => undefined);
+    if (isOwner) {
+      restaurantApi
+        .nominations()
+        .then((rows) => live && setWaitingNominations(rows.filter((r) => r.status === "PENDING")))
+        .catch(() => undefined);
+    }
     return () => {
       live = false;
     };
-  }, []);
+  }, [isOwner]);
 
   const nextChange = catalogue?.upcoming[0];
   const greeting = me ? `Hello ${firstName(me.name)}` : "Welcome";
@@ -95,7 +96,7 @@ function HomeBody() {
           Moments prices it for you.
         </Muted>
 
-        <HomeOrders isHead={isHead} rule={restaurant.approvalRule} />
+        <HomeOrders isHead={isHead} />
 
         <HomeMoney />
         <BalanceCard />
@@ -153,17 +154,20 @@ function HomeBody() {
             </Link>
           </div>
           <Muted>
-            {team.heads.length} {team.heads.length === 1 ? "head" : "heads"} · {team.staff.length}{" "}
-            staff. Rule: {ruleText(restaurant.approvalRule)}.
+            {team.approvers.length} nominated{" "}
+            {team.approvers.length === 1 ? "approver" : "approvers"} · {team.preparers.length}{" "}
+            {team.preparers.length === 1 ? "preparer" : "preparers"}. The owner approves every PO
+            unless a nominated approver does.
           </Muted>
-          {headRequests.length > 0 && (
-            <div className="mt-2 flex flex-col gap-1.5">
-              {headRequests.map((r) => (
-                <div key={r.id} className="flex items-start justify-between gap-2 text-[13.5px]">
-                  <span className="min-w-0 first-letter:uppercase">{describeHeadRequest(r)}</span>
-                  <Pill tone="wait">With Moments</Pill>
-                </div>
-              ))}
+          {waitingNominations.length > 0 && (
+            <div className="mt-2 flex items-start justify-between gap-2 text-[13.5px]">
+              <span>
+                {waitingNominations.length} proposed{" "}
+                {waitingNominations.length === 1 ? "approver" : "approvers"} waiting for you
+              </span>
+              <Link to="/restaurant/team" className="font-semibold underline" style={{ color: c.green }}>
+                Decide
+              </Link>
             </div>
           )}
         </PortalCard>
@@ -197,7 +201,7 @@ function HomeBody() {
  * head, or the person who placed it) and the rest in progress. Until the store has POs (step 4),
  * both boxes say what will appear there.
  */
-function HomeOrders({ isHead, rule }: { isHead: boolean; rule: string }) {
+function HomeOrders({ isHead }: { isHead: boolean }) {
   const { rows } = usePurchaseOrders();
   if (!Array.isArray(rows)) {
     return (
@@ -205,11 +209,11 @@ function HomeOrders({ isHead, rule }: { isHead: boolean; rule: string }) {
         {isHead && (
           <PortalCard aria-labelledby="h-approve">
             <h2 id="h-approve" className="text-[18px] font-bold">
-              For you to sign
+              For you to approve
             </h2>
             <ComingSoon
               title="Nothing waiting yet"
-              text={`When your staff place orders, they wait here until ${ruleText(rule)}. You'll download each purchase order, sign it with the other heads, and upload the signed copy.`}
+              text="When a preparer makes a PO, it waits here for you. Approve it on screen, or print it, sign it and upload a signed copy."
             />
           </PortalCard>
         )}
@@ -222,7 +226,7 @@ function HomeOrders({ isHead, rule }: { isHead: boolean; rule: string }) {
           ) : (
             <ComingSoon
               title="Purchase orders open soon"
-              text="Each order will show where it is: waiting for the signed copy, being prepared, waiting for Moments' final signature, or on its way."
+              text="Each order will show where it is: waiting for approval, being prepared, waiting for Moments' final signature, or on its way."
             />
           )}
         </PortalCard>
@@ -237,10 +241,10 @@ function HomeOrders({ isHead, rule }: { isHead: boolean; rule: string }) {
       {mine.length === 0 && isHead && (
         <PortalCard aria-labelledby="h-approve">
           <h2 id="h-approve" className="text-[18px] font-bold">
-            For you to sign
+            For you to approve
           </h2>
           <Muted>
-            Nothing is waiting for you: no PO needs your signature or payment right now.
+            Nothing is waiting for you: no PO needs your approval or payment right now.
           </Muted>
         </PortalCard>
       )}

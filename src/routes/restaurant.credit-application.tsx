@@ -79,7 +79,7 @@ function ApplicationBody() {
       <PortalCard className="max-w-xl">
         <h1 className="text-[22px] font-bold">Apply for credit</h1>
         <Muted className="mt-2">
-          Only your restaurant's contact person or heads can apply for credit. Ask one of them.
+          Only your restaurant's owner or a nominated approver can apply for credit. Ask one of them.
         </Muted>
       </PortalCard>
     );

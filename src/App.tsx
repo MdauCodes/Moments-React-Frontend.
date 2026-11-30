@@ -100,6 +100,8 @@ const AccountBusinessPage = lazy(() => import("@/routes/account.business"));
 // store checks every permission. /restaurant/join is public (the emailed code is the proof).
 const RestaurantComingSoonPage = lazy(() => import("@/routes/restaurant.coming-soon"));
 const RestaurantJoinPage = lazy(() => import("@/routes/restaurant.join"));
+const RestaurantSignInPage = lazy(() => import("@/routes/restaurant.sign-in"));
+const RestaurantOpenAccountPage = lazy(() => import("@/routes/restaurant.open-account"));
 const RestaurantSetupPage = lazy(() => import("@/routes/restaurant.setup"));
 const RestaurantHomePage = lazy(() => import("@/routes/restaurant.index"));
 const RestaurantTeamPage = lazy(() => import("@/routes/restaurant.team"));
@@ -328,6 +330,8 @@ export default function App() {
                       <>
                       <Route path="/restaurant" element={<RestaurantHomePage />} />
                       <Route path="/restaurant/join" element={<RestaurantJoinPage />} />
+                      <Route path="/restaurant/sign-in" element={<RestaurantSignInPage />} />
+                      <Route path="/restaurant/open-account" element={<RestaurantOpenAccountPage />} />
                       <Route path="/restaurant/setup" element={<RestaurantSetupPage />} />
                       <Route path="/restaurant/team" element={<RestaurantTeamPage />} />
                       <Route path="/restaurant/catalogue" element={<RestaurantCataloguePage />} />

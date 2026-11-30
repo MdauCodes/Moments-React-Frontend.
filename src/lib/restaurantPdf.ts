@@ -277,7 +277,7 @@ export async function buildCataloguePdf(
   const steps = [
     `Sign in to ${restaurant}'s page on the Moments website (the last page has the link and a code to scan).`,
     "Choose from your catalogue: every order is placed at the prices in this catalogue.",
-    "Your heads sign the purchase order: download it, sign, scan and upload it. Moments then prepares your order.",
+    "A preparer makes the purchase order and the owner or a nominated approver approves it (sign and upload a scan, or press Approve). Moments then prepares your order.",
     "Need something that isn't here? Browse the products and add them to a quote request; Moments prices them for you.",
     "Prices stay until Moments changes them, and you are told at least 14 days before a change starts.",
   ];

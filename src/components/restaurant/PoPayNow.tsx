@@ -159,7 +159,7 @@ export function PoPayNow({
       <Muted className="mt-1">
         {mode === "topup"
           ? "Moments changed this order and its total went up. Pay the difference and it goes on."
-          : "Your heads have approved it. Once it is paid, it goes to Moments."}
+          : "It has been approved. Once it is paid, it goes to Moments."}
       </Muted>
       {money && mode === "pay" && money.balanceApplied > 0 && (
         <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-[14px] tabular-nums">

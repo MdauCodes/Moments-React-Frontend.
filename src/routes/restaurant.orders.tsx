@@ -38,8 +38,8 @@ function OrdersBody() {
           <PortalButtonLink to="/restaurant/order">New order</PortalButtonLink>
         </div>
         <Muted>
-          Your purchase orders at your catalogue prices. Each one is printed, signed by your heads,
-          and the signed copy uploaded here; then Moments prepares it.
+          Your purchase orders at your catalogue prices. A preparer makes each one, and the owner or a
+          nominated approver approves it, on paper or on screen; then Moments prepares it.
         </Muted>
       </div>
 

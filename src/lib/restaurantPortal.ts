@@ -197,7 +197,7 @@ export function joinNeedsNames(message: string): boolean {
 
 /** Only ever go back to a restaurant page; anything else becomes the portal's home. */
 export function safeNext(next: string | null | undefined): string {
-  return next && /^/restaurant(/|?|$)/.test(next) ? next : "/restaurant";
+  return next && /^\/restaurant(\/|\?|$)/.test(next) ? next : "/restaurant";
 }
 
 /** Seconds a person waits before asking for another sign-in code. */
@@ -391,7 +391,7 @@ export function poStageExplain(
         };
       }
       return {
-        text: `Waiting for the owner or a nominated approver. Print it, sign it (Prepared by, Approved by) and upload a clear scan or photo, or let the owner or an approver press Approve here. Moments doesn't see a PO until it is approved.`,
+        text: `Waiting for the owner or a nominated approver. Print it, sign it (Prepared by, Approved by) and upload a clear scan or photo, or let the owner or an approver press Approve here. Moments doesn't see a PO until it is approved. Once it is, ${credit ? "it goes on your credit account and to Moments." : "you pay and it goes to Moments."}`,
       };
     case "AWAITING_CALLBACK":
       return {
@@ -531,9 +531,7 @@ export function approvedLine(s: StampLike | null | undefined): string {
 export function canApproveOnScreen(
   po: { canApprove?: boolean; stage: string },
   role: RestaurantRole | null | undefined,
-  codeApprovalHidden = true,
 ): boolean {
-  if (!codeApprovalHidden) return false;
   if (po.canApprove !== undefined) return po.canApprove;
   return isHeadRole(role) && po.stage === "AWAITING_SIGNED_COPY";
 }

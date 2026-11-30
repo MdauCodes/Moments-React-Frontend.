@@ -113,7 +113,7 @@ function DashboardPage() {
       ? [{ key: "restaurant" as const, label: "Restaurant portal", icon: UtensilsCrossed, to: "/restaurant" }]
       : []),
   ];
-  const restaurantSetupPending = restaurant?.myRole === "OWNER" && !restaurant.headsLocked;
+  const restaurantSetupPending = restaurant?.myRole === "OWNER" && !restaurant.setupFinished;
 
   return (
     <ProtectedRoute>
@@ -159,7 +159,7 @@ function DashboardPage() {
                   <p className="font-display text-lg">{restaurant.businessName}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {restaurantSetupPending
-                      ? "Finish setting up your restaurant: add the heads who approve orders and invite your staff."
+                      ? "Finish setting up your restaurant: add who prepares your POs and who else may approve them."
                       : "Your restaurant account: your catalogue at your own prices, your team and your orders with Moments."}
                   </p>
                 </div>

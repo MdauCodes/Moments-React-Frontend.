@@ -30,7 +30,6 @@ import {
   groupByCategory,
   kes,
   orderSummary,
-  ruleText,
   type DeliveryDraft,
 } from "@/lib/restaurantPortal";
 
@@ -315,8 +314,8 @@ function OrderBody() {
           )}
           <Muted className="mt-2 text-[12.5px]">
             {pay === "CREDIT"
-              ? `Nothing to pay: once your heads approve it, it goes on your credit account, due ${live?.paymentTermsDays ?? restaurant.paymentTermsDays ?? 30} days after delivery.`
-              : "Nothing is charged now. Once your heads approve it (the signed copy is uploaded), you pay and it goes to Moments. Any balance Moments holds for you is used first."}
+              ? `Nothing to pay: once it is approved, it goes on your credit account, due ${live?.paymentTermsDays ?? restaurant.paymentTermsDays ?? 30} days after delivery.`
+              : "Nothing is charged now. Once the owner or a nominated approver approves it, you pay and it goes to Moments. Any balance Moments holds for you is used first."}
           </Muted>
         </PortalCard>
 
@@ -330,8 +329,8 @@ function OrderBody() {
           className="rounded-[12px] p-3.5 text-[14px] leading-relaxed"
           style={{ background: "#FFF8E6", border: "1px solid #F2DFA6" }}
         >
-          <strong>Next:</strong> you get a PO number. Download the PO, have it signed (
-          {ruleText(restaurant.approvalRule)}), and upload the signed copy: that approves it.{" "}
+          <strong>Next:</strong> you get a PO number. The owner or a nominated approver approves it: print and sign it and upload a clear scan
+          or photo, or press Approve on screen.{" "}
           {pay === "CREDIT"
             ? "It then goes on your credit account and to Moments."
             : "Then you pay, and it goes to Moments."}{" "}

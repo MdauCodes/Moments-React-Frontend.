@@ -5,21 +5,24 @@ import assert from "node:assert/strict";
 import {
   badgeLetters,
   brandColor,
-  checkPassword,
-  classifyJoinError,
   cleanCode,
   describeChange,
-  describeHeadRequest,
   filterLines,
   groupByCategory,
-  headRequestProblem,
-  headRequestStatus,
+  joinNeedsNames,
+  preparedLine,
+  approvedLine,
+  canApproveOnScreen,
+  quoteStageText,
+  resendWait,
+  roleLabel,
+  safeNext,
+  signInCodeMessage,
   kes,
   priceRequestStatus,
   setupDoneSentence,
   splitTeam,
   textOn,
-  type HeadRequestDraft,
   type PortalInvite,
   type PortalMember,
 } from "./restaurantPortal.ts";
@@ -43,12 +46,13 @@ const invite = (over: Partial<PortalInvite>): PortalInvite => ({
 });
 
 describe("splitTeam", () => {
-  it("puts the owner first among heads, then joined heads, then pending head invites", () => {
-    const { heads, staff } = splitTeam(
+  it("groups the owner, nominated approvers and preparers; confirmed people first", () => {
+    const { owners, approvers, preparers } = splitTeam(
       [
         member({ id: "a", name: "David Otieno", email: "d@kg.example", role: "APPROVER" }),
         member({ id: "o" }),
         member({ id: "b", name: "James", email: "j@kg.example", role: "BUYER" }),
+        member({ id: "p", name: "Pending Pat", email: "pat@kg.example", role: "BUYER", active: false, pending: true }),
         member({ id: "gone", name: "Old", email: "old@kg.example", role: "BUYER", active: false }),
       ],
       [
@@ -58,36 +62,39 @@ describe("splitTeam", () => {
         invite({ id: "exp", email: "e@kg.example", status: "EXPIRED" }),
       ],
     );
+    assert.deepEqual(owners.map((p) => p.name), ["Mary Wanjiku"]);
     assert.deepEqual(
-      heads.map((h) => [h.name, h.joined]),
+      approvers.map((p) => [p.name, p.joined]),
       [
-        ["Mary Wanjiku", true],
         ["David Otieno", true],
         ["Grace Achieng", false],
       ],
     );
     assert.deepEqual(
-      staff.map((s) => [s.name, s.joined]),
+      preparers.map((p) => [p.name, p.joined]),
       [
         ["James", true],
+        ["Pending Pat", false],
         ["Brian", false],
       ],
     );
-    assert.equal(heads[2].memberId, null);
+    assert.equal(approvers[1].memberId, null);
+    assert.equal(approvers[1].inviteId, "g");
+  });
+
+  it("names the roles as they appear on a PO", () => {
+    assert.equal(roleLabel("OWNER"), "Owner");
+    assert.equal(roleLabel("BUYER"), "Preparer");
+    assert.equal(roleLabel("APPROVER"), "Nominated approver");
   });
 });
 
-describe("join", () => {
-  it("reads what joining still needs from the store's message", () => {
-    assert.equal(classifyJoinError("Enter your first name."), "names");
-    assert.equal(classifyJoinError("Enter your last name."), "names");
-    assert.equal(classifyJoinError("Choose a password of at least 8 characters."), "password");
-    assert.equal(classifyJoinError("That code is not right or has expired."), "code-error");
-    assert.equal(
-      classifyJoinError("Too many incorrect codes. Ask for a new invite."),
-      "code-error",
-    );
-    assert.equal(classifyJoinError("That invite has expired. Ask for a new one."), "code-error");
+describe("join and sign-in", () => {
+  it("asks for a name only when the store says so", () => {
+    assert.equal(joinNeedsNames("Enter your first name."), true);
+    assert.equal(joinNeedsNames("Enter your last name."), true);
+    assert.equal(joinNeedsNames("That code is not right or has expired."), false);
+    assert.equal(joinNeedsNames("That invite has expired. Ask for a new one."), false);
   });
 
   it("accepts a 6-digit code with spaces", () => {
@@ -96,76 +103,45 @@ describe("join", () => {
     assert.equal(cleanCode("73150a"), null);
   });
 
-  it("checks the password length and match", () => {
-    assert.deepEqual(checkPassword("short", "short"), {
-      longEnough: false,
-      matches: true,
-      ok: false,
-    });
-    assert.deepEqual(checkPassword("long enough!", "long enough"), {
-      longEnough: true,
-      matches: false,
-      ok: false,
-    });
-    assert.equal(checkPassword("long enough!", "long enough!").ok, true);
-  });
-});
-
-describe("head requests", () => {
-  const base: HeadRequestDraft = {
-    kind: "ADD",
-    memberId: "",
-    fullName: "Peter Mwangi",
-    rank: "Operations manager",
-    email: "peter@kg.example",
-    phone: "",
-    approvalRule: "",
-    reason: "Runs our second branch",
-  };
-
-  it("lets a complete request through", () => {
-    assert.equal(headRequestProblem(base, "ALL"), null);
+  it("counts down 60 seconds before a new code", () => {
+    assert.equal(resendWait(null, 5000), 0);
+    assert.equal(resendWait(1000, 1000), 60);
+    assert.equal(resendWait(1000, 31_000), 30);
+    assert.equal(resendWait(1000, 61_000), 0);
+    assert.equal(resendWait(1000, 200_000), 0);
   });
 
-  it("asks for what is missing, in the store's words", () => {
-    assert.match(
-      headRequestProblem({ ...base, email: "nope" }, "ALL") ?? "",
-      /full name, rank and email/,
-    );
-    assert.match(headRequestProblem({ ...base, kind: "REMOVE" }, "ALL") ?? "", /Choose which head/);
-    assert.match(headRequestProblem({ ...base, reason: " " }, "ALL") ?? "", /Say why/);
-    assert.equal(
-      headRequestProblem({ ...base, kind: "RULE", approvalRule: "ALL" }, "ALL"),
-      "That is already your rule.",
-    );
-    assert.equal(headRequestProblem({ ...base, kind: "RULE", approvalRule: "ANY" }, "ALL"), null);
+  it("says why a code failed in plain words", () => {
+    assert.match(signInCodeMessage(429, "x"), /Too many tries/);
+    assert.match(signInCodeMessage(400, "That code has expired."), /run out/);
+    assert.equal(signInCodeMessage(400, "That code is not right."), "That code is not right.");
   });
 
-  it("describes a request and its status", () => {
-    assert.equal(
-      describeHeadRequest({ kind: "ADD", fullName: "Peter Mwangi", rank: "Operations manager" }),
-      "add Peter Mwangi (Operations manager) as a head",
-    );
-    assert.equal(
-      describeHeadRequest({ kind: "REPLACE", memberName: "David", fullName: "Peter" }),
-      "replace David with Peter",
-    );
-    assert.equal(
-      describeHeadRequest({ kind: "RULE", approvalRule: "ANY" }),
-      "change the rule to: any one head approves",
-    );
-    assert.equal(headRequestStatus("PENDING").label, "Waiting for Moments");
-    assert.equal(headRequestStatus("DECLINED").tone, "bad");
+  it("only returns to restaurant pages after sign-in", () => {
+    assert.equal(safeNext("/restaurant/orders/abc"), "/restaurant/orders/abc");
+    assert.equal(safeNext("/restaurant"), "/restaurant");
+    assert.equal(safeNext("https://evil.example"), "/restaurant");
+    assert.equal(safeNext("//evil.example"), "/restaurant");
+    assert.equal(safeNext("/restaurantx"), "/restaurant");
+    assert.equal(safeNext(null), "/restaurant");
   });
 });
 
 describe("pricing requests", () => {
   it("never shows Moments' working steps", () => {
-    for (const s of ["OPEN", "ASSIGNED", "PROPOSED"]) {
+    for (const s of ["OPEN", "ASSIGNED", "PROPOSED", "WITH_MOMENTS"]) {
       assert.equal(priceRequestStatus(s).label, "With Moments");
     }
-    assert.equal(priceRequestStatus("PUBLISHED", "KG-v3").label, "Priced · in KG-v3");
+    assert.equal(priceRequestStatus("WITH_MOMENTS", null, "REVISION").label, "Revision asked");
+    assert.equal(priceRequestStatus("SENT").label, "Ready for you");
+    assert.equal(priceRequestStatus("PUBLISHED", "KG-v3").label, "Accepted · in KG-v3");
     assert.equal(priceRequestStatus("DECLINED").label, "Declined");
+  });
+
+  it("says what happens next with a quote", () => {
+    assert.match(quoteStageText("SENT"), /accept it or ask for a revision/);
+    assert.match(quoteStageText("WITH_MOMENTS", "REVISION"), /asked for a revision/);
+    assert.match(quoteStageText("PUBLISHED"), /your prices now/);
   });
 });
 
@@ -236,7 +212,7 @@ describe("branding", () => {
 });
 
 describe("setupDoneSentence", () => {
-  const heads = splitTeam(
+  const team = splitTeam(
     [member({})],
     [
       invite({ id: "d", fullName: "David Otieno", email: "d@kg.example", role: "APPROVER" }),
@@ -245,22 +221,18 @@ describe("setupDoneSentence", () => {
     ],
   );
 
-  it("matches the design's closing line", () => {
+  it("names who was emailed and who approves", () => {
     assert.equal(
-      setupDoneSentence(heads.heads, heads.staff, "ALL"),
-      "David and Grace (heads) and James (staff) have their invites. Any of you can place an order; you, David and Grace approve it, then it goes to Moments.",
-    );
-    assert.equal(
-      setupDoneSentence(heads.heads, heads.staff, "ANY"),
-      "David and Grace (heads) and James (staff) have their invites. Any of you can place an order; one of you, David and Grace approves it, then it goes to Moments.",
+      setupDoneSentence(team.approvers, team.preparers),
+      "James (preparer) and David and Grace (nominated approvers) have been emailed to confirm. A preparer makes each PO; you or David and Grace approve it, then it goes to Moments.",
     );
   });
 
-  it("handles a contact person on their own", () => {
+  it("handles an owner on their own", () => {
     const solo = splitTeam([member({})], []);
     assert.equal(
-      setupDoneSentence(solo.heads, solo.staff, "ALL"),
-      "Any of you can place an order; you approve it, then it goes to Moments.",
+      setupDoneSentence(solo.approvers, solo.preparers),
+      "A preparer makes each PO; you approves it, then it goes to Moments.",
     );
   });
 });
@@ -303,14 +275,16 @@ import {
   fileSize,
   isPoClosed,
   poStageText,
-  signRuleText,
   signedCopyProblem,
 } from "./restaurantPortal.ts";
 
 describe("purchase orders", () => {
   it("says each stage in the restaurant's words", () => {
-    assert.equal(poStageText("AWAITING_SIGNED_COPY").label, "Waiting for the signed copy");
-    assert.equal(poStageText("AWAITING_SIGNED_COPY", "MPESA").label, "With the heads");
+    assert.equal(poStageText("AWAITING_SIGNED_COPY").label, "Waiting for approval");
+    assert.equal(
+      poStageText("AWAITING_CALLBACK").label,
+      "Moments will call the owner to confirm",
+    );
     assert.equal(
       poStageText("CHECKING_SIGNED_COPY").label,
       "With Moments · checking the signed copy",
@@ -348,9 +322,30 @@ describe("purchase orders", () => {
     assert.equal(fileSize(512), "512 B");
     assert.equal(fileSize(2048), "2 KB");
     assert.equal(fileSize(3.5 * 1024 * 1024), "3.5 MB");
-    assert.equal(signRuleText("ALL", 3), "All 3 heads sign the printed PO.");
-    assert.equal(signRuleText("ANY", 2), "Any one head signs the printed PO.");
-    assert.equal(signRuleText("ALL", 1), "The head signs the printed PO.");
+  });
+
+  it("shows prepared-by and approved-by lines", () => {
+    const at = "2026-11-12T07:14:00Z";
+    assert.equal(preparedLine({ name: "Grace", at }), "Prepared by Grace · 12 Nov, 10:14");
+    assert.equal(
+      approvedLine({ name: "David", at, method: "SCAN", methodText: "signed on paper" }),
+      "Approved by David · 12 Nov, 10:14 (signed on paper)",
+    );
+    assert.equal(
+      approvedLine({ name: "David", at, method: "ON_SCREEN" }),
+      "Approved by David · 12 Nov, 10:14 (approved on screen)",
+    );
+    assert.equal(approvedLine(null), "");
+    assert.equal(preparedLine(null, "Grace", at), "Prepared by Grace · 12 Nov, 10:14");
+  });
+
+  it("lets only the owner and nominated approvers approve on screen", () => {
+    const waiting = { stage: "AWAITING_SIGNED_COPY" };
+    assert.equal(canApproveOnScreen(waiting, "OWNER"), true);
+    assert.equal(canApproveOnScreen(waiting, "APPROVER"), true);
+    assert.equal(canApproveOnScreen(waiting, "BUYER"), false);
+    assert.equal(canApproveOnScreen({ stage: "AWAITING_PAYMENT" }, "OWNER"), false);
+    assert.equal(canApproveOnScreen({ ...waiting, canApprove: false }, "OWNER"), false);
   });
 });
 
@@ -458,11 +453,8 @@ describe("paying a PO (§23)", () => {
     assert.equal(poStageText("AWAITING_PAYMENT").label, "Approved · waiting for payment");
     assert.equal(poStageText("CONFIRMING_PAYMENT").label, "Bank transfer · Moments is confirming");
     assert.equal(poStageText("AWAITING_TOP_UP").tone, "wait");
-    assert.equal(poStageText("AWAITING_SIGNED_COPY", "MANUAL", 2).label, "Version 2 to sign");
-    assert.equal(
-      poStageText("AWAITING_SIGNED_COPY", "MANUAL", 1).label,
-      "Waiting for the signed copy",
-    );
+    assert.equal(poStageText("AWAITING_SIGNED_COPY", 2).label, "Version 2 to approve");
+    assert.equal(poStageText("AWAITING_SIGNED_COPY", 1).label, "Waiting for approval");
   });
 
   it("says Paid / Not paid / On credit", () => {
@@ -528,8 +520,8 @@ describe("local test fixes (17 Nov)", () => {
   });
 
   it("calls a copy the restaurant's own approval until Moments can see the PO", () => {
-    assert.equal(signedCopyLabel("UPLOADED", "AWAITING_PAYMENT").label, "Approved by you");
-    assert.equal(signedCopyLabel("UPLOADED", "CONFIRMING_PAYMENT").label, "Approved by you");
+    assert.equal(signedCopyLabel("UPLOADED", "AWAITING_PAYMENT").label, "Approved");
+    assert.equal(signedCopyLabel("UPLOADED", "CONFIRMING_PAYMENT").label, "Approved");
     assert.equal(signedCopyLabel("UPLOADED", "CHECKING_SIGNED_COPY").label, "Moments is checking");
     assert.equal(signedCopyLabel("ACCEPTED", "AWAITING_PAYMENT").label, "Accepted");
     assert.equal(signedCopyLabel("SENT_BACK", "SENT_BACK").label, "Sent back");
@@ -541,6 +533,7 @@ import { poStageExplain } from "./restaurantPortal.ts";
 describe("every PO stage says what is going on and what to do next", () => {
   const stages = [
     "AWAITING_SIGNED_COPY",
+    "AWAITING_CALLBACK",
     "AWAITING_PAYMENT",
     "CONFIRMING_PAYMENT",
     "AWAITING_TOP_UP",
