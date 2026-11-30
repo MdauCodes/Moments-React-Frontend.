@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { ClipboardList, FileText, Home, LayoutGrid, Store, Users } from "lucide-react";
 
-import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useAuth } from "@/contexts/AuthContext";
 import { restaurantApi, type MyRestaurant } from "@/services/restaurantApi";
 import { badgeLetters, brandColor, roleLabel, textOn } from "@/lib/restaurantPortal";
@@ -36,17 +35,40 @@ const NAV: { page: PortalPage; to: string; label: string; icon: typeof Home }[] 
 interface ShellProps {
   page: PortalPage;
   children: ReactNode;
-  /** Setup only: replaces the nav with a step bar ("Step 3 of 4 · your heads"). */
+  /** Setup only: replaces the nav with a step bar ("Step 2 of 5 · preparers"). */
   setupStep?: { step: number; of: number; label: string } | null;
 }
 
 /** Sign-in gate, the restaurant's own header and the portal nav around every portal page. */
 export function PortalShell(props: ShellProps) {
   return (
-    <ProtectedRoute>
+    <RestaurantGate>
       <PortalLoader {...props} />
-    </ProtectedRoute>
+    </RestaurantGate>
   );
+}
+
+/**
+ * Restaurant people sign in with an emailed code, never a password: anyone not signed in is sent to
+ * /restaurant/sign-in and brought back here afterwards.
+ */
+export function RestaurantGate({ children }: { children: ReactNode }) {
+  const { isAuthenticated, authChecked } = useAuth();
+  const location = useLocation();
+  if (!authChecked) {
+    return (
+      <Frame>
+        <div className="mx-auto w-full max-w-5xl space-y-3 p-4" aria-busy="true">
+          <div className="h-20 animate-pulse rounded-2xl bg-black/5" />
+        </div>
+      </Frame>
+    );
+  }
+  if (!isAuthenticated) {
+    const next = location.pathname + location.search;
+    return <Navigate to={`/restaurant/sign-in?next=${encodeURIComponent(next)}`} replace />;
+  }
+  return <>{children}</>;
 }
 
 function PortalLoader({ page, children, setupStep }: ShellProps) {
@@ -100,15 +122,15 @@ function PortalLoader({ page, children, setupStep }: ShellProps) {
       <Frame>
         <Notice
           title="This page is for restaurant accounts"
-          text="Your account isn't part of a restaurant with Moments. If you were invited, open the link in the invite email to join with your code."
+          text="Your account isn't part of a restaurant with Moments. If you were added, open the link in the email from Moments to confirm your place."
         >
           <PortalButtonLink to="/account/dashboard">Go to your account</PortalButtonLink>
         </Notice>
       </Frame>
     );
   }
-  // The contact person finishes the first setup before anything else.
-  if (page !== "setup" && restaurant.myRole === "OWNER" && !restaurant.headsLocked) {
+  // The owner finishes the first setup before anything else.
+  if (page !== "setup" && restaurant.myRole === "OWNER" && !restaurant.setupFinished) {
     return <Navigate to="/restaurant/setup" replace />;
   }
   return (

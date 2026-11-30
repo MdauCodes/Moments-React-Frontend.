@@ -15,6 +15,8 @@ export interface PortalMember {
   active: boolean;
   joinedAt?: string | null;
   rank?: string | null;
+  /** Added but not confirmed by email yet. */
+  pending?: boolean;
 }
 
 export interface PortalInvite {
@@ -28,10 +30,12 @@ export interface PortalInvite {
   invitedBy?: string | null;
 }
 
-/** One row on the Team page or in the setup lists: a member who joined, or an invite not taken up yet. */
+/** One row on the Team page or in the setup lists: a member who confirmed, or someone not confirmed yet. */
 export interface TeamPerson {
   key: string;
   memberId: string | null;
+  /** Set only for an invite not taken up yet (so the owner can withdraw it). */
+  inviteId: string | null;
   name: string;
   email: string;
   phone: string | null;
@@ -41,33 +45,38 @@ export interface TeamPerson {
 }
 
 export interface TeamSplit {
-  heads: TeamPerson[];
-  staff: TeamPerson[];
+  owners: TeamPerson[];
+  approvers: TeamPerson[];
+  preparers: TeamPerson[];
 }
 
+/** Who may approve a PO (doc 15 section 25.3): the owner and the nominated approvers. */
 export const isHeadRole = (role: RestaurantRole | null | undefined): boolean =>
   role === "OWNER" || role === "APPROVER";
 
 /**
- * Heads (OWNER, APPROVER) and staff (BUYER), each with joined members first and then pending
- * invites whose email is not already a member. The owner (contact person) leads the heads.
+ * The people of a restaurant in three groups: the owner, the nominated approvers and the preparers.
+ * Each group lists confirmed people first, then people added but not confirmed yet (a pending member
+ * or an open invite whose email is not already listed).
  */
 export function splitTeam(members: PortalMember[], invites: PortalInvite[]): TeamSplit {
-  const active = members.filter((m) => m.active);
-  const memberEmails = new Set(active.map((m) => m.email.toLowerCase()));
+  const shown = members.filter((m) => m.active || m.pending);
+  const seen = new Set(shown.map((m) => m.email.toLowerCase()));
   const fromMember = (m: PortalMember): TeamPerson => ({
     key: `m-${m.id}`,
     memberId: m.id,
+    inviteId: null,
     name: m.name,
     email: m.email,
     phone: m.phone || null,
     rank: m.rank || null,
     role: m.role,
-    joined: true,
+    joined: m.active && !m.pending,
   });
   const fromInvite = (i: PortalInvite): TeamPerson => ({
     key: `i-${i.id}`,
     memberId: null,
+    inviteId: i.id,
     name: i.fullName || i.email,
     email: i.email,
     phone: null,
@@ -75,19 +84,11 @@ export function splitTeam(members: PortalMember[], invites: PortalInvite[]): Tea
     role: i.role,
     joined: false,
   });
-  const pending = invites.filter(
-    (i) => i.status === "PENDING" && !memberEmails.has(i.email.toLowerCase()),
-  );
-  const order = (p: TeamPerson) => (p.role === "OWNER" ? 0 : 1);
-  const heads = [
-    ...active.filter((m) => isHeadRole(m.role)).map(fromMember),
-    ...pending.filter((i) => isHeadRole(i.role)).map(fromInvite),
-  ].sort((a, b) => order(a) - order(b));
-  const staff = [
-    ...active.filter((m) => m.role === "BUYER").map(fromMember),
-    ...pending.filter((i) => i.role === "BUYER").map(fromInvite),
-  ];
-  return { heads, staff };
+  const open = invites.filter((i) => i.status === "PENDING" && !seen.has(i.email.toLowerCase()));
+  const everyone = [...shown.map(fromMember), ...open.map(fromInvite)];
+  const group = (role: RestaurantRole) =>
+    everyone.filter((p) => p.role === role).sort((a, b) => Number(b.joined) - Number(a.joined));
+  return { owners: group("OWNER"), approvers: group("APPROVER"), preparers: group("BUYER") };
 }
 
 /** "David and Grace", "David, Grace and Peter". */
@@ -98,14 +99,11 @@ export function joinNames(names: string[]): string {
 
 export const firstName = (fullName: string): string => fullName.trim().split(/\s+/)[0] ?? fullName;
 
-export function ruleText(rule: string | null | undefined): string {
-  return rule === "ANY" ? "any one head approves" : "every head approves";
-}
-
+/** The words on the PO and in the portal: BUYER is a "Preparer", APPROVER a "Nominated approver". */
 export function roleLabel(role: RestaurantRole | null | undefined): string {
   if (role === "OWNER") return "Owner";
-  if (role === "APPROVER") return "Head";
-  return "Staff";
+  if (role === "APPROVER") return "Nominated approver";
+  return "Preparer";
 }
 
 /** Two or three letters for the header badge: the restaurant code if it has one, else initials. */
@@ -188,136 +186,82 @@ export function cleanCode(v: string): string | null {
   return /^\d{6}$/.test(digits) ? digits : null;
 }
 
-/** The design asks for at least 10 characters (the server's own floor is 8). */
-export const MIN_PASSWORD = 10;
-
-export interface PasswordCheck {
-  longEnough: boolean;
-  matches: boolean;
-  ok: boolean;
-}
-
-export function checkPassword(password: string, again: string): PasswordCheck {
-  const longEnough = password.length >= MIN_PASSWORD;
-  const matches = password.length > 0 && password === again;
-  return { longEnough, matches, ok: longEnough && matches };
-}
-
 /**
- * What joining still needs, read from the store's answer to a code-only attempt
- * (POST /public/restaurant-invites/accept with just the email and code). The store checks the code
- * first and writes nothing else before these errors, so a right code with something missing leaves
- * the invite open:
- * - a new person needs their names and a password ("Enter your first name."),
- * - the contact person (whose account Moments opened) needs a password ("Choose a password ..."),
- * - anything else (a wrong or expired code, too many tries) stays on the code step.
+ * Does the store's refusal of a code-only confirm say it needs the person's name? A new person with
+ * no name on the invite gets "Enter your first name." (the code was right and nothing was saved).
  */
-export type JoinNeed = "names" | "password" | "code-error";
-
-export function classifyJoinError(message: string): JoinNeed {
+export function joinNeedsNames(message: string): boolean {
   const m = message.toLowerCase();
-  if (m.includes("first name") || m.includes("last name")) return "names";
-  if (m.includes("password")) return "password";
-  return "code-error";
+  return m.includes("first name") || m.includes("last name");
 }
 
-export type HeadRequestKind = "ADD" | "REMOVE" | "REPLACE" | "RULE";
-
-export const HEAD_REQUEST_KINDS: { value: HeadRequestKind; label: string }[] = [
-  { value: "ADD", label: "Add a head" },
-  { value: "REMOVE", label: "Remove a head" },
-  { value: "REPLACE", label: "Replace a head" },
-  { value: "RULE", label: "Change the rule (every head / any one head)" },
-];
-
-export interface HeadRequestDraft {
-  kind: HeadRequestKind;
-  memberId: string;
-  fullName: string;
-  rank: string;
-  email: string;
-  phone: string;
-  approvalRule: ApprovalRule | "";
-  reason: string;
+/** Only ever go back to a restaurant page; anything else becomes the portal's home. */
+export function safeNext(next: string | null | undefined): string {
+  return next && /^/restaurant(/|?|$)/.test(next) ? next : "/restaurant";
 }
 
-/** The first problem with a head-change request, in the store's own words, or null when it can go. */
-export function headRequestProblem(d: HeadRequestDraft, currentRule: string): string | null {
-  if ((d.kind === "REMOVE" || d.kind === "REPLACE") && !d.memberId) {
-    return "Choose which head steps down. (The contact person stays a head.)";
-  }
-  if (
-    (d.kind === "ADD" || d.kind === "REPLACE") &&
-    (!d.fullName.trim() || !d.rank.trim() || !isEmail(d.email))
-  ) {
-    return "Enter the new head's full name, rank and email.";
-  }
-  if (d.kind === "RULE") {
-    if (!d.approvalRule) return "Choose the rule you want.";
-    if (d.approvalRule === currentRule) return "That is already your rule.";
-  }
-  if (!d.reason.trim()) return "Say why, so Moments can decide.";
-  if (d.reason.trim().length > 500) return "Keep the reason under 500 characters.";
-  return null;
+/** Seconds a person waits before asking for another sign-in code. */
+export const RESEND_SECONDS = 60;
+
+/** Seconds left before "Send a new code" works again, from when the last one was sent. */
+export function resendWait(sentAt: number | null, now: number): number {
+  if (sentAt == null) return 0;
+  return Math.max(0, Math.ceil(RESEND_SECONDS - (now - sentAt) / 1000));
 }
 
-export interface HeadRequestLike {
-  kind: string;
-  memberName?: string | null;
-  fullName?: string | null;
-  rank?: string | null;
-  approvalRule?: string | null;
-}
-
-/** "add Peter Mwangi (Operations manager) as a head" */
-export function describeHeadRequest(r: HeadRequestLike): string {
-  const who = r.fullName ? `${r.fullName}${r.rank ? ` (${r.rank})` : ""}` : "";
-  switch (r.kind) {
-    case "ADD":
-      return `add ${who} as a head`;
-    case "REMOVE":
-      return `remove ${r.memberName ?? "a head"} as a head`;
-    case "REPLACE":
-      return `replace ${r.memberName ?? "a head"} with ${who}`;
-    case "RULE":
-      return `change the rule to: ${ruleText(r.approvalRule)}`;
-    default:
-      return "change the heads";
-  }
-}
-
-export function headRequestStatus(status: string): { label: string; tone: Tone } {
-  switch (status) {
-    case "APPROVED":
-      return { label: "Approved", tone: "good" };
-    case "DECLINED":
-      return { label: "Declined", tone: "bad" };
-    case "WITHDRAWN":
-      return { label: "Withdrawn", tone: "muted" };
-    default:
-      return { label: "Waiting for Moments", tone: "wait" };
-  }
+/** Plain words for a failed sign-in code. */
+export function signInCodeMessage(status: number, message: string): string {
+  if (status === 429) return "Too many tries. Wait a minute, then ask for a new code.";
+  if (message.toLowerCase().includes("expired")) return "That code has run out. Ask for a new one.";
+  return message || "That code didn't work. Check it and try again, or ask for a new one.";
 }
 
 export type Tone = "good" | "bad" | "wait" | "muted" | "info";
 
 /**
- * A pricing request as the restaurant sees it. Moments' own working steps (handed to someone,
- * prices proposed) all read "With Moments": the restaurant never sees who is pricing or what.
+ * A quote request as the restaurant sees it (doc 15 section 25.6). Moments' working steps (prepared,
+ * checked, sent back for edits) all read "With Moments"; SENT means the quote is waiting for the restaurant.
  */
 export function priceRequestStatus(
   status: string,
   publishedVersion?: string | null,
+  returnKind?: string | null,
 ): { label: string; tone: Tone } {
-  if (status === "PUBLISHED") {
-    return {
-      label: publishedVersion ? `Priced · in ${publishedVersion}` : "Priced",
-      tone: "good",
-    };
+  switch (status) {
+    case "SENT":
+      return { label: "Ready for you", tone: "wait" };
+    case "PUBLISHED":
+      return {
+        label: publishedVersion ? `Accepted · in ${publishedVersion}` : "Accepted",
+        tone: "good",
+      };
+    case "DECLINED":
+      return { label: "Declined", tone: "bad" };
+    default:
+      return {
+        label: returnKind === "REVISION" ? "Revision asked" : "With Moments",
+        tone: returnKind === "REVISION" ? "info" : "wait",
+      };
   }
-  if (status === "DECLINED") return { label: "Declined", tone: "bad" };
-  return { label: "With Moments", tone: "wait" };
 }
+
+/** One plain sentence for what happens next with a quote request. */
+export function quoteStageText(status: string, returnKind?: string | null): string {
+  switch (status) {
+    case "SENT":
+      return "Moments has sent you a quote. Download it, then accept it or ask for a revision.";
+    case "PUBLISHED":
+      return "You accepted this quote. These are your prices now.";
+    case "DECLINED":
+      return "Moments couldn't price this request.";
+    default:
+      return returnKind === "REVISION"
+        ? "You asked for a revision. Moments is changing the quote and will send it again."
+        : "Moments is preparing your quote. There's nothing to do now.";
+  }
+}
+
+export const REVISION_HINT = "This quote is not favourable, kindly revise it.";
 
 export interface CatalogueLineLike {
   productId: string;
@@ -363,57 +307,36 @@ export function describeChange(effectiveFrom: string, c: ChangeLineLike): string
 }
 
 /**
- * The setup's closing sentence (RestaurantSetupPhone, last frame), said to the contact person:
- * "David and Grace (heads) and James (staff) have their invites. Any of you can place an order;
- * it goes to you, David and Grace to approve, then to Moments."
+ * The setup's closing sentence, said to the owner: who was invited, and how a PO is approved.
  */
-export function setupDoneSentence(
-  heads: TeamPerson[],
-  staff: TeamPerson[],
-  rule: string | null | undefined,
-): string {
-  const otherHeads = heads.filter((h) => h.role !== "OWNER").map((h) => firstName(h.name));
-  const staffNames = staff.map((s) => firstName(s.name));
+export function setupDoneSentence(approvers: TeamPerson[], preparers: TeamPerson[]): string {
+  const a = approvers.map((p) => firstName(p.name));
+  const pr = preparers.map((p) => firstName(p.name));
   const parts: string[] = [];
-  if (otherHeads.length) {
-    parts.push(`${joinNames(otherHeads)} (${otherHeads.length > 1 ? "heads" : "head"})`);
-  }
-  if (staffNames.length) parts.push(`${joinNames(staffNames)} (staff)`);
-  const invitedCount = otherHeads.length + staffNames.length;
-  const first =
-    invitedCount === 0
-      ? ""
-      : invitedCount === 1
-        ? `${parts[0]} has an invite. `
-        : `${joinNames(parts)} have their invites. `;
-  const approvers = ["you", ...otherHeads];
-  const approve =
-    approvers.length === 1
-      ? "you approve it"
-      : rule === "ANY"
-        ? `one of ${joinNames(approvers)} approves it`
-        : `${joinNames(approvers)} approve it`;
-  return `${first}Any of you can place an order; ${approve}, then it goes to Moments.`;
+  if (pr.length) parts.push(`${joinNames(pr)} (${pr.length > 1 ? "preparers" : "preparer"})`);
+  if (a.length) parts.push(`${joinNames(a)} (${a.length > 1 ? "nominated approvers" : "nominated approver"})`);
+  const first = parts.length ? `${joinNames(parts)} ${pr.length + a.length > 1 ? "have" : "has"} been emailed to confirm. ` : "";
+  const who = a.length ? `you or ${joinNames(a)}` : "you";
+  return `${first}A preparer makes each PO; ${who} approve${a.length ? "" : "s"} it, then it goes to Moments.`;
 }
 
 // ---- purchase orders (doc 15 §20-§21) ----
 
 /**
- * What a PO's stage says to the restaurant (doc 15 §23.7: the heads sign, then it is paid or goes
+ * What a PO's stage says to the restaurant (doc 15 §23.7 and §25.5: the owner or an approver approves, then it is paid or goes
  * on credit, then Moments sees it). `revision` > 1 at AWAITING_SIGNED_COPY means Moments changed the
- * PO and the heads sign the new version.
+ * PO and it needs approving again.
  */
 export function poStageText(
   stage: string,
-  signingMethod?: string,
   revision?: number,
 ): { label: string; tone: Tone } {
   switch (stage) {
     case "AWAITING_SIGNED_COPY":
-      if (revision && revision > 1) return { label: `Version ${revision} to sign`, tone: "wait" };
-      return signingMethod && signingMethod !== "MANUAL"
-        ? { label: "With the heads", tone: "wait" }
-        : { label: "Waiting for the signed copy", tone: "wait" };
+      if (revision && revision > 1) return { label: `Version ${revision} to approve`, tone: "wait" };
+      return { label: "Waiting for approval", tone: "wait" };
+    case "AWAITING_CALLBACK":
+      return { label: "Moments will call the owner to confirm", tone: "info" };
     case "AWAITING_PAYMENT":
       return { label: "Approved · waiting for payment", tone: "wait" };
     case "CONFIRMING_PAYMENT":
@@ -464,15 +387,19 @@ export function poStageExplain(
     case "AWAITING_SIGNED_COPY":
       if (opts.revision && opts.revision > 1) {
         return {
-          text: `Moments changed this PO, so it needs signing again. Download version ${opts.revision}, have it signed and upload the signed copy.`,
+          text: `Moments changed this PO, so it needs signing again. Download version ${opts.revision}, have it signed, or approve it on screen.`,
         };
       }
       return {
-        text: `Your heads haven't signed it yet, and Moments doesn't see a PO until they have. Download it, have it signed and upload the signed copy; then ${credit ? "it goes on your credit account" : "you pay"} and it goes to Moments.`,
+        text: `Waiting for the owner or a nominated approver. Print it, sign it (Prepared by, Approved by) and upload a clear scan or photo, or let the owner or an approver press Approve here. Moments doesn't see a PO until it is approved.`,
+      };
+    case "AWAITING_CALLBACK":
+      return {
+        text: "It was approved on screen. Moments will call the owner to confirm, and then it goes on. There's nothing to do now.",
       };
     case "AWAITING_PAYMENT":
       return {
-        text: "Your heads have approved it. It goes to Moments once it's paid, so pay below by M-Pesa or bank transfer.",
+        text: "It has been approved. It goes to Moments once it's paid, so pay below by M-Pesa or bank transfer.",
       };
     case "CONFIRMING_PAYMENT":
       return {
@@ -576,12 +503,39 @@ export function fileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** "Every head signs" / "One head signs", for the signature boxes on the printed PO. */
-export function signRuleText(rule: string | null | undefined, heads: number): string {
-  if (heads <= 1) return "The head signs the printed PO.";
-  return rule === "ANY"
-    ? "Any one head signs the printed PO."
-    : `All ${heads} heads sign the printed PO.`;
+/** Prepared-by / approved-by stamp as the store sends it on a PO. */
+export interface StampLike {
+  name: string;
+  at?: string | null;
+  method?: string | null;
+  methodText?: string | null;
+}
+
+/** "Prepared by Grace Wanjiru · 12 Nov, 09:14". */
+export function preparedLine(s: StampLike | null | undefined, fallbackName?: string, fallbackAt?: string | null): string {
+  const name = s?.name || fallbackName;
+  if (!name) return "";
+  const when = dateTime(s?.at ?? fallbackAt);
+  return `Prepared by ${name}${when ? ` · ${when}` : ""}`;
+}
+
+/** "Approved by David Kimani · 12 Nov, 10:02 (signed on paper)"; empty until approved. */
+export function approvedLine(s: StampLike | null | undefined): string {
+  if (!s?.name) return "";
+  const when = dateTime(s.at);
+  const how = s.methodText || (s.method === "ON_SCREEN" ? "approved on screen" : s.method === "SCAN" ? "signed on paper" : "");
+  return `Approved by ${s.name}${when ? ` · ${when}` : ""}${how ? ` (${how})` : ""}`;
+}
+
+/** May this person press Approve on screen now? The store's answer wins; else the role and stage. */
+export function canApproveOnScreen(
+  po: { canApprove?: boolean; stage: string },
+  role: RestaurantRole | null | undefined,
+  codeApprovalHidden = true,
+): boolean {
+  if (!codeApprovalHidden) return false;
+  if (po.canApprove !== undefined) return po.canApprove;
+  return isHeadRole(role) && po.stage === "AWAITING_SIGNED_COPY";
 }
 
 // ---- placing a PO from the catalogue (doc 15 §21: POST /checkout with restaurantOrder CATALOGUE) ----
@@ -783,7 +737,7 @@ export function signedCopyLabel(status: string, stage: string): { label: string;
   if (status === "ACCEPTED") return { label: "Accepted", tone: "good" };
   if (status === "SENT_BACK") return { label: "Sent back", tone: "bad" };
   if (stage === "AWAITING_PAYMENT" || stage === "CONFIRMING_PAYMENT") {
-    return { label: "Approved by you", tone: "good" };
+    return { label: "Approved", tone: "good" };
   }
   return { label: "Moments is checking", tone: "info" };
 }

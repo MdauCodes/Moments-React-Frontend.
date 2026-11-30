@@ -7,9 +7,9 @@
 import { apiUrl, getSessionId } from "@/config/api";
 import { PRIVACY_POLICY_VERSION } from "@/lib/policyVersion";
 import { authFetch } from "@/contexts/AuthContext";
+import type { AuthUser } from "@/contexts/AuthContext";
 import type {
   ApprovalRule,
-  HeadRequestKind,
   PortalInvite,
   PortalMember,
   RestaurantRole,
@@ -20,18 +20,76 @@ export interface MyRestaurant {
   businessName: string;
   myRole: RestaurantRole;
   deliveryFeeOnCredit: boolean;
-  signByEmail: boolean;
-  signByMpesa: boolean;
   brandColor?: string | null;
   brandLogoUrl?: string | null;
   restaurantCode?: string | null;
   members: PortalMember[];
   invites: PortalInvite[];
   approvalRule: ApprovalRule;
-  headsLocked: boolean;
+  /** The owner pressed Finish on the setup (nothing is locked by it any more). */
+  setupFinished?: boolean;
   creditEnabled: boolean;
   creditLimit?: number | null;
   paymentTermsDays?: number | null;
+  /** False for now: never show an "approve by code" option. */
+  codeApprovalEnabled?: boolean;
+  /** NEW, LEAD, CUSTOMER or SELF_REQUEST. */
+  source?: string | null;
+  /** The owner sees every nomination; a preparer only their own. */
+  nominations?: NominationRow[];
+}
+
+/** A preparer's proposal of a nominated approver, waiting for the owner (or decided). */
+export interface NominationRow {
+  id: string;
+  email: string;
+  fullName: string;
+  rank?: string | null;
+  phone?: string | null;
+  note?: string | null;
+  status: string;
+  proposedBy?: string | null;
+  createdAt: string;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
+  decisionNote?: string | null;
+}
+
+export interface NominationInput {
+  email: string;
+  firstName: string;
+  lastName: string;
+  rank?: string;
+  phone?: string;
+  note?: string;
+}
+
+/** The owner adds a preparer (BUYER) or a nominated approver (APPROVER); active at once. */
+export interface MemberInput {
+  email: string;
+  firstName: string;
+  lastName: string;
+  rank?: string;
+  phone?: string;
+  role: "BUYER" | "APPROVER";
+}
+
+/** The answer of the public sign-in and confirm calls: the same session as a normal sign-in. */
+export interface SessionResult {
+  user: AuthUser;
+}
+
+/** The shop form "Open a restaurant account". */
+export interface AccountRequestInput {
+  businessName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  area: string;
+  note?: string;
+  honeypot?: string;
+  formRenderedAt?: number;
+  turnstileToken?: string;
 }
 
 export type Invite = PortalInvite;
@@ -42,57 +100,12 @@ export interface AcceptInviteInput {
   firstName?: string;
   lastName?: string;
   phone?: string;
-  password?: string;
 }
 
-export interface AcceptInviteResult {
+export interface AcceptInviteResult extends SessionResult {
   restaurantName: string;
   role: RestaurantRole;
   newAccount: boolean;
-}
-
-export interface HeadInput {
-  email: string;
-  fullName: string;
-  rank: string;
-  phone?: string;
-}
-
-export interface StaffInput {
-  email: string;
-  fullName: string;
-  rank?: string;
-  phone?: string;
-}
-
-export interface HeadRequestInput {
-  kind: HeadRequestKind;
-  memberId?: string;
-  fullName?: string;
-  rank?: string;
-  email?: string;
-  phone?: string;
-  approvalRule?: ApprovalRule;
-  reason: string;
-}
-
-export interface HeadRequestRow {
-  id: string;
-  kind: HeadRequestKind;
-  memberId?: string | null;
-  memberName?: string | null;
-  fullName?: string | null;
-  rank?: string | null;
-  email?: string | null;
-  phone?: string | null;
-  approvalRule?: string | null;
-  currentRule?: string | null;
-  reason?: string | null;
-  status: string;
-  requestedBy?: string | null;
-  createdAt: string;
-  decidedAt?: string | null;
-  decisionNote?: string | null;
 }
 
 export interface CatalogueLine {
@@ -138,11 +151,26 @@ export interface MyPriceRequest {
   createdAt: string;
   requestedBy?: string | null;
   note?: string | null;
-  items: { productId: string; productName: string; quantityNote?: string | null }[];
+  items: {
+    productId: string;
+    productName: string;
+    quantityNote?: string | null;
+    /** Filled only once the quote is sent (SENT) or accepted (PUBLISHED). */
+    price?: number | null;
+    imageUrl?: string | null;
+  }[];
   declineReason?: string | null;
   publishedVersion?: string | null;
-  /** "KG-2026-3" once the request is priced (null before): the quote form exists only then. */
+  /** "KG-2026-3" once Moments has sent the quote: the quote PDF exists only then. */
   quoteNumber?: string | null;
+  /** The store's plain-English stage line. */
+  stageLabel?: string | null;
+  sentAt?: string | null;
+  acceptedAt?: string | null;
+  acceptedBy?: string | null;
+  /** What the restaurant last asked to change. */
+  revisionNote?: string | null;
+  actions?: PoAction[];
 }
 
 export interface PriceRequestInput {
@@ -154,6 +182,7 @@ export interface PriceRequestInput {
 
 export type PoStage =
   | "AWAITING_SIGNED_COPY"
+  | "AWAITING_CALLBACK"
   | "AWAITING_PAYMENT"
   | "CONFIRMING_PAYMENT"
   | "AWAITING_TOP_UP"
@@ -174,6 +203,19 @@ export interface PoPerson {
   email?: string | null;
 }
 
+/** Who prepared or approved a PO, and when (and how, for an approval). */
+export interface PoStamp {
+  name: string;
+  role?: string | null;
+  roleLabel?: string | null;
+  rank?: string | null;
+  at?: string | null;
+  /** SCAN or ON_SCREEN (null for the preparer). */
+  method?: string | null;
+  /** "signed on paper" or "approved on screen". */
+  methodText?: string | null;
+}
+
 export interface PoRow {
   orderId: string;
   poNumber: string;
@@ -183,7 +225,10 @@ export interface PoRow {
   total: number;
   paymentMethod?: string | null;
   itemCount: number;
-  /** This person has something to do: sign and upload, pay, or top up (§23.7). */
+  stageLabel?: string | null;
+  prepared?: PoStamp | null;
+  approved?: PoStamp | null;
+  /** This person has something to do: approve, pay, or top up (§23.7). */
   needsMe: boolean;
   /** Something to pay now (amountDue > 0). */
   awaitingPayment?: boolean;
@@ -207,6 +252,8 @@ export interface SignedCopy {
   note?: string | null;
   files: SignedCopyFile[];
   status: "UPLOADED" | "SENT_BACK" | "ACCEPTED";
+  /** SCAN (uploaded files) or ON_SCREEN (an Approve press). */
+  method?: "SCAN" | "ON_SCREEN" | null;
   decidedBy?: string | null;
   decidedAt?: string | null;
   reason?: string | null;
@@ -291,10 +338,16 @@ export interface PoDetail {
     phone?: string | null;
   } | null;
   approvalRule?: string | null;
-  signingMethod: "MANUAL" | "EMAIL_CODE" | "MPESA";
   heads: { name: string; rank?: string | null; mustSign: boolean }[];
   signedCopies: SignedCopy[];
-  approvals?: unknown[];
+  stageLabel?: string | null;
+  prepared?: PoStamp | null;
+  approved?: PoStamp | null;
+  /** This person (owner or nominated approver) may press Approve on screen now. */
+  canApprove?: boolean;
+  /** Moments calls the owner to confirm an on-screen approval. */
+  callbackNeeded?: boolean;
+  callbackPending?: boolean;
   momentsSignedCopy?: SignedCopy | null;
   sentBackReason?: string | null;
   history: { at: string; text: string }[];
@@ -614,23 +667,52 @@ async function savePdfFrom(path: string, fallbackName: string, what: string): Pr
 const post = <T>(path: string, body: unknown, fallback?: string) =>
   call<T>(path, { method: "POST", body: JSON.stringify(body) }, fallback);
 
+/** A public call (no session needed); cookies are kept so a sign-in sticks. */
+async function publicPost<T>(path: string, body: unknown, fallback: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", "X-Session-Id": getSessionId() },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new RestaurantApiError(NETWORK_MESSAGE, 0);
+  }
+  if (!res.ok) throw await readError(res, fallback);
+  return (await res.json().catch(() => ({}))) as T;
+}
+
 export const restaurantApi = {
-  /** Public: joining with the emailed code (5 wrong tries lock the invite). */
-  async acceptInvite(input: AcceptInviteInput): Promise<AcceptInviteResult> {
-    let res: Response;
-    try {
-      res = await fetch(apiUrl("/api/v1/public/restaurant-invites/accept"), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-    } catch {
-      throw new RestaurantApiError(NETWORK_MESSAGE, 0);
-    }
-    if (!res.ok) throw await readError(res, "We couldn't check that code.");
-    return (await res.json()) as AcceptInviteResult;
+  /** Public: confirming a place with the emailed link or code. No password. Signs the person in. */
+  acceptInvite: (input: AcceptInviteInput) =>
+    publicPost<AcceptInviteResult>(
+      "/api/v1/public/restaurant-invites/accept",
+      input,
+      "We couldn't check that code.",
+    ),
+
+  /** Public: emails a 6-digit sign-in code (the answer is the same for any address). */
+  async requestCode(email: string): Promise<void> {
+    await publicPost("/api/v1/public/restaurant-auth/request-code", { email }, "We couldn't send a code.");
   },
+
+  /** Public: signs in with the emailed code. */
+  verifyCode: (email: string, code: string) =>
+    publicPost<SessionResult>(
+      "/api/v1/public/restaurant-auth/verify",
+      { email, code },
+      "We couldn't check that code.",
+    ),
+
+  /** Public: a restaurant asks Moments to open an account for it. */
+  requestAccount: (input: AccountRequestInput) =>
+    publicPost<{ message?: string }>(
+      "/api/v1/public/restaurant-account-requests",
+      input,
+      "We couldn't send your request.",
+    ),
 
   /** The signed-in member's restaurant; a 404 means they are not part of one. */
   async mine(): Promise<MyRestaurant | null> {
@@ -640,31 +722,46 @@ export const restaurantApi = {
     return (await res.json()) as MyRestaurant;
   },
 
-  addHead: (head: HeadInput) =>
-    post<Invite>("/api/v1/restaurant/me/heads", head, "Couldn't add that head."),
+  /** Owner only: add a preparer or a nominated approver; they confirm by email. */
+  addMember: (input: MemberInput) =>
+    post<Invite>("/api/v1/restaurant/me/members", input, "Couldn't add that person."),
 
-  inviteStaff: (person: StaffInput) =>
-    post<Invite>(
-      "/api/v1/restaurant/me/invites",
-      { ...person, role: "BUYER" },
-      "Couldn't invite that person.",
+  /** Owner only: remove (false) or bring back (true) a preparer or nominated approver. */
+  setMemberActive: (memberId: string, active: boolean) =>
+    call<MyRestaurant>(
+      `/api/v1/restaurant/me/members/${memberId}/active`,
+      { method: "PUT", body: JSON.stringify({ active }) },
+      "Couldn't change that person.",
+    ),
+
+  /** Owner only: withdraw an invite that has not been confirmed. */
+  cancelInvite: (inviteId: string) =>
+    call<MyRestaurant>(
+      `/api/v1/restaurant/me/invites/${inviteId}`,
+      { method: "DELETE" },
+      "Couldn't withdraw that invite.",
     ),
 
   finishSetup: () =>
     post<MyRestaurant>("/api/v1/restaurant/me/setup/finish", {}, "Couldn't finish the setup."),
 
-  headRequests: () =>
-    call<HeadRequestRow[]>(
-      "/api/v1/restaurant/me/head-requests",
+  nominations: () =>
+    call<NominationRow[]>(
+      "/api/v1/restaurant/me/nominations",
       {},
-      "We couldn't load your requests.",
+      "We couldn't load the nominations.",
     ),
 
-  requestHeadChange: (input: HeadRequestInput) =>
-    post<HeadRequestRow>(
-      "/api/v1/restaurant/me/head-requests",
-      input,
-      "Couldn't send the request.",
+  /** A preparer proposes a nominated approver; the owner decides. */
+  propose: (input: NominationInput) =>
+    post<NominationRow>("/api/v1/restaurant/me/nominations", input, "Couldn't send the proposal."),
+
+  /** Owner only. */
+  decideNomination: (id: string, approve: boolean, note?: string) =>
+    post<NominationRow>(
+      `/api/v1/restaurant/me/nominations/${id}/decision`,
+      { approve, note: note || undefined },
+      "Couldn't save your decision.",
     ),
 
   catalogue: () =>
@@ -689,6 +786,30 @@ export const restaurantApi = {
       `/api/v1/restaurant/me/price-requests/${requestId}/quote.pdf`,
       quoteNumber ? `Quote-${quoteNumber}.pdf` : "Quote.pdf",
       "the quote",
+    ),
+
+  /** Accept the quote: its prices become the restaurant's prices. */
+  acceptQuote: (requestId: string) =>
+    post<MyPriceRequest>(
+      `/api/v1/restaurant/me/price-requests/${requestId}/accept`,
+      {},
+      "Couldn't accept the quote.",
+    ),
+
+  /** Ask Moments to revise the quote; the note is required. */
+  requestRevision: (requestId: string, note: string) =>
+    post<MyPriceRequest>(
+      `/api/v1/restaurant/me/price-requests/${requestId}/request-revision`,
+      { note },
+      "Couldn't send your request.",
+    ),
+
+  /** The owner or a nominated approver approves the PO on screen. */
+  approvePo: (orderId: string) =>
+    post<PoDetail>(
+      `/api/v1/restaurant-pos/${orderId}/approve`,
+      {},
+      "Couldn't approve the order.",
     ),
 
   purchaseOrders: (stage?: PoStage) =>
