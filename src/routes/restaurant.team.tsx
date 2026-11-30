@@ -1,8 +1,7 @@
-// Team page (RestaurantTeam): heads and staff, the restaurant's approval rule, "Request a change"
-// for the heads (the contact person asks; Moments' Director or Operations manager decides), and
-// inviting staff. Only the contact person sees the buttons; the store refuses everyone else anyway.
+// Team page (doc 15 sections 25.3 and 25.10 Q2). Three roles: the owner, nominated approvers and
+// preparers. The owner adds and removes approvers and preparers directly, at once, with nothing to
+// ask Moments. A preparer can propose an approver; the owner approves or declines the proposal.
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { Lock } from "lucide-react";
 
 import { PortalShell, usePortal } from "@/components/restaurant/PortalShell";
 import {
@@ -12,22 +11,15 @@ import {
   Pill,
   PortalButton,
   PortalCard,
-  inputClass,
   portalColors as c,
 } from "@/components/restaurant/portalUi";
-import { restaurantApi, type HeadRequestRow } from "@/services/restaurantApi";
+import { restaurantApi, type NominationRow } from "@/services/restaurantApi";
 import {
   dateTime,
-  describeHeadRequest,
-  headRequestProblem,
-  headRequestStatus,
-  HEAD_REQUEST_KINDS,
   isEmail,
-  ruleText,
+  roleLabel,
   splitTeam,
-  type ApprovalRule,
-  type HeadRequestDraft,
-  type HeadRequestKind,
+  type RestaurantRole,
   type TeamPerson,
 } from "@/lib/restaurantPortal";
 
@@ -42,410 +34,225 @@ export default function RestaurantTeamPage() {
   );
 }
 
-const blankRequest: HeadRequestDraft = {
-  kind: "ADD",
-  memberId: "",
-  fullName: "",
-  rank: "",
-  email: "",
-  phone: "",
-  approvalRule: "",
-  reason: "",
-};
+interface Draft {
+  firstName: string;
+  lastName: string;
+  email: string;
+  rank: string;
+  note: string;
+}
+
+const blank: Draft = { firstName: "", lastName: "", email: "", rank: "", note: "" };
 
 function TeamBody() {
   const { restaurant, reload } = usePortal();
   const isOwner = restaurant.myRole === "OWNER";
+  const isPreparer = restaurant.myRole === "BUYER";
   const team = splitTeam(restaurant.members, restaurant.invites);
-  const signing = [restaurant.signByMpesa && "M-Pesa", restaurant.signByEmail && "email code"]
-    .filter(Boolean)
-    .join(" or ");
 
-  const [requests, setRequests] = useState<HeadRequestRow[]>([]);
-  const [requestsError, setRequestsError] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [draft, setDraft] = useState<HeadRequestDraft>(blankRequest);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<HeadRequestRow | null>(null);
+  const [nominations, setNominations] = useState<NominationRow[] | null>(null);
+  const [nominationsError, setNominationsError] = useState<string | null>(null);
 
-  const loadRequests = useCallback(async () => {
+  const loadNominations = useCallback(async () => {
     try {
-      setRequests(await restaurantApi.headRequests());
-      setRequestsError(null);
+      setNominations(await restaurantApi.nominations());
+      setNominationsError(null);
     } catch (e) {
-      setRequestsError(e instanceof Error ? e.message : "Couldn't load requests.");
+      setNominationsError(e instanceof Error ? e.message : "Couldn't load the proposals.");
     }
   }, []);
 
   useEffect(() => {
-    void loadRequests();
-  }, [loadRequests]);
+    if (isOwner || isPreparer) void loadNominations();
+  }, [isOwner, isPreparer, loadNominations]);
 
-  const removable = team.heads.filter((h) => h.joined && h.role === "APPROVER" && h.memberId);
-  const pending = requests.filter((r) => r.status === "PENDING");
-
-  const setField =
-    (k: keyof HeadRequestDraft) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setDraft((d) => ({ ...d, [k]: e.target.value }));
-
-  async function sendRequest(e: FormEvent) {
-    e.preventDefault();
-    const problem = headRequestProblem(draft, restaurant.approvalRule);
-    if (problem) return setFormError(problem);
-    setBusy(true);
-    setFormError(null);
-    try {
-      const k = draft.kind;
-      const row = await restaurantApi.requestHeadChange({
-        kind: k,
-        memberId: k === "REMOVE" || k === "REPLACE" ? draft.memberId : undefined,
-        fullName: k === "ADD" || k === "REPLACE" ? draft.fullName.trim() : undefined,
-        rank: k === "ADD" || k === "REPLACE" ? draft.rank.trim() : undefined,
-        email: k === "ADD" || k === "REPLACE" ? draft.email.trim() : undefined,
-        phone: k === "ADD" || k === "REPLACE" ? draft.phone.trim() || undefined : undefined,
-        approvalRule: k === "RULE" ? (draft.approvalRule as ApprovalRule) : undefined,
-        reason: draft.reason.trim(),
-      });
-      setSent(row);
-      setFormOpen(false);
-      setDraft(blankRequest);
-      await loadRequests();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Couldn't send the request.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const kind = draft.kind;
-  const needsPerson = kind === "ADD" || kind === "REPLACE";
-  const needsMember = kind === "REMOVE" || kind === "REPLACE";
+  const waiting = (nominations ?? []).filter((n) => n.status === "PENDING");
+  const decided = (nominations ?? []).filter((n) => n.status !== "PENDING");
 
   return (
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-[24px] font-bold">Team</h1>
         <Muted>
-          Everyone at {restaurant.businessName} who can sign in. Anyone here can place an order.
+          Everyone at {restaurant.businessName} who can sign in. Each person signs in with their
+          email and a code; nobody has a password.
         </Muted>
       </div>
 
-      <PortalCard aria-labelledby="h-heads">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h2 id="h-heads" className="text-[18px] font-bold">
-              Heads (approve orders)
-            </h2>
-            <Muted>
-              Your rule: <strong>{ruleText(restaurant.approvalRule)}</strong> each order before it
-              goes to Moments. A head's own order needs no approval here.
-              {signing ? ` Heads sign by ${signing}.` : ""}
-            </Muted>
-          </div>
-          {isOwner && !formOpen && (
-            <PortalButton
-              variant="secondary"
-              onClick={() => {
-                setSent(null);
-                setFormError(null);
-                setFormOpen(true);
-              }}
-              className="shrink-0"
-            >
-              Request a change
-            </PortalButton>
-          )}
-        </div>
-        <div
-          className="mt-3 flex items-start gap-2 rounded-[10px] p-2.5 text-[13.5px]"
-          style={{ background: c.soft, color: "#3E4842" }}
-        >
-          <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            Set when the account was opened. Only Moments' Director or Operations manager can change
-            the heads or the rule, when you ask.
-          </span>
-        </div>
-        <ul className="mt-3 flex flex-col divide-y" style={{ borderColor: c.line }}>
-          {team.heads.map((h) => (
-            <PersonLine
-              key={h.key}
-              person={h}
-              badge={h.joined ? "Head" : "Invited, hasn't joined yet"}
-            />
-          ))}
-        </ul>
-
-        {formOpen && (
-          <form
-            onSubmit={(e) => void sendRequest(e)}
-            role="dialog"
-            aria-label="Request a change to your heads"
-            className="mt-4 flex flex-col gap-3 rounded-[12px] border p-3.5"
-            style={{ borderColor: c.line, background: c.page }}
-            noValidate
-          >
-            <div className="font-bold">Ask Moments to change your heads</div>
-            <label className="flex flex-col gap-1 text-[14px] font-semibold">
-              What should change
-              <select
-                className={inputClass}
-                style={{ borderColor: c.line }}
-                value={kind}
-                onChange={(e) =>
-                  setDraft({
-                    ...blankRequest,
-                    reason: draft.reason,
-                    kind: e.target.value as HeadRequestKind,
-                  })
-                }
-              >
-                {HEAD_REQUEST_KINDS.map((k) => (
-                  <option key={k.value} value={k.value}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {needsMember && (
-              <label className="flex flex-col gap-1 text-[14px] font-semibold">
-                {kind === "REPLACE" ? "Which head steps down" : "Which head"}
-                <select
-                  className={inputClass}
-                  style={{ borderColor: c.line }}
-                  value={draft.memberId}
-                  onChange={setField("memberId")}
-                >
-                  <option value="">Choose a head</option>
-                  {removable.map((h) => (
-                    <option key={h.key} value={h.memberId ?? ""}>
-                      {h.name}
-                      {h.rank ? ` · ${h.rank}` : ""}
-                    </option>
-                  ))}
-                </select>
-                <span className="text-[12.5px] font-normal" style={{ color: c.muted }}>
-                  The contact person stays a head.
-                </span>
-              </label>
-            )}
-            {needsPerson && (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <Field
-                  label={kind === "REPLACE" ? "New head's full name" : "Full name"}
-                  value={draft.fullName}
-                  onChange={setField("fullName")}
-                />
-                <Field
-                  label="Rank"
-                  placeholder="e.g. Operations manager"
-                  value={draft.rank}
-                  onChange={setField("rank")}
-                />
-                <Field
-                  label="Email"
-                  type="email"
-                  inputMode="email"
-                  value={draft.email}
-                  onChange={setField("email")}
-                  aria-invalid={draft.email !== "" && !isEmail(draft.email)}
-                />
-                <Field
-                  label="Phone (optional)"
-                  type="tel"
-                  inputMode="tel"
-                  value={draft.phone}
-                  onChange={setField("phone")}
-                />
-              </div>
-            )}
-            {kind === "RULE" && (
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 text-[14px] font-semibold">The rule you want</legend>
-                {(["ALL", "ANY"] as const).map((r) => (
-                  <label
-                    key={r}
-                    className="flex min-h-11 items-center gap-2.5 rounded-[10px] border bg-white px-3 text-[15px]"
-                    style={{ borderColor: c.line }}
-                  >
-                    <input
-                      type="radio"
-                      name="rule"
-                      value={r}
-                      className="h-5 w-5"
-                      checked={draft.approvalRule === r}
-                      onChange={setField("approvalRule")}
-                    />
-                    {r === "ALL" ? "Every head approves" : "Any one head approves"}
-                    {restaurant.approvalRule === r && <Pill>now</Pill>}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            <Field label="Why" value={draft.reason} onChange={setField("reason")} maxLength={500} />
-            <ErrorText>{formError}</ErrorText>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <PortalButton type="submit" disabled={busy}>
-                {busy ? "Sending…" : "Send to Moments"}
-              </PortalButton>
-              <PortalButton variant="secondary" onClick={() => setFormOpen(false)} disabled={busy}>
-                Cancel
-              </PortalButton>
-            </div>
-          </form>
-        )}
-
-        {sent && (
-          <div
-            role="status"
-            className="mt-4 rounded-[10px] p-3 text-[14px] leading-relaxed"
-            style={{ background: "#FFF4D6", color: "#5A3E00" }}
-          >
-            <strong>Request sent {dateTime(sent.createdAt)}:</strong> {describeHeadRequest(sent)}.
-            Waiting for Moments' Director or Operations manager. You'll get an email when it's
-            decided.
-          </div>
-        )}
-
-        {(requests.length > 0 || requestsError) && (
-          <div className="mt-4">
-            <h3 className="text-[15px] font-bold">
-              Your requests{pending.length ? ` · ${pending.length} waiting` : ""}
-            </h3>
-            {requestsError && <ErrorText>{requestsError}</ErrorText>}
-            <ul className="mt-2 flex flex-col gap-2">
-              {requests.map((r) => {
-                const st = headRequestStatus(r.status);
-                return (
-                  <li
-                    key={r.id}
-                    className="list-none rounded-[10px] border p-3 text-[14px]"
-                    style={{ borderColor: c.line }}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 first-letter:uppercase">
-                        {describeHeadRequest(r)}
-                      </span>
-                      <Pill tone={st.tone}>{st.label}</Pill>
-                    </div>
-                    <div className="mt-1 text-[12.5px]" style={{ color: c.muted }}>
-                      Sent {dateTime(r.createdAt)}
-                      {r.requestedBy ? ` by ${r.requestedBy}` : ""}
-                      {r.decidedAt ? ` · decided ${dateTime(r.decidedAt)}` : ""}
-                    </div>
-                    {r.decisionNote && (
-                      <div className="mt-1 text-[13px]" style={{ color: c.muted }}>
-                        Moments: {r.decisionNote}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
+      <PortalCard aria-labelledby="h-owner">
+        <h2 id="h-owner" className="text-[18px] font-bold">
+          Owner
+        </h2>
+        <Muted>
+          The owner approves every PO by default, and approves proposals for new nominated
+          approvers.
+        </Muted>
+        <PeopleList people={team.owners} empty="No owner is listed yet." />
       </PortalCard>
 
-      <StaffSection staff={team.staff} canInvite={isOwner} onInvited={reload} />
+      {isOwner && waiting.length > 0 && (
+        <PortalCard aria-labelledby="h-wait">
+          <h2 id="h-wait" className="text-[18px] font-bold">
+            Waiting for your decision · {waiting.length}
+          </h2>
+          <ul className="mt-2 flex flex-col gap-2">
+            {waiting.map((n) => (
+              <Proposal key={n.id} row={n} onDone={() => void Promise.all([loadNominations(), reload()])} />
+            ))}
+          </ul>
+        </PortalCard>
+      )}
+
+      <Section
+        id="approvers"
+        title="Nominated approvers"
+        help="They approve POs when the owner is not around."
+        people={team.approvers}
+        empty="No nominated approvers. The owner approves every PO."
+        role="APPROVER"
+        canEdit={isOwner}
+        onChanged={reload}
+        addLabel="Add a nominated approver"
+      />
+
+      {isPreparer && (
+        <ProposeApprover
+          onSent={loadNominations}
+          rows={nominations}
+          error={nominationsError}
+        />
+      )}
+
+      <Section
+        id="preparers"
+        title="Preparers"
+        help="They make the POs. A PO shows who prepared it and when."
+        people={team.preparers}
+        empty="No preparers yet. Add the people who make your POs."
+        role="BUYER"
+        canEdit={isOwner}
+        onChanged={reload}
+        addLabel="Add a preparer"
+      />
+
+      {isOwner && (nominationsError || decided.length > 0) && (
+        <PortalCard aria-labelledby="h-past">
+          <h2 id="h-past" className="text-[18px] font-bold">
+            Past proposals
+          </h2>
+          {nominationsError && <ErrorText>{nominationsError}</ErrorText>}
+          <ul className="mt-2 flex flex-col gap-2">
+            {decided.map((n) => (
+              <NominationLine key={n.id} row={n} />
+            ))}
+          </ul>
+        </PortalCard>
+      )}
     </div>
   );
 }
 
-function StaffSection({
-  staff,
-  canInvite,
-  onInvited,
+function Section({
+  id,
+  title,
+  help,
+  people,
+  empty,
+  role,
+  canEdit,
+  onChanged,
+  addLabel,
 }: {
-  staff: TeamPerson[];
-  canInvite: boolean;
-  onInvited: () => Promise<unknown>;
+  id: string;
+  title: string;
+  help: string;
+  people: TeamPerson[];
+  empty: string;
+  role: "APPROVER" | "BUYER";
+  canEdit: boolean;
+  onChanged: () => Promise<unknown>;
+  addLabel: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [person, setPerson] = useState({ fullName: "", rank: "", email: "" });
+  const [draft, setDraft] = useState<Draft>(blank);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
-  async function invite(e: FormEvent) {
+  const set = (k: keyof Draft) => (e: ChangeEvent<HTMLInputElement>) =>
+    setDraft((d) => ({ ...d, [k]: e.target.value }));
+
+  async function add(e: FormEvent) {
     e.preventDefault();
-    if (!person.fullName.trim() || !isEmail(person.email)) {
-      return setError("Enter the person's name and email.");
+    if (!draft.firstName.trim() || !draft.lastName.trim() || !isEmail(draft.email)) {
+      return setError("Enter the person's first name, last name and email.");
     }
     setBusy(true);
     setError(null);
     try {
-      await restaurantApi.inviteStaff({
-        fullName: person.fullName.trim(),
-        rank: person.rank.trim() || undefined,
-        email: person.email.trim(),
+      await restaurantApi.addMember({
+        firstName: draft.firstName.trim(),
+        lastName: draft.lastName.trim(),
+        email: draft.email.trim(),
+        rank: draft.rank.trim() || undefined,
+        role,
       });
-      setDone(`${person.fullName.trim()} has an invite.`);
-      setPerson({ fullName: "", rank: "", email: "" });
+      setDone(`${draft.firstName.trim()} has been emailed to confirm their place.`);
+      setDraft(blank);
       setOpen(false);
-      await onInvited();
+      await onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't invite that person.");
+      setError(err instanceof Error ? err.message : "Couldn't add that person.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <PortalCard aria-labelledby="h-staff">
+    <PortalCard aria-labelledby={`h-${id}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 id="h-staff" className="text-[18px] font-bold">
-            Staff (can order)
+          <h2 id={`h-${id}`} className="text-[18px] font-bold">
+            {title}
           </h2>
-          <Muted>
-            {canInvite
-              ? "Add staff yourself. Each gets their own invite and password."
-              : "Your contact person adds staff. Each gets their own invite and password."}
-          </Muted>
+          <Muted>{help}</Muted>
         </div>
-        {canInvite && !open && (
+        {canEdit && !open && (
           <PortalButton
             variant="secondary"
+            className="shrink-0"
             onClick={() => {
               setDone(null);
               setOpen(true);
             }}
-            className="shrink-0"
           >
-            Add someone
+            {addLabel}
           </PortalButton>
         )}
       </div>
       {open && (
         <form
-          onSubmit={(e) => void invite(e)}
+          onSubmit={(e) => void add(e)}
           className="mt-3 flex flex-col gap-2.5 rounded-[12px] border p-3.5"
           style={{ borderColor: c.line, background: c.page }}
           noValidate
         >
-          <Field
-            label="Full name"
-            value={person.fullName}
-            onChange={(e) => setPerson({ ...person, fullName: e.target.value })}
-          />
-          <Field
-            label="Rank or job (optional)"
-            placeholder="e.g. Store keeper"
-            value={person.rank}
-            onChange={(e) => setPerson({ ...person, rank: e.target.value })}
-          />
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label="First name" value={draft.firstName} onChange={set("firstName")} />
+            <Field label="Last name" value={draft.lastName} onChange={set("lastName")} />
+          </div>
           <Field
             label="Email"
             type="email"
             inputMode="email"
-            value={person.email}
-            onChange={(e) => setPerson({ ...person, email: e.target.value })}
+            value={draft.email}
+            onChange={set("email")}
           />
+          <Field label="Job or rank (optional)" value={draft.rank} onChange={set("rank")} />
           <ErrorText>{error}</ErrorText>
           <div className="flex flex-col gap-2 sm:flex-row">
             <PortalButton type="submit" disabled={busy}>
-              {busy ? "Sending…" : "Send the invite"}
+              {busy ? "Adding…" : "Add and send the email"}
             </PortalButton>
             <PortalButton variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
               Cancel
@@ -458,63 +265,302 @@ function StaffSection({
           {done}
         </p>
       )}
-      {staff.length === 0 ? (
-        <Muted className="mt-3">No staff yet.</Muted>
-      ) : (
-        <ul className="mt-3 flex flex-col divide-y">
-          {staff.map((p) => (
-            <PersonLine
-              key={p.key}
-              person={p}
-              badge={p.joined ? "Can order" : "Invited, hasn't joined yet"}
-              waiting={!p.joined}
-            />
-          ))}
-        </ul>
-      )}
+      <PeopleList people={people} empty={empty} onChanged={canEdit ? onChanged : undefined} />
     </PortalCard>
+  );
+}
+
+function PeopleList({
+  people,
+  empty,
+  onChanged,
+}: {
+  people: TeamPerson[];
+  empty: string;
+  onChanged?: () => Promise<unknown>;
+}) {
+  if (people.length === 0) return <Muted className="mt-3">{empty}</Muted>;
+  return (
+    <ul className="mt-3 flex flex-col divide-y">
+      {people.map((p) => (
+        <PersonLine key={p.key} person={p} onChanged={onChanged} />
+      ))}
+    </ul>
   );
 }
 
 function PersonLine({
   person,
-  badge,
-  waiting,
+  onChanged,
 }: {
   person: TeamPerson;
-  badge: string;
-  waiting?: boolean;
+  onChanged?: () => Promise<unknown>;
 }) {
-  const rank =
-    person.role === "OWNER"
-      ? [person.rank, "contact person"].filter(Boolean).join(" · ")
-      : person.rank;
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canRemove = !!onChanged && person.role !== "OWNER" && (person.memberId || person.inviteId);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (person.memberId) await restaurantApi.setMemberActive(person.memberId, false);
+      else if (person.inviteId) await restaurantApi.cancelInvite(person.inviteId);
+      setConfirming(false);
+      await onChanged?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't remove that person.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <li
-      className="flex list-none flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between"
-      style={{ borderColor: c.line }}
-    >
-      <div className="min-w-0">
-        <div className="break-words font-semibold">
-          {person.name}
-          {rank && (
-            <span className="font-normal" style={{ color: c.muted }}>
-              {" "}
-              · {rank}
-            </span>
+    <li className="flex list-none flex-col gap-2 py-3" style={{ borderColor: c.line }}>
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <div className="break-words font-semibold">
+            {person.name}
+            {person.rank && (
+              <span className="font-normal" style={{ color: c.muted }}>
+                {" "}
+                · {person.rank}
+              </span>
+            )}
+          </div>
+          <div className="break-words text-[13.5px]" style={{ color: c.muted }}>
+            {[person.email, person.phone].filter(Boolean).join(" · ")}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Pill tone={person.joined ? "info" : "wait"}>
+            {person.joined ? roleLabel(person.role as RestaurantRole) : "Not confirmed yet"}
+          </Pill>
+          {canRemove && !confirming && (
+            <button
+              type="button"
+              className="min-h-11 px-2 text-[14px] font-semibold underline"
+              style={{ color: c.danger }}
+              onClick={() => setConfirming(true)}
+            >
+              {person.joined ? "Remove" : "Withdraw"}
+            </button>
           )}
         </div>
-        <div className="break-words text-[13.5px]" style={{ color: c.muted }}>
-          {[person.email, person.phone].filter(Boolean).join(" · ")}
-        </div>
       </div>
-      <div>
-        <Pill
-          tone={waiting || !person.joined ? "wait" : person.role === "BUYER" ? "muted" : "info"}
+      {confirming && (
+        <div
+          role="alertdialog"
+          aria-label={`Remove ${person.name}`}
+          className="flex flex-col gap-2 rounded-[10px] p-3 text-[14px]"
+          style={{ background: c.soft }}
         >
-          {badge}
-        </Pill>
+          <span>
+            {person.joined
+              ? `Remove ${person.name}? They can no longer sign in to this restaurant. This takes effect now.`
+              : `Withdraw the email to ${person.name}?`}
+          </span>
+          <div className="flex gap-2">
+            <PortalButton onClick={() => void remove()} disabled={busy}>
+              {busy ? "Working…" : person.joined ? "Yes, remove" : "Yes, withdraw"}
+            </PortalButton>
+            <PortalButton variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
+              Keep
+            </PortalButton>
+          </div>
+        </div>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </li>
+  );
+}
+
+function NominationLine({ row }: { row: NominationRow }) {
+  const tone = row.status === "APPROVED" ? "good" : row.status === "DECLINED" ? "bad" : "wait";
+  const label =
+    row.status === "APPROVED" ? "Approved" : row.status === "DECLINED" ? "Declined" : "Waiting for the owner";
+  return (
+    <li className="list-none rounded-[10px] border p-3 text-[14px]" style={{ borderColor: c.line }}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 break-words font-semibold">{row.fullName}</span>
+        <Pill tone={tone}>{label}</Pill>
+      </div>
+      <div className="mt-1 text-[12.5px]" style={{ color: c.muted }}>
+        {[row.rank, row.email].filter(Boolean).join(" · ")}
+      </div>
+      <div className="mt-1 text-[12.5px]" style={{ color: c.muted }}>
+        Proposed {dateTime(row.createdAt)}
+        {row.proposedBy ? ` by ${row.proposedBy}` : ""}
+        {row.decidedAt ? ` · decided ${dateTime(row.decidedAt)}` : ""}
+      </div>
+      {row.note && (
+        <div className="mt-1 text-[13px]" style={{ color: c.muted }}>
+          Note: {row.note}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** One proposal waiting for the owner, with Approve and Decline. */
+function Proposal({ row, onDone }: { row: NominationRow; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function decide(approve: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await restaurantApi.decideNomination(row.id, approve);
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't save your decision.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="list-none rounded-[10px] border p-3" style={{ borderColor: c.line }}>
+      <div className="font-semibold">{row.fullName}</div>
+      <div className="text-[13.5px]" style={{ color: c.muted }}>
+        {[row.rank, row.email].filter(Boolean).join(" · ")}
+      </div>
+      <div className="mt-1 text-[13px]" style={{ color: c.muted }}>
+        Proposed {row.proposedBy ? `by ${row.proposedBy} ` : ""}
+        {dateTime(row.createdAt)} as a nominated approver.
+        {row.note ? ` "${row.note}"` : ""}
+      </div>
+      <ErrorText>{error}</ErrorText>
+      <div className="mt-2 flex gap-2">
+        <PortalButton onClick={() => void decide(true)} disabled={busy}>
+          Approve
+        </PortalButton>
+        <PortalButton variant="secondary" onClick={() => void decide(false)} disabled={busy}>
+          Decline
+        </PortalButton>
       </div>
     </li>
+  );
+}
+
+/** A preparer proposes a nominated approver; the owner decides. */
+function ProposeApprover({
+  onSent,
+  rows,
+  error,
+}: {
+  onSent: () => Promise<void>;
+  rows: NominationRow[] | null;
+  error: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft>(blank);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  const set = (k: keyof Draft) => (e: ChangeEvent<HTMLInputElement>) =>
+    setDraft((d) => ({ ...d, [k]: e.target.value }));
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    if (!draft.firstName.trim() || !draft.lastName.trim() || !isEmail(draft.email)) {
+      return setFormError("Enter the person's first name, last name and email.");
+    }
+    setBusy(true);
+    setFormError(null);
+    try {
+      await restaurantApi.propose({
+        firstName: draft.firstName.trim(),
+        lastName: draft.lastName.trim(),
+        email: draft.email.trim(),
+        rank: draft.rank.trim() || undefined,
+        note: draft.note.trim() || undefined,
+      });
+      setDone("Sent. The owner will approve or decline it.");
+      setDraft(blank);
+      setOpen(false);
+      await onSent();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Couldn't send the proposal.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PortalCard aria-labelledby="h-propose">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 id="h-propose" className="text-[18px] font-bold">
+            Propose an approver
+          </h2>
+          <Muted>
+            Suggest someone to approve POs. The owner decides; if they approve, the person gets an
+            email to confirm.
+          </Muted>
+        </div>
+        {!open && (
+          <PortalButton
+            variant="secondary"
+            className="shrink-0"
+            onClick={() => {
+              setDone(null);
+              setOpen(true);
+            }}
+          >
+            Propose an approver
+          </PortalButton>
+        )}
+      </div>
+      {open && (
+        <form
+          onSubmit={(e) => void send(e)}
+          className="mt-3 flex flex-col gap-2.5 rounded-[12px] border p-3.5"
+          style={{ borderColor: c.line, background: c.page }}
+          noValidate
+        >
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label="First name" value={draft.firstName} onChange={set("firstName")} />
+            <Field label="Last name" value={draft.lastName} onChange={set("lastName")} />
+          </div>
+          <Field
+            label="Email"
+            type="email"
+            inputMode="email"
+            value={draft.email}
+            onChange={set("email")}
+          />
+          <Field label="Job or rank (optional)" value={draft.rank} onChange={set("rank")} />
+          <Field label="Why this person (optional)" value={draft.note} onChange={set("note")} maxLength={300} />
+          <ErrorText>{formError}</ErrorText>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <PortalButton type="submit" disabled={busy}>
+              {busy ? "Sending…" : "Send to the owner"}
+            </PortalButton>
+            <PortalButton variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
+              Cancel
+            </PortalButton>
+          </div>
+        </form>
+      )}
+      {done && (
+        <p role="status" className="mt-3 text-[14px] font-semibold" style={{ color: c.green }}>
+          {done}
+        </p>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+      {rows === null && !error && <Muted className="mt-3">Loading your proposals…</Muted>}
+      {rows && rows.length === 0 && <Muted className="mt-3">You haven't proposed anyone yet.</Muted>}
+      {rows && rows.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-2">
+          {rows.map((n) => (
+            <NominationLine key={n.id} row={n} />
+          ))}
+        </ul>
+      )}
+    </PortalCard>
   );
 }
