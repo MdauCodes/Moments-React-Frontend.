@@ -28,6 +28,7 @@ import {
 } from "@/services/restaurantApi";
 import {
   canUploadAt,
+  hasWaitingOnScreenCopy,
   actionAllowed,
   actionLimitText,
   dateTime,
@@ -147,11 +148,12 @@ function PoBody() {
     actionAllowed(
       po.actions,
       "UPLOAD_SIGNED_COPY",
-      canUploadAt(po.stage) && (po.canUpload ?? (isHeadRole(restaurant.myRole) || placedByMe)),
+      (canUploadAt(po.stage) || hasWaitingOnScreenCopy(po)) &&
+        (po.canUpload ?? (isHeadRole(restaurant.myRole) || placedByMe)),
     );
   const approveNow =
     !po.changeUnderReview &&
-    po.stage === "AWAITING_SIGNED_COPY" &&
+    (po.stage === "AWAITING_SIGNED_COPY" || po.stage === "SENT_BACK") &&
     canApproveOnScreen(po, restaurant.myRole);
   const prepared = preparedLine(po.prepared, po.placedBy.name, po.placedAt);
   const approved = approvedLine(po.approved);

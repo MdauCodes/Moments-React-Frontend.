@@ -211,9 +211,10 @@ export function resendWait(sentAt: number | null, now: number): number {
 
 /** Plain words for a failed sign-in code. */
 export function signInCodeMessage(status: number, message: string): string {
+  // The store's own words always win (wrong code, too many wrong codes, sign-in limits).
+  if (message) return message;
   if (status === 429) return "Too many tries. Wait a minute, then ask for a new code.";
-  if (message.toLowerCase().includes("expired")) return "That code has run out. Ask for a new one.";
-  return message || "That code didn't work. Check it and try again, or ask for a new one.";
+  return "That code didn't work. Check it and try again, or ask for a new one.";
 }
 
 export type Tone = "good" | "bad" | "wait" | "muted" | "info";
@@ -347,7 +348,7 @@ export function poStageText(stage: string, revision?: number): { label: string; 
     case "CHECKING_SIGNED_COPY":
       return { label: "With Moments · checking the signed copy", tone: "info" };
     case "SENT_BACK":
-      return { label: "Sent back: upload a new signed copy", tone: "bad" };
+      return { label: "Sent back: approve it again", tone: "bad" };
     case "HELD":
       return { label: "Held for Moments' approval", tone: "wait" };
     case "WITH_MOMENTS":
@@ -422,7 +423,7 @@ export function poStageExplain(
       };
     case "SENT_BACK":
       return {
-        text: "Moments sent the signed copy back (the reason is below). Upload a new signed copy so the PO can go on.",
+        text: "Moments sent the approval back (the reason is below). The owner or a nominated approver can approve it again on screen, or upload a signed copy, so the PO can go on.",
       };
     case "WITH_MOMENTS":
       return {
@@ -466,6 +467,17 @@ export const isPoClosed = (stage: string): boolean =>
 /** A signed copy may be uploaded only at these stages (the store checks too). */
 export const canUploadAt = (stage: string): boolean =>
   stage === "AWAITING_SIGNED_COPY" || stage === "SENT_BACK";
+
+/**
+ * After an on-screen approval a scan may still be added, but only while that on-screen copy is
+ * UPLOADED (Moments has not accepted it yet). The store answers 409 after that.
+ */
+export const hasWaitingOnScreenCopy = (po: {
+  signedCopies?: { side: string; method?: string | null; status: string }[];
+}): boolean =>
+  (po.signedCopies ?? []).some(
+    (s) => s.side === "RESTAURANT" && s.method === "ON_SCREEN" && s.status === "UPLOADED",
+  );
 
 export const SIGNED_COPY_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 export const SIGNED_COPY_MAX_FILES = 10;
@@ -544,7 +556,7 @@ export function canApproveOnScreen(
   role: RestaurantRole | null | undefined,
 ): boolean {
   if (po.canApprove !== undefined) return po.canApprove;
-  return isHeadRole(role) && po.stage === "AWAITING_SIGNED_COPY";
+  return isHeadRole(role) && (po.stage === "AWAITING_SIGNED_COPY" || po.stage === "SENT_BACK");
 }
 
 // ---- placing a PO from the catalogue (doc 15 §21: POST /checkout with restaurantOrder CATALOGUE) ----

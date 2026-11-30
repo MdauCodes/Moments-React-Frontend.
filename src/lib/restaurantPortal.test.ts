@@ -122,9 +122,15 @@ describe("join and sign-in", () => {
   });
 
   it("says why a code failed in plain words", () => {
-    assert.match(signInCodeMessage(429, "x"), /Too many tries/);
-    assert.match(signInCodeMessage(400, "That code has expired."), /run out/);
-    assert.equal(signInCodeMessage(400, "That code is not right."), "That code is not right.");
+    assert.match(signInCodeMessage(429, ""), /Too many tries/);
+    assert.equal(
+      signInCodeMessage(429, "Too many incorrect codes. Ask for a new code."),
+      "Too many incorrect codes. Ask for a new code.",
+    );
+    assert.equal(
+      signInCodeMessage(400, "That code is not right or has expired."),
+      "That code is not right or has expired.",
+    );
   });
 
   it("only returns to restaurant pages after sign-in", () => {
