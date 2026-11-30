@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, Boxes, LayoutDashboard, LogOut, Store, type LucideIcon } from "lucide-react";
+import { ArrowRight, Boxes, FlaskConical, LayoutDashboard, LogOut, Store, type LucideIcon } from "lucide-react";
 import logo from "@/assets/moments_logo_without_background.png";
 import { PasswordInput } from "@/components/PasswordInput";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
-import { STAFF_ADDRESSES } from "@/config/staff";
+import { STAFF_ADDRESSES, TEST_PHONE_URL } from "@/config/staff";
 import {
   callbackUrl,
   hasSignedOutFlag,
   resolveNext,
   storeAdminTileOpen,
+  testingCardOpen,
   withoutSignedOut,
   type HandoffTarget,
 } from "@/lib/staffLink";
@@ -415,6 +416,7 @@ function Chooser() {
   const navigate = useNavigate();
   const [session, setSession] = useState<StaffSession | null>(() => readSession());
   const [crm, setCrm] = useState<TileState>("checking");
+  const [showTesting, setShowTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const accessToken = session?.accessToken;
@@ -444,7 +446,12 @@ function Chooser() {
     setBusy(true);
     setError("");
     try {
-      const origin = target === "CRM" ? STAFF_ADDRESSES.crmUrl : STAFF_ADDRESSES.shopUrl;
+      const origin =
+        target === "CRM"
+          ? STAFF_ADDRESSES.crmUrl
+          : target === "TEST_CRM"
+            ? STAFF_ADDRESSES.testCrmUrl
+            : STAFF_ADDRESSES.shopUrl;
       const r = await handOver(session, target, origin);
       if (r === "signed-out") {
         clearSession();
@@ -455,6 +462,12 @@ function Chooser() {
       setBusy(false);
     }
   }
+
+  const canTest = testingCardOpen(
+    session.staff?.permissions,
+    session.user?.roles,
+    session.staff?.staffRoleName,
+  );
 
   const name =
     [session.user?.firstName, session.user?.lastName].filter(Boolean).join(" ") ||
@@ -489,6 +502,43 @@ function Chooser() {
         />
         <Tile Icon={Boxes} title="Core / ERP" blurb="Stock, finance and operations" state="faded" later />
       </div>
+      {canTest && !showTesting && (
+        <div className="mt-2">
+          <Tile
+            Icon={FlaskConical}
+            title="Testing"
+            blurb="Try the test platforms"
+            state="open"
+            busy={busy}
+            onOpen={() => setShowTesting(true)}
+          />
+        </div>
+      )}
+      {canTest && showTesting && (
+        <section aria-label="Testing" className="mt-2 rounded-[6px] border border-[#e6e0d4] p-3">
+          <p className="rounded-[4px] border border-yellow-300 bg-yellow-50 px-3 py-2 text-[13px] text-yellow-900">
+            Test platforms: made-up data, nothing here touches real customers
+          </p>
+          <div className="mt-3 grid gap-2">
+            <button type="button" className={btnCls} disabled={busy} onClick={() => open("TEST_CRM")}>
+              Open the test CRM
+            </button>
+            <a href={TEST_PHONE_URL} className={`${btnOutlineCls} w-full`}>
+              Talk to Mimi
+            </a>
+            <button type="button" className={`${btnOutlineCls} w-full`} disabled>
+              Open the test shop admin (Coming soon)
+            </button>
+            <button
+              type="button"
+              className={`${btnOutlineCls} w-full`}
+              onClick={() => setShowTesting(false)}
+            >
+              Go back
+            </button>
+          </div>
+        </section>
+      )}
       {error && (
         <div className="mt-3">
           <ErrorLine message={error} />

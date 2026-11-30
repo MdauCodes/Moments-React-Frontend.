@@ -5,15 +5,18 @@ export interface StaffAddresses {
   crmUrl: string;
   shopUrl: string;
   staffUrl: string;
+  /** The test CRM (the Testing card on the staff site). */
+  testCrmUrl: string;
 }
 
 export const DEFAULT_ADDRESSES: StaffAddresses = {
   crmUrl: "https://crm.momentspackaging.com",
   shopUrl: "https://momentspackaging.com",
   staffUrl: "https://staff.momentspackaging.com",
+  testCrmUrl: "https://crm-test.momentspackaging.com",
 };
 
-export type HandoffTarget = "CRM" | "STORE_ADMIN";
+export type HandoffTarget = "CRM" | "STORE_ADMIN" | "TEST_CRM";
 
 export const STAFF_LINK_USED_KEY = "moments_staff_link_used";
 
@@ -89,7 +92,8 @@ export function callbackUrl(
   nextPath?: string,
 ): string {
   const base = origin.replace(/\/+$/, "");
-  const callback = target === "CRM" ? "/auth/callback" : "/admin/auth/callback";
+  // The test CRM uses the same callback as the live CRM.
+  const callback = target === "STORE_ADMIN" ? "/admin/auth/callback" : "/auth/callback";
   const params = new URLSearchParams({ code });
   if (nextPath && nextPath !== "/") params.set("next", nextPath);
   return `${base}${callback}#${params.toString()}`;
@@ -217,6 +221,26 @@ function permBare(p: string): string {
 export function storeAdminTileOpen(permissions: readonly string[] | undefined | null): boolean {
   if (!permissions || permissions.length === 0) return false;
   return permissions.some((p) => !permBare(String(p)).startsWith("ENQUIRY_"));
+}
+
+function normPerm(p: string): string {
+  return p.trim().toUpperCase().replace(/^PERM[._]/, "").replace(/^ROLE_/, "");
+}
+
+/**
+ * Show the Testing card? Only for PERM_TEST_PLATFORM or SUPER_ADMIN (permission list, role names
+ * on the user, or the staff role name, whichever the sign-in answer carries).
+ */
+export function testingCardOpen(
+  permissions: readonly string[] | undefined | null,
+  roles?: readonly string[] | null,
+  staffRoleName?: string | null,
+): boolean {
+  const all = [...(permissions ?? []), ...(roles ?? []), ...(staffRoleName ? [staffRoleName] : [])];
+  return all.some((p) => {
+    const n = normPerm(String(p));
+    return n === "TEST_PLATFORM" || n === "SUPER_ADMIN";
+  });
 }
 
 /** CRM tile: Core's /auth/me answer. 401/403, a missing role or role NONE means faded. */

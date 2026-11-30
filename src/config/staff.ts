@@ -6,7 +6,12 @@ export const STAFF_ADDRESSES: StaffAddresses = {
   crmUrl: (env.VITE_CRM_URL as string | undefined) || DEFAULT_ADDRESSES.crmUrl,
   shopUrl: (env.VITE_SHOP_URL as string | undefined) || DEFAULT_ADDRESSES.shopUrl,
   staffUrl: (env.VITE_STAFF_URL as string | undefined) || DEFAULT_ADDRESSES.staffUrl,
+  testCrmUrl:
+    (env.VITE_TEST_CRM_URL as string | undefined) || DEFAULT_ADDRESSES.testCrmUrl,
 };
+
+export const TEST_PHONE_URL: string =
+  (env.VITE_TEST_PHONE_URL as string | undefined) || "https://test-phone.momentspackaging.com/";
 
 export const CORE_API_URL: string =
   (env.VITE_CORE_API_URL as string | undefined) || "https://core.momentspackaging.com";
