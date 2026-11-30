@@ -209,9 +209,9 @@ function normalizePhone(p: string): string {
 
 function isValidKenyanPhone(p: string) {
   const trimmed = p.trim();
-  if (/^07\d{8}$/.test(trimmed)) return true;
+  if (/^0[17]\d{8}$/.test(trimmed)) return true;
   const n = normalizePhone(trimmed);
-  return /^\+2547\d{8}$/.test(n);
+  return /^\+254[17]\d{8}$/.test(n);
 }
 
 /** At least a first and last name — the collector's name is checked against ID at the
@@ -2686,7 +2686,7 @@ function CheckoutModal() {
                     type="button"
                     onClick={() => {
                       if (!isValidKenyanPhone(phone)) {
-                        toast.error("Enter a valid Safaricom number (07XXXXXXXX or +2547XXXXXXXX) — M-Pesa requires a Safaricom line");
+                        toast.error("Enter a valid Safaricom number (07XXXXXXXX, 01XXXXXXXX or +254XXXXXXXXX) — M-Pesa requires a Safaricom line");
                         return;
                       }
                       startPayment();
