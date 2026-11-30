@@ -48,6 +48,11 @@ describe("next origin checks", () => {
     assert.equal(shop?.target, "STORE_ADMIN");
     assert.equal(shop?.path, "/admin/orders");
   });
+  it("accepts the test CRM as TEST_CRM", () => {
+    const t = resolveNext("https://crm-test.momentspackaging.com/home", A, "staff.momentspackaging.com");
+    assert.equal(t?.target, "TEST_CRM");
+    assert.equal(t?.path, "/home");
+  });
   it("rejects other origins, lookalikes, junk and non-http", () => {
     for (const bad of [
       "https://evil.com/admin",

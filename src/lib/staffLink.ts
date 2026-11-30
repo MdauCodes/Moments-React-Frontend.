@@ -50,7 +50,7 @@ export interface ResolvedNext {
 }
 
 /**
- * `?next=<full address>` is honoured only when its origin is the CRM or the shop (and, when
+ * `?next=<full address>` is honoured only when its origin is the CRM, the test CRM or the shop (and, when
  * running locally, any localhost origin). Anything else returns null (ignored).
  */
 export function resolveNext(
@@ -73,6 +73,8 @@ export function resolveNext(
   const shopOrigins = new Set<string>(shop ? [shop] : []);
   if (shop === "https://momentspackaging.com") shopOrigins.add("https://www.momentspackaging.com");
   if (u.origin === crm) return { target: "CRM", origin: u.origin, path };
+  const testCrm = originOf(addr.testCrmUrl);
+  if (testCrm && u.origin === testCrm) return { target: "TEST_CRM", origin: u.origin, path };
   if (shopOrigins.has(u.origin)) return { target: "STORE_ADMIN", origin: u.origin, path };
   if (isLocalHost(currentHostname) && isLocalHost(u.hostname)) {
     return {
