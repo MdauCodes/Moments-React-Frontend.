@@ -41,6 +41,7 @@ import { buildReceiptPdfBlob } from "@/lib/pdf";
 import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
+import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
 
 const tumaBodaPartner = getDeliveryPartner("tumaboda");
 
@@ -853,6 +854,9 @@ function CheckoutModal() {
   const [orderRef, setOrderRef] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // M-Pesa's own words for a failure, shown small under the plain-language advice in errorMsg
+  // so the customer (and support, if they call) can still see exactly what Safaricom said.
+  const [errorRaw, setErrorRaw] = useState<string | null>(null);
   const [showResend, setShowResend] = useState(false);
   const [consent, setConsent] = useState(false);
 
@@ -1143,6 +1147,7 @@ function CheckoutModal() {
     // already validated it's set before detailsConfirmed (and thus the Pay button) is reachable.
     if (!fulfillment) return;
     setErrorMsg(null);
+    setErrorRaw(null);
     setPayState("sending");
     const phoneNormalized = normalizePhone(phone);
 
@@ -1234,7 +1239,9 @@ function CheckoutModal() {
 
       if (!init.success) {
         setPayState("failed");
-        setErrorMsg(init.message ?? "Could not send the M-Pesa prompt. Please try again.");
+        const advice = mpesaFailureAdvice(init.message);
+        setErrorMsg(advice ?? init.message ?? "Could not send the M-Pesa prompt. Please try again.");
+        setErrorRaw(advice ? init.message ?? null : null);
         return;
       }
 
@@ -1293,7 +1300,9 @@ function CheckoutModal() {
       if (res.status === "FAILED") {
         settled = true;
         clearAllTimers();
-        setErrorMsg(res.message ?? "Payment was not completed.");
+        const advice = mpesaFailureAdvice(res.message);
+        setErrorMsg(advice ?? res.message ?? "Payment was not completed.");
+        setErrorRaw(advice ? res.message ?? null : null);
         setPayState("failed");
         return true;
       }
@@ -1336,7 +1345,7 @@ function CheckoutModal() {
     const phoneNormalized = normalizePhone(phone);
     const init = await orderStore.startMpesaStk(orderId, phoneNormalized, paymentGateway);
     if (!init.success) {
-      toast.error(init.message ?? "Could not resend the prompt.");
+      toast.error(mpesaFailureAdvice(init.message) ?? init.message ?? "Could not resend the prompt.");
       setShowResend(true);
       return;
     }
@@ -2770,6 +2779,11 @@ function CheckoutModal() {
                   <p className="mt-2 max-w-md text-sm text-muted-foreground">
                     {errorMsg ?? "Your M-Pesa payment was not completed."}
                   </p>
+                  {errorRaw && (
+                    <p className="mt-1 max-w-md text-xs text-muted-foreground/80">
+                      M-Pesa said: &ldquo;{errorRaw}&rdquo;
+                    </p>
+                  )}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button
