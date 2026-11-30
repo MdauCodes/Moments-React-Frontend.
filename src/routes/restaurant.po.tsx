@@ -467,7 +467,9 @@ function PoBody() {
             <span className="font-semibold">{prepared || "Prepared by —"}</span>
           </li>
           <li className="flex list-none flex-col gap-0.5 py-2.5">
-            <span className="font-semibold">{approved || "Waiting for the owner or a nominated approver to approve it"}</span>
+            <span className="font-semibold">
+              {approved || "Waiting for the owner or a nominated approver to approve it"}
+            </span>
             {po.callbackNeeded && (
               <span className="text-[12.5px]" style={{ color: c.muted }}>
                 {po.callbackPending
@@ -654,11 +656,19 @@ function ApproveOnScreen({ po, onApproved }: { po: PoDetail; onApproved: (po: Po
         below instead.
       </Muted>
       {!confirming ? (
-        <PortalButton className="mt-3 min-h-[52px] w-full text-[16px]" onClick={() => setConfirming(true)}>
+        <PortalButton
+          className="mt-3 min-h-[52px] w-full text-[16px]"
+          onClick={() => setConfirming(true)}
+        >
           Approve
         </PortalButton>
       ) : (
-        <div role="alertdialog" aria-label="Confirm approval" className="mt-3 flex flex-col gap-2 rounded-[10px] p-3" style={{ background: c.soft }}>
+        <div
+          role="alertdialog"
+          aria-label="Confirm approval"
+          className="mt-3 flex flex-col gap-2 rounded-[10px] p-3"
+          style={{ background: c.soft }}
+        >
           <p className="text-[14.5px] leading-relaxed">
             Approve {po.poNumber} for {kes(po.total)}? After you approve it on screen,{" "}
             <strong>Moments will call the owner to confirm</strong> before the order goes on.

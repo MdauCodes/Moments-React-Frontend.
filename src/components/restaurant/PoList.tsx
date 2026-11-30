@@ -56,8 +56,8 @@ export function OrderList({
                     <span className="tabular-nums">{kes(r.total)}</span>
                   </div>
                   <div className="text-[13px]" style={{ color: c.muted }}>
-                    {r.prepared?.name ?? r.placedBy.name} · {r.itemCount} {r.itemCount === 1 ? "item" : "items"} ·{" "}
-                    {dateTime(r.placedAt)}
+                    {r.prepared?.name ?? r.placedBy.name} · {r.itemCount}{" "}
+                    {r.itemCount === 1 ? "item" : "items"} · {dateTime(r.placedAt)}
                   </div>
                   {r.approved && (
                     <div className="text-[13px]" style={{ color: c.muted }}>

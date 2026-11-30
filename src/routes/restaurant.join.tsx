@@ -103,8 +103,8 @@ export default function RestaurantJoinPage() {
         <PortalCard>
           <h1 className="text-[22px] font-bold">Confirm your account</h1>
           <Muted className="mt-2">
-            Moments Packaging has added <strong>{email.trim()}</strong> to a restaurant account.
-            One tap and you are in. There is no password to make.
+            Moments Packaging has added <strong>{email.trim()}</strong> to a restaurant account. One
+            tap and you are in. There is no password to make.
           </Muted>
           <div className="mt-3">
             <ErrorText>{error}</ErrorText>

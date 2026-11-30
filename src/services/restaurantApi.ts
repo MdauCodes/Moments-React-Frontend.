@@ -695,7 +695,11 @@ export const restaurantApi = {
 
   /** Public: emails a 6-digit sign-in code (the answer is the same for any address). */
   async requestCode(email: string): Promise<void> {
-    await publicPost("/api/v1/public/restaurant-auth/request-code", { email }, "We couldn't send a code.");
+    await publicPost(
+      "/api/v1/public/restaurant-auth/request-code",
+      { email },
+      "We couldn't send a code.",
+    );
   },
 
   /** Public: signs in with the emailed code. */
@@ -806,11 +810,7 @@ export const restaurantApi = {
 
   /** The owner or a nominated approver approves the PO on screen. */
   approvePo: (orderId: string) =>
-    post<PoDetail>(
-      `/api/v1/restaurant-pos/${orderId}/approve`,
-      {},
-      "Couldn't approve the order.",
-    ),
+    post<PoDetail>(`/api/v1/restaurant-pos/${orderId}/approve`, {}, "Couldn't approve the order."),
 
   purchaseOrders: (stage?: PoStage) =>
     call<PoRow[]>(

@@ -97,7 +97,11 @@ function TeamBody() {
           </h2>
           <ul className="mt-2 flex flex-col gap-2">
             {waiting.map((n) => (
-              <Proposal key={n.id} row={n} onDone={() => void Promise.all([loadNominations(), reload()])} />
+              <Proposal
+                key={n.id}
+                row={n}
+                onDone={() => void Promise.all([loadNominations(), reload()])}
+              />
             ))}
           </ul>
         </PortalCard>
@@ -116,11 +120,7 @@ function TeamBody() {
       />
 
       {isPreparer && (
-        <ProposeApprover
-          onSent={loadNominations}
-          rows={nominations}
-          error={nominationsError}
-        />
+        <ProposeApprover onSent={loadNominations} rows={nominations} error={nominationsError} />
       )}
 
       <Section
@@ -379,7 +379,11 @@ function PersonLine({
 function NominationLine({ row }: { row: NominationRow }) {
   const tone = row.status === "APPROVED" ? "good" : row.status === "DECLINED" ? "bad" : "wait";
   const label =
-    row.status === "APPROVED" ? "Approved" : row.status === "DECLINED" ? "Declined" : "Waiting for the owner";
+    row.status === "APPROVED"
+      ? "Approved"
+      : row.status === "DECLINED"
+        ? "Declined"
+        : "Waiting for the owner";
   return (
     <li className="list-none rounded-[10px] border p-3 text-[14px]" style={{ borderColor: c.line }}>
       <div className="flex items-start justify-between gap-2">
@@ -534,7 +538,12 @@ function ProposeApprover({
             onChange={set("email")}
           />
           <Field label="Job or rank (optional)" value={draft.rank} onChange={set("rank")} />
-          <Field label="Why this person (optional)" value={draft.note} onChange={set("note")} maxLength={300} />
+          <Field
+            label="Why this person (optional)"
+            value={draft.note}
+            onChange={set("note")}
+            maxLength={300}
+          />
           <ErrorText>{formError}</ErrorText>
           <div className="flex flex-col gap-2 sm:flex-row">
             <PortalButton type="submit" disabled={busy}>
@@ -553,7 +562,9 @@ function ProposeApprover({
       )}
       {error && <ErrorText>{error}</ErrorText>}
       {rows === null && !error && <Muted className="mt-3">Loading your proposals…</Muted>}
-      {rows && rows.length === 0 && <Muted className="mt-3">You haven't proposed anyone yet.</Muted>}
+      {rows && rows.length === 0 && (
+        <Muted className="mt-3">You haven't proposed anyone yet.</Muted>
+      )}
       {rows && rows.length > 0 && (
         <ul className="mt-3 flex flex-col gap-2">
           {rows.map((n) => (

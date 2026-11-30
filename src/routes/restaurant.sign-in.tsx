@@ -14,7 +14,13 @@ import {
 } from "@/components/restaurant/portalUi";
 import { useAuth } from "@/contexts/AuthContext";
 import { restaurantApi, RestaurantApiError } from "@/services/restaurantApi";
-import { cleanCode, isEmail, resendWait, safeNext, signInCodeMessage } from "@/lib/restaurantPortal";
+import {
+  cleanCode,
+  isEmail,
+  resendWait,
+  safeNext,
+  signInCodeMessage,
+} from "@/lib/restaurantPortal";
 
 export default function RestaurantSignInPage() {
   const [params] = useSearchParams();
@@ -49,7 +55,8 @@ export default function RestaurantSignInPage() {
   async function sendCode(e?: FormEvent) {
     e?.preventDefault();
     setError(null);
-    if (!isEmail(email)) return setError("Enter the email address your restaurant uses with Moments.");
+    if (!isEmail(email))
+      return setError("Enter the email address your restaurant uses with Moments.");
     setBusy(true);
     try {
       await restaurantApi.requestCode(email.trim());
@@ -116,8 +123,8 @@ export default function RestaurantSignInPage() {
         <form onSubmit={(e) => void verify(e)} className="flex flex-col gap-3" noValidate>
           <h1 className="text-[22px] font-bold">Enter your code</h1>
           <Muted>
-            We sent a code to <strong>{email.trim()}</strong>. It works for 10 minutes. If you
-            don't see it, check your spam folder.
+            We sent a code to <strong>{email.trim()}</strong>. It works for 10 minutes. If you don't
+            see it, check your spam folder.
           </Muted>
           <label className="flex flex-col gap-1 text-[14px] font-semibold">
             6-digit code
@@ -157,9 +164,11 @@ export default function RestaurantSignInPage() {
         </form>
       )}
       <Muted>
-        Not a restaurant account yet? <Link className="font-semibold underline" to="/restaurant/open-account">
+        Not a restaurant account yet?{" "}
+        <Link className="font-semibold underline" to="/restaurant/open-account">
           Ask Moments to open one
-        </Link>.
+        </Link>
+        .
       </Muted>
     </PublicFrame>
   );

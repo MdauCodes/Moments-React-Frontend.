@@ -314,8 +314,11 @@ export function setupDoneSentence(approvers: TeamPerson[], preparers: TeamPerson
   const pr = preparers.map((p) => firstName(p.name));
   const parts: string[] = [];
   if (pr.length) parts.push(`${joinNames(pr)} (${pr.length > 1 ? "preparers" : "preparer"})`);
-  if (a.length) parts.push(`${joinNames(a)} (${a.length > 1 ? "nominated approvers" : "nominated approver"})`);
-  const first = parts.length ? `${joinNames(parts)} ${pr.length + a.length > 1 ? "have" : "has"} been emailed to confirm. ` : "";
+  if (a.length)
+    parts.push(`${joinNames(a)} (${a.length > 1 ? "nominated approvers" : "nominated approver"})`);
+  const first = parts.length
+    ? `${joinNames(parts)} ${pr.length + a.length > 1 ? "have" : "has"} been emailed to confirm. `
+    : "";
   const who = a.length ? `you or ${joinNames(a)}` : "you";
   return `${first}A preparer makes each PO; ${who} approve${a.length ? "" : "s"} it, then it goes to Moments.`;
 }
@@ -327,13 +330,11 @@ export function setupDoneSentence(approvers: TeamPerson[], preparers: TeamPerson
  * on credit, then Moments sees it). `revision` > 1 at AWAITING_SIGNED_COPY means Moments changed the
  * PO and it needs approving again.
  */
-export function poStageText(
-  stage: string,
-  revision?: number,
-): { label: string; tone: Tone } {
+export function poStageText(stage: string, revision?: number): { label: string; tone: Tone } {
   switch (stage) {
     case "AWAITING_SIGNED_COPY":
-      if (revision && revision > 1) return { label: `Version ${revision} to approve`, tone: "wait" };
+      if (revision && revision > 1)
+        return { label: `Version ${revision} to approve`, tone: "wait" };
       return { label: "Waiting for approval", tone: "wait" };
     case "AWAITING_CALLBACK":
       return { label: "Moments will call the owner to confirm", tone: "info" };
@@ -512,7 +513,11 @@ export interface StampLike {
 }
 
 /** "Prepared by Grace Wanjiru · 12 Nov, 09:14". */
-export function preparedLine(s: StampLike | null | undefined, fallbackName?: string, fallbackAt?: string | null): string {
+export function preparedLine(
+  s: StampLike | null | undefined,
+  fallbackName?: string,
+  fallbackAt?: string | null,
+): string {
   const name = s?.name || fallbackName;
   if (!name) return "";
   const when = dateTime(s?.at ?? fallbackAt);
@@ -523,7 +528,13 @@ export function preparedLine(s: StampLike | null | undefined, fallbackName?: str
 export function approvedLine(s: StampLike | null | undefined): string {
   if (!s?.name) return "";
   const when = dateTime(s.at);
-  const how = s.methodText || (s.method === "ON_SCREEN" ? "approved on screen" : s.method === "SCAN" ? "signed on paper" : "");
+  const how =
+    s.methodText ||
+    (s.method === "ON_SCREEN"
+      ? "approved on screen"
+      : s.method === "SCAN"
+        ? "signed on paper"
+        : "");
   return `Approved by ${s.name}${when ? ` · ${when}` : ""}${how ? ` (${how})` : ""}`;
 }
 

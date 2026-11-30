@@ -291,7 +291,11 @@ function CatalogueBody() {
       <PortalCard aria-labelledby="h-requests">
         <h2 id="h-requests" className="text-[18px] font-bold">
           Quote requests
-          {waitingForMe ? ` · ${waitingForMe} ready for you` : open.length ? ` · ${open.length} with Moments` : ""}
+          {waitingForMe
+            ? ` · ${waitingForMe} ready for you`
+            : open.length
+              ? ` · ${open.length} with Moments`
+              : ""}
         </h2>
         {requests.length === 0 ? (
           <Muted className="mt-1">You haven't asked for prices yet.</Muted>
@@ -386,7 +390,9 @@ function QuoteRow({
         Sent {dateTime(r.createdAt)}
         {r.requestedBy ? ` by ${r.requestedBy}` : ""}
       </div>
-      <p className="mt-1.5 leading-relaxed">{r.stageLabel || quoteStageText(r.status, r.revisionNote ? "REVISION" : null)}</p>
+      <p className="mt-1.5 leading-relaxed">
+        {r.stageLabel || quoteStageText(r.status, r.revisionNote ? "REVISION" : null)}
+      </p>
       {r.revisionNote && r.status !== "PUBLISHED" && (
         <div className="mt-1 text-[13px]" style={{ color: c.muted }}>
           You asked: {r.revisionNote}
@@ -404,7 +410,11 @@ function QuoteRow({
             {busy ? "Downloading…" : "Download quote"}
           </PortalButton>
           {r.status === "PUBLISHED" && (
-            <PortalButton variant="secondary" onClick={onDownloadCatalogue} disabled={catalogueBusy}>
+            <PortalButton
+              variant="secondary"
+              onClick={onDownloadCatalogue}
+              disabled={catalogueBusy}
+            >
               <Download className="h-4 w-4" aria-hidden="true" /> Download catalogue (PDF)
             </PortalButton>
           )}
@@ -425,7 +435,12 @@ function QuoteRow({
         </div>
       )}
       {sent && accepting && (
-        <div role="alertdialog" aria-label="Accept the quote" className="mt-2 flex flex-col gap-2 rounded-[10px] p-3" style={{ background: c.soft }}>
+        <div
+          role="alertdialog"
+          aria-label="Accept the quote"
+          className="mt-2 flex flex-col gap-2 rounded-[10px] p-3"
+          style={{ background: c.soft }}
+        >
           <p className="leading-relaxed">
             These prices become your prices for every PO. Accept this quote?
           </p>
@@ -434,7 +449,11 @@ function QuoteRow({
             <PortalButton onClick={() => void accept()} disabled={working}>
               {working ? "Accepting…" : "Yes, accept"}
             </PortalButton>
-            <PortalButton variant="secondary" onClick={() => setAccepting(false)} disabled={working}>
+            <PortalButton
+              variant="secondary"
+              onClick={() => setAccepting(false)}
+              disabled={working}
+            >
               Not yet
             </PortalButton>
           </div>

@@ -6,11 +6,7 @@ import { Camera, Download, FileText, Paperclip, Trash2, Upload } from "lucide-re
 
 import { ErrorText, Field, Muted, PortalButton, portalColors as c } from "./portalUi";
 import { restaurantApi, type PoDetail, type SignedCopy } from "@/services/restaurantApi";
-import {
-  SIGNED_COPY_MAX_FILES,
-  fileSize,
-  signedCopyProblem,
-} from "@/lib/restaurantPortal";
+import { SIGNED_COPY_MAX_FILES, fileSize, signedCopyProblem } from "@/lib/restaurantPortal";
 
 const ACCEPT = "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png";
 
@@ -108,8 +104,8 @@ export function SignedCopyUpload({
           <div className="min-w-0 flex-1">
             <div className="font-semibold">Sign it: Prepared by and Approved by</div>
             <Muted>
-              The preparer signs as Prepared by. The owner or a nominated approver signs as
-              Approved by.
+              The preparer signs as Prepared by. The owner or a nominated approver signs as Approved
+              by.
             </Muted>
           </div>
         </li>

@@ -52,7 +52,14 @@ describe("splitTeam", () => {
         member({ id: "a", name: "David Otieno", email: "d@kg.example", role: "APPROVER" }),
         member({ id: "o" }),
         member({ id: "b", name: "James", email: "j@kg.example", role: "BUYER" }),
-        member({ id: "p", name: "Pending Pat", email: "pat@kg.example", role: "BUYER", active: false, pending: true }),
+        member({
+          id: "p",
+          name: "Pending Pat",
+          email: "pat@kg.example",
+          role: "BUYER",
+          active: false,
+          pending: true,
+        }),
         member({ id: "gone", name: "Old", email: "old@kg.example", role: "BUYER", active: false }),
       ],
       [
@@ -62,7 +69,10 @@ describe("splitTeam", () => {
         invite({ id: "exp", email: "e@kg.example", status: "EXPIRED" }),
       ],
     );
-    assert.deepEqual(owners.map((p) => p.name), ["Mary Wanjiku"]);
+    assert.deepEqual(
+      owners.map((p) => p.name),
+      ["Mary Wanjiku"],
+    );
     assert.deepEqual(
       approvers.map((p) => [p.name, p.joined]),
       [
@@ -281,10 +291,7 @@ import {
 describe("purchase orders", () => {
   it("says each stage in the restaurant's words", () => {
     assert.equal(poStageText("AWAITING_SIGNED_COPY").label, "Waiting for approval");
-    assert.equal(
-      poStageText("AWAITING_CALLBACK").label,
-      "Moments will call the owner to confirm",
-    );
+    assert.equal(poStageText("AWAITING_CALLBACK").label, "Moments will call the owner to confirm");
     assert.equal(
       poStageText("CHECKING_SIGNED_COPY").label,
       "With Moments · checking the signed copy",

@@ -165,7 +165,11 @@ function HomeBody() {
                 {waitingNominations.length} proposed{" "}
                 {waitingNominations.length === 1 ? "approver" : "approvers"} waiting for you
               </span>
-              <Link to="/restaurant/team" className="font-semibold underline" style={{ color: c.green }}>
+              <Link
+                to="/restaurant/team"
+                className="font-semibold underline"
+                style={{ color: c.green }}
+              >
                 Decide
               </Link>
             </div>
@@ -243,9 +247,7 @@ function HomeOrders({ isHead }: { isHead: boolean }) {
           <h2 id="h-approve" className="text-[18px] font-bold">
             For you to approve
           </h2>
-          <Muted>
-            Nothing is waiting for you: no PO needs your approval or payment right now.
-          </Muted>
+          <Muted>Nothing is waiting for you: no PO needs your approval or payment right now.</Muted>
         </PortalCard>
       )}
       {open.length > 0 ? (

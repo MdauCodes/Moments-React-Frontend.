@@ -40,8 +40,10 @@ export default function RestaurantOpenAccountPage() {
     e.preventDefault();
     setError(null);
     if (!businessName.trim()) return setError("Enter your restaurant's name.");
-    if (!contactName.trim()) return setError("Enter the name of the person Moments should speak to.");
-    if (phone.replace(/\D/g, "").length < 9) return setError("Enter a phone number Moments can call.");
+    if (!contactName.trim())
+      return setError("Enter the name of the person Moments should speak to.");
+    if (phone.replace(/\D/g, "").length < 9)
+      return setError("Enter a phone number Moments can call.");
     if (!isEmail(email)) return setError("Enter a valid email address.");
     if (!area.trim()) return setError("Tell us the area your restaurant is in.");
     setBusy(true);
@@ -73,8 +75,8 @@ export default function RestaurantOpenAccountPage() {
         <PortalCard>
           <h1 className="text-[22px] font-bold">Thank you</h1>
           <Muted className="mt-2">
-            We have your request. Someone from Moments will contact you soon to open your
-            restaurant account. You'll get an email to confirm it when it's ready.
+            We have your request. Someone from Moments will contact you soon to open your restaurant
+            account. You'll get an email to confirm it when it's ready.
           </Muted>
           <div className="mt-4">
             <Link className="font-semibold underline" to="/products" style={{ color: c.green }}>
@@ -86,8 +88,8 @@ export default function RestaurantOpenAccountPage() {
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3" noValidate>
           <h1 className="text-[22px] font-bold">Open a restaurant account</h1>
           <Muted>
-            Tell us about your restaurant and we'll contact you to set up your account, your
-            prices and your team.
+            Tell us about your restaurant and we'll contact you to set up your account, your prices
+            and your team.
           </Muted>
           <Field
             label="Restaurant name"
