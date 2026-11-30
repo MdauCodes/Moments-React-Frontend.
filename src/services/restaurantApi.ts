@@ -810,7 +810,11 @@ export const restaurantApi = {
 
   /** The owner or a nominated approver approves the PO on screen. */
   approvePo: (orderId: string) =>
-    post<PoDetail>(`/api/v1/restaurant-pos/${orderId}/approve`, {}, "Couldn't approve the order."),
+    post<PoDetail>(
+      `/api/v1/restaurant/me/purchase-orders/${orderId}/approve`,
+      {},
+      "Couldn't approve the order.",
+    ),
 
   purchaseOrders: (stage?: PoStage) =>
     call<PoRow[]>(
