@@ -34,12 +34,14 @@ import {
   deliveryMethodText,
   fileSize,
   findAction,
+  approvedLine,
+  canApproveOnScreen,
   isHeadRole,
   kes,
   poPaymentBadge,
   poStageExplain,
   poStageText,
-  ruleText,
+  preparedLine,
   signedCopyLabel,
   vatShare,
 } from "@/lib/restaurantPortal";
@@ -103,7 +105,7 @@ function PoBody() {
         {back}
         <ComingSoon
           title="This order can't be shown"
-          text="It may not exist, or it isn't one you can see. Buyers see the orders they placed; heads see all of the restaurant's orders."
+          text="It may not exist, or it isn't one you can see. Preparers see the orders they prepared; the owner and nominated approvers see all of the restaurant's orders."
         />
       </div>
     );
@@ -122,7 +124,7 @@ function PoBody() {
     );
   }
 
-  const stage = poStageText(po.stage, po.signingMethod, po.revision);
+  const stage = poStageText(po.stage, po.revision);
   const paid = poPaymentBadge(po.paymentMethod, po.money, po.stage);
   const stageNote = poStageExplain(po.stage, {
     revision: po.revision,
@@ -141,13 +143,18 @@ function PoBody() {
   const placedByMe = !!me && me.name === po.placedBy.name;
   // While Moments reviews a change, the store refuses uploads and payment; its actions[] says so.
   const myTurn =
-    po.signingMethod === "MANUAL" &&
     !po.changeUnderReview &&
     actionAllowed(
       po.actions,
       "UPLOAD_SIGNED_COPY",
       canUploadAt(po.stage) && (po.canUpload ?? (isHeadRole(restaurant.myRole) || placedByMe)),
     );
+  const approveNow =
+    !po.changeUnderReview &&
+    po.stage === "AWAITING_SIGNED_COPY" &&
+    canApproveOnScreen(po, restaurant.myRole);
+  const prepared = preparedLine(po.prepared, po.placedBy.name, po.placedAt);
+  const approved = approvedLine(po.approved);
   const canPayNow =
     po.stage === "AWAITING_PAYMENT" &&
     !po.changeUnderReview &&
@@ -208,10 +215,12 @@ function PoBody() {
         <div className="mt-2 flex flex-wrap gap-2">
           <Pill tone={stage.tone}>{stage.label}</Pill>
           {po.stage !== "CANCELLED" && <Pill tone={paid.tone}>{paid.label}</Pill>}
-          <Pill>
-            Placed by {po.placedBy.name}
-            {po.placedBy.rank ? ` · ${po.placedBy.rank}` : ""}
-          </Pill>
+        </div>
+        <div className="mt-2 flex flex-col gap-0.5 text-[14px]">
+          <span>{prepared}</span>
+          <span style={{ color: approved ? c.ink : c.muted }}>
+            {approved || "Not approved yet"}
+          </span>
         </div>
         {!po.changeUnderReview && (
           <p className="mt-2 text-[14px] leading-relaxed" style={{ color: c.ink }}>
@@ -246,7 +255,10 @@ function PoBody() {
             value={kes(po.total)}
             sub={vat != null ? `VAT ${kes(vat)} included` : undefined}
           />
-          <Fact label="Signing" value={signingLabel(po.signingMethod)} />
+          <Fact
+            label="Approval"
+            value={po.approved ? (po.approved.methodText ?? "Approved") : "Not yet"}
+          />
         </div>
         <div className="mt-3">
           <PortalButton
@@ -304,7 +316,7 @@ function PoBody() {
           <strong>
             {po.sentBackReason || `Moments changed this order: version ${po.revision}.`}
           </strong>{" "}
-          Download the new version, have it signed, and upload it.
+          Download the new version and have it signed and uploaded, or approve it on screen.
         </p>
       )}
 
@@ -325,6 +337,8 @@ function PoBody() {
           onChanged={() => void load()}
         />
       )}
+
+      {approveNow && <ApproveOnScreen po={po} onApproved={(d) => setPo(d)} />}
 
       {myTurn && (
         <SignedCopyUpload
@@ -448,21 +462,20 @@ function PoBody() {
       </Collapsible>
 
       <Collapsible title="Signatures" summary={stage.label} defaultOpen>
-        <Muted>
-          {restaurant.businessName}'s rule:{" "}
-          <strong>{ruleText(po.approvalRule ?? restaurant.approvalRule)}</strong> before the order
-          reaches Moments. Then Moments' Director or Operations manager (either one) signs it.
-        </Muted>
-        <ul className="mt-2 flex flex-col divide-y" style={{ borderColor: c.line }}>
-          {po.heads.map((h) => (
-            <li key={h.name} className="flex list-none items-center justify-between gap-2 py-2.5">
-              <span className="min-w-0">
-                <span className="font-semibold">{h.name}</span>
-                {h.rank && <span style={{ color: c.muted }}> · {h.rank}</span>}
+        <ul className="flex flex-col divide-y" style={{ borderColor: c.line }}>
+          <li className="flex list-none flex-col gap-0.5 py-2.5">
+            <span className="font-semibold">{prepared || "Prepared by —"}</span>
+          </li>
+          <li className="flex list-none flex-col gap-0.5 py-2.5">
+            <span className="font-semibold">{approved || "Waiting for the owner or a nominated approver to approve it"}</span>
+            {po.callbackNeeded && (
+              <span className="text-[12.5px]" style={{ color: c.muted }}>
+                {po.callbackPending
+                  ? "Moments will call the owner to confirm."
+                  : "Moments called the owner to confirm."}
               </span>
-              <Pill tone={h.mustSign ? "info" : "muted"}>{h.mustSign ? "Signs" : "May sign"}</Pill>
-            </li>
-          ))}
+            )}
+          </li>
           <li className="flex list-none items-center justify-between gap-2 py-2.5">
             <span className="min-w-0">
               <span className="font-semibold">Moments Packaging · final signature</span>
@@ -471,7 +484,7 @@ function PoBody() {
               </div>
             </span>
             <Pill tone={po.momentsSignedCopy ? "good" : "muted"}>
-              {po.momentsSignedCopy ? "Signed" : "After your heads"}
+              {po.momentsSignedCopy ? "Signed" : "After approval"}
             </Pill>
           </li>
         </ul>
@@ -608,10 +621,61 @@ function payLabel(method?: string | null): string {
   }
 }
 
-function signingLabel(m: PoDetail["signingMethod"]): string {
-  if (m === "EMAIL_CODE") return "Email code";
-  if (m === "MPESA") return "M-Pesa";
-  return "Signed on paper";
+/** The owner or a nominated approver approves on screen; Moments then calls the owner to confirm. */
+function ApproveOnScreen({ po, onApproved }: { po: PoDetail; onApproved: (po: PoDetail) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function approve() {
+    setBusy(true);
+    setError(null);
+    try {
+      onApproved(await restaurantApi.approvePo(po.orderId));
+      setConfirming(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't approve the order.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="h-approve"
+      className="rounded-[14px] border-2 bg-white p-4"
+      style={{ borderColor: c.gold }}
+    >
+      <h2 id="h-approve" className="text-[18px] font-bold">
+        Approve this order
+      </h2>
+      <Muted className="mt-1">
+        Check the items and total, then press Approve. Or print it, sign it and upload a signed copy
+        below instead.
+      </Muted>
+      {!confirming ? (
+        <PortalButton className="mt-3 min-h-[52px] w-full text-[16px]" onClick={() => setConfirming(true)}>
+          Approve
+        </PortalButton>
+      ) : (
+        <div role="alertdialog" aria-label="Confirm approval" className="mt-3 flex flex-col gap-2 rounded-[10px] p-3" style={{ background: c.soft }}>
+          <p className="text-[14.5px] leading-relaxed">
+            Approve {po.poNumber} for {kes(po.total)}? After you approve it on screen,{" "}
+            <strong>Moments will call the owner to confirm</strong> before the order goes on.
+          </p>
+          <ErrorText>{error}</ErrorText>
+          <div className="flex gap-2">
+            <PortalButton onClick={() => void approve()} disabled={busy}>
+              {busy ? "Approving…" : "Yes, approve"}
+            </PortalButton>
+            <PortalButton variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
+              Not yet
+            </PortalButton>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {

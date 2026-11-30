@@ -5,7 +5,7 @@ import { ChevronRight } from "lucide-react";
 
 import { Pill, PortalCard, portalColors as c } from "./portalUi";
 import { restaurantApi, RestaurantApiError, type PoRow } from "@/services/restaurantApi";
-import { dateTime, kes, poStageText } from "@/lib/restaurantPortal";
+import { approvedLine, dateTime, kes, poStageText } from "@/lib/restaurantPortal";
 
 /** Loads the POs; `null` while loading, "unavailable" until the store has the endpoint. */
 export function usePurchaseOrders() {
@@ -56,9 +56,14 @@ export function OrderList({
                     <span className="tabular-nums">{kes(r.total)}</span>
                   </div>
                   <div className="text-[13px]" style={{ color: c.muted }}>
-                    {r.placedBy.name} · {r.itemCount} {r.itemCount === 1 ? "item" : "items"} ·{" "}
+                    {r.prepared?.name ?? r.placedBy.name} · {r.itemCount} {r.itemCount === 1 ? "item" : "items"} ·{" "}
                     {dateTime(r.placedAt)}
                   </div>
+                  {r.approved && (
+                    <div className="text-[13px]" style={{ color: c.muted }}>
+                      {approvedLine(r.approved)}
+                    </div>
+                  )}
                   <div className="mt-1">
                     <Pill tone={highlight ? "wait" : st.tone}>
                       {highlight && r.awaitingPayment
@@ -66,7 +71,7 @@ export function OrderList({
                           ? `Pay ${kes(r.amountDue)}`
                           : "Pay now"
                         : highlight && r.stage !== "SENT_BACK"
-                          ? "Sign and upload"
+                          ? "Approve it"
                           : st.label}
                     </Pill>
                   </div>

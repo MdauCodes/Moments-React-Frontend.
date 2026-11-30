@@ -9,7 +9,6 @@ import { restaurantApi, type PoDetail, type SignedCopy } from "@/services/restau
 import {
   SIGNED_COPY_MAX_FILES,
   fileSize,
-  signRuleText,
   signedCopyProblem,
 } from "@/lib/restaurantPortal";
 
@@ -29,7 +28,6 @@ export function SignedCopyUpload({
   const [error, setError] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<HTMLInputElement>(null);
-  const mustSign = po.heads.filter((h) => h.mustSign);
 
   function add(list: FileList | null) {
     if (!list) return;
@@ -108,12 +106,11 @@ export function SignedCopyUpload({
         <li className="flex gap-3">
           <Step n={2} />
           <div className="min-w-0 flex-1">
-            <div className="font-semibold">{signRuleText(po.approvalRule, mustSign.length)}</div>
-            {mustSign.length > 0 && (
-              <Muted>
-                {mustSign.map((h) => `${h.name}${h.rank ? ` (${h.rank})` : ""}`).join(", ")}
-              </Muted>
-            )}
+            <div className="font-semibold">Sign it: Prepared by and Approved by</div>
+            <Muted>
+              The preparer signs as Prepared by. The owner or a nominated approver signs as
+              Approved by.
+            </Muted>
           </div>
         </li>
         <li className="flex gap-3">

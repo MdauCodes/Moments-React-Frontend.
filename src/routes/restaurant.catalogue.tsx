@@ -30,6 +30,8 @@ import {
   groupByCategory,
   kes,
   priceRequestStatus,
+  quoteStageText,
+  REVISION_HINT,
   shortDate,
 } from "@/lib/restaurantPortal";
 import { pdfFileName } from "@/lib/restaurantPdfLayout";
@@ -108,6 +110,7 @@ function CatalogueBody() {
   const lines = filterLines(cat.lines, query);
   const groups = groupByCategory(lines);
   const open = requests.filter((r) => r.status !== "PUBLISHED" && r.status !== "DECLINED");
+  const waitingForMe = requests.filter((r) => r.status === "SENT").length;
 
   async function onDownloadCatalogue() {
     setPdfProgress(0);
@@ -276,8 +279,8 @@ function CatalogueBody() {
         <PortalCard>
           <h2 className="text-[18px] font-bold">Order from your catalogue</h2>
           <Muted className="mt-1">
-            Every order is a purchase order at these prices: your heads download it, sign it, and
-            upload the signed copy.
+            Every order is a purchase order at these prices. A preparer makes it; you or a nominated
+            approver approves it on paper or on screen.
           </Muted>
           <div className="mt-3">
             <PortalButtonLink to="/restaurant/order">New order</PortalButtonLink>
@@ -287,67 +290,188 @@ function CatalogueBody() {
 
       <PortalCard aria-labelledby="h-requests">
         <h2 id="h-requests" className="text-[18px] font-bold">
-          Quote requests{open.length ? ` · ${open.length} with Moments` : ""}
+          Quote requests
+          {waitingForMe ? ` · ${waitingForMe} ready for you` : open.length ? ` · ${open.length} with Moments` : ""}
         </h2>
         {requests.length === 0 ? (
           <Muted className="mt-1">You haven't asked for prices yet.</Muted>
         ) : (
           <ul className="mt-2 flex flex-col gap-2">
-            {requests.map((r) => {
-              const st = priceRequestStatus(r.status, r.publishedVersion);
-              // The store makes the quote form once the request is priced; it says so with a number.
-              const priced = !!r.quoteNumber;
-              return (
-                <li
-                  key={r.id}
-                  className="list-none rounded-[10px] border p-3 text-[14px]"
-                  style={{ borderColor: c.line }}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold">
-                      {r.quoteNumber ? `Quote ${r.quoteNumber} · ` : ""}
-                      {r.items.length} {r.items.length === 1 ? "product" : "products"}
-                    </span>
-                    <Pill tone={st.tone}>{st.label}</Pill>
-                  </div>
-                  <div className="mt-0.5 break-words" style={{ color: c.muted }}>
-                    {r.items.map((i) => i.productName).join(", ")}
-                  </div>
-                  <div className="mt-1 text-[12.5px]" style={{ color: c.muted }}>
-                    Sent {dateTime(r.createdAt)}
-                    {r.requestedBy ? ` by ${r.requestedBy}` : ""}
-                  </div>
-                  {r.declineReason && (
-                    <div className="mt-1 text-[13px]">
-                      <strong>Moments:</strong> {r.declineReason}
-                    </div>
-                  )}
-                  {priced && (
-                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                      <PortalButton
-                        variant="secondary"
-                        onClick={() => void onDownloadQuote(r)}
-                        disabled={quoteBusy === r.id}
-                      >
-                        <Download className="h-4 w-4" aria-hidden="true" />
-                        {quoteBusy === r.id ? "Downloading…" : "Download quote (PDF)"}
-                      </PortalButton>
-                      <PortalButton
-                        variant="secondary"
-                        onClick={() => void onDownloadCatalogue()}
-                        disabled={pdfProgress != null}
-                      >
-                        <Download className="h-4 w-4" aria-hidden="true" /> Download catalogue (PDF)
-                      </PortalButton>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {requests.map((r) => (
+              <QuoteRow
+                key={r.id}
+                r={r}
+                busy={quoteBusy === r.id}
+                onDownloadQuote={() => void onDownloadQuote(r)}
+                onDownloadCatalogue={() => void onDownloadCatalogue()}
+                catalogueBusy={pdfProgress != null}
+                onChanged={load}
+              />
+            ))}
           </ul>
         )}
       </PortalCard>
     </div>
+  );
+}
+
+/** One quote request: its stage in plain words and, when the quote is sent, what the restaurant can do. */
+function QuoteRow({
+  r,
+  busy,
+  onDownloadQuote,
+  onDownloadCatalogue,
+  catalogueBusy,
+  onChanged,
+}: {
+  r: MyPriceRequest;
+  busy: boolean;
+  onDownloadQuote: () => void;
+  onDownloadCatalogue: () => void;
+  catalogueBusy: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const [accepting, setAccepting] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState("");
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const st = priceRequestStatus(r.status, r.publishedVersion, r.revisionNote ? "REVISION" : null);
+  const sent = r.status === "SENT";
+  const priced = !!r.quoteNumber && (sent || r.status === "PUBLISHED");
+
+  async function accept() {
+    setWorking(true);
+    setError(null);
+    try {
+      await restaurantApi.acceptQuote(r.id);
+      setAccepting(false);
+      await onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't accept the quote.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function revise() {
+    if (!note.trim()) return setError("Say what should change, so Moments can revise it.");
+    setWorking(true);
+    setError(null);
+    try {
+      await restaurantApi.requestRevision(r.id, note.trim());
+      setAsking(false);
+      setNote("");
+      await onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't send your request.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <li className="list-none rounded-[10px] border p-3 text-[14px]" style={{ borderColor: c.line }}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-semibold">
+          {r.quoteNumber ? `Quote ${r.quoteNumber} · ` : ""}
+          {r.items.length} {r.items.length === 1 ? "product" : "products"}
+        </span>
+        <Pill tone={st.tone}>{st.label}</Pill>
+      </div>
+      <div className="mt-0.5 break-words" style={{ color: c.muted }}>
+        {r.items.map((i) => i.productName).join(", ")}
+      </div>
+      <div className="mt-1 text-[12.5px]" style={{ color: c.muted }}>
+        Sent {dateTime(r.createdAt)}
+        {r.requestedBy ? ` by ${r.requestedBy}` : ""}
+      </div>
+      <p className="mt-1.5 leading-relaxed">{r.stageLabel || quoteStageText(r.status, r.revisionNote ? "REVISION" : null)}</p>
+      {r.revisionNote && r.status !== "PUBLISHED" && (
+        <div className="mt-1 text-[13px]" style={{ color: c.muted }}>
+          You asked: {r.revisionNote}
+        </div>
+      )}
+      {r.declineReason && (
+        <div className="mt-1 text-[13px]">
+          <strong>Moments:</strong> {r.declineReason}
+        </div>
+      )}
+      {priced && (
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <PortalButton variant="secondary" onClick={onDownloadQuote} disabled={busy}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {busy ? "Downloading…" : "Download quote"}
+          </PortalButton>
+          {r.status === "PUBLISHED" && (
+            <PortalButton variant="secondary" onClick={onDownloadCatalogue} disabled={catalogueBusy}>
+              <Download className="h-4 w-4" aria-hidden="true" /> Download catalogue (PDF)
+            </PortalButton>
+          )}
+        </div>
+      )}
+      {sent && !accepting && !asking && (
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <PortalButton onClick={() => setAccepting(true)}>Accept</PortalButton>
+          <PortalButton
+            variant="secondary"
+            onClick={() => {
+              setNote((n) => n);
+              setAsking(true);
+            }}
+          >
+            Ask for a revision
+          </PortalButton>
+        </div>
+      )}
+      {sent && accepting && (
+        <div role="alertdialog" aria-label="Accept the quote" className="mt-2 flex flex-col gap-2 rounded-[10px] p-3" style={{ background: c.soft }}>
+          <p className="leading-relaxed">
+            These prices become your prices for every PO. Accept this quote?
+          </p>
+          <ErrorText>{error}</ErrorText>
+          <div className="flex gap-2">
+            <PortalButton onClick={() => void accept()} disabled={working}>
+              {working ? "Accepting…" : "Yes, accept"}
+            </PortalButton>
+            <PortalButton variant="secondary" onClick={() => setAccepting(false)} disabled={working}>
+              Not yet
+            </PortalButton>
+          </div>
+        </div>
+      )}
+      {sent && asking && (
+        <div className="mt-2 flex flex-col gap-2 rounded-[10px] p-3" style={{ background: c.soft }}>
+          <label className="flex flex-col gap-1 font-semibold">
+            What should change?
+            <textarea
+              className="min-h-24 w-full rounded-[10px] border bg-white p-3 text-[16px] font-normal"
+              style={{ borderColor: c.line }}
+              placeholder={REVISION_HINT}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+            />
+          </label>
+          <button
+            type="button"
+            className="self-start text-[13px] font-semibold underline"
+            onClick={() => setNote(REVISION_HINT)}
+          >
+            Use: "{REVISION_HINT}"
+          </button>
+          <ErrorText>{error}</ErrorText>
+          <div className="flex gap-2">
+            <PortalButton onClick={() => void revise()} disabled={working}>
+              {working ? "Sending…" : "Send to Moments"}
+            </PortalButton>
+            <PortalButton variant="secondary" onClick={() => setAsking(false)} disabled={working}>
+              Cancel
+            </PortalButton>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }
 
