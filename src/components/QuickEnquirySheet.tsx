@@ -204,7 +204,7 @@ function EnquiryForm({ onDone }: { onDone: () => void }) {
         <h3 className="mt-4 font-display text-xl text-foreground">Got it, {firstName} — thank you</h3>
         <p className="mt-2 text-sm text-muted-foreground">
           Your message is with our team. We will get back to you {how} within one working day
-          (we are here Monday to Friday, 8am to 5pm, and Saturday mornings).
+          (we are here Monday to Saturday, 8:20am to 6pm; closed on Sundays).
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
           We have also emailed you a copy at <span className="font-medium text-foreground">{email.trim()}</span>.
