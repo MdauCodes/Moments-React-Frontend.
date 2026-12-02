@@ -341,8 +341,15 @@ function HomeMoney() {
         <Muted className="mt-1">
           {credit === null
             ? "Loading…"
-            : `You pay for each order by M-Pesa or bank. Moments can open credit for ${restaurant.businessName}; ask your contact at Moments.`}
+            : `You pay for each order by M-Pesa or bank. To order on credit, apply below; Moments looks at the application and sets your limit.`}
         </Muted>
+      )}
+      {!(live && live.creditEnabled) && credit !== null && (
+        <div className="mt-3">
+          <PortalButtonLink to="/restaurant/credit-application" variant="secondary">
+            Apply for credit
+          </PortalButtonLink>
+        </div>
       )}
     </PortalCard>
   );

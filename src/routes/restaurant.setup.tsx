@@ -137,6 +137,10 @@ function SetupBody({ stage, setStage }: { stage: Stage; setStage: (s: Stage) => 
             Open the Team page
           </PortalButtonLink>
         </div>
+        <Muted>Want to order on credit? You can apply now or at any time later.</Muted>
+        <PortalButtonLink to="/restaurant/credit-application" variant="secondary">
+          Apply for credit
+        </PortalButtonLink>
       </div>
     );
   }
