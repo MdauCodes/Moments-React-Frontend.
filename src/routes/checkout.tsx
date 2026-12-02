@@ -42,6 +42,8 @@ import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
 import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
+import { carryRiderPhone, isValidKenyanPhone, normalizePhone } from "@/lib/kenyanPhone";
+import { focusFirstError } from "@/lib/formFocus";
 
 const tumaBodaPartner = getDeliveryPartner("tumaboda");
 
@@ -200,21 +202,6 @@ function fmt(n: number) {
   }).format(n);
 }
 
-function normalizePhone(p: string): string {
-  const digits = p.replace(/\D/g, "");
-  if (digits.startsWith("254")) return `+${digits}`;
-  if (digits.startsWith("0")) return `+254${digits.slice(1)}`;
-  if (digits.startsWith("7") || digits.startsWith("1")) return `+254${digits}`;
-  return digits.startsWith("+") ? digits : `+${digits}`;
-}
-
-function isValidKenyanPhone(p: string) {
-  const trimmed = p.trim();
-  if (/^0[17]\d{8}$/.test(trimmed)) return true;
-  const n = normalizePhone(trimmed);
-  return /^\+254[17]\d{8}$/.test(n);
-}
-
 /** At least a first and last name — the collector's name is checked against ID at the
  *  destination office, so a single word isn't enough to be useful for that. */
 function hasFullName(n: string) {
@@ -331,6 +318,10 @@ function CheckoutModal() {
   // this one themselves, for this stated purpose, is what makes "they consented to sharing this
   // number with TumaBoda" a real, defensible fact rather than an inferred one.
   const [tumabodaPhone, setTumabodaPhone] = useState("");
+  // The rider number last copied into the M-Pesa box — see carryRiderPhone.
+  const carriedPhoneRef = useRef<string | null>(null);
+  // Set when Pay is tapped with a number M-Pesa can't use; cleared as soon as it is edited.
+  const [phoneError, setPhoneError] = useState(false);
   const [city, setCity] = useState("");
   const [county, setCounty] = useState("");
   const [postalCode, setPostalCode] = useState("");
@@ -876,17 +867,6 @@ function CheckoutModal() {
     }
   }, [user]);
 
-  // Most customers want TumaBoda's rider calling the same number they're paying with — once
-  // they've typed it once (for TumaBoda), don't make them retype it again for M-Pesa. Only fills
-  // an still-blank phone field, so a customer who wants a different M-Pesa number is never
-  // overwritten after typing one.
-  useEffect(() => {
-    if (fulfillment === "TUMABODA_DELIVERY" && tumabodaPhone.trim() && !phone.trim()) {
-      setPhone(tumabodaPhone);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tumabodaPhone, fulfillment]);
-
   // Saved-address reuse — prefill from the account's default address so a returning customer
   // isn't retyping the same details every order. Only fills blank fields, never overwrites
   // something the customer already typed. profileStore's CustomerAddress has no county field
@@ -1054,6 +1034,17 @@ function CheckoutModal() {
       toast.error("Please tick the consent box to continue");
       return;
     }
+    // Most customers pay from the number they just gave for the rider, so it goes into the M-Pesa
+    // box for them. Done here, once the number is complete: copying while it was being typed left
+    // the M-Pesa box holding only its first digit, and Pay could never be used.
+    if (fulfillment === "TUMABODA_DELIVERY") {
+      const next = carryRiderPhone(phone, tumabodaPhone, carriedPhoneRef.current);
+      if (next !== phone) {
+        setPhone(next);
+        carriedPhoneRef.current = next;
+      }
+    }
+    setPhoneError(false);
     trackFunnelStep("DELIVERY_CONFIRMED", { fulfillmentType: fulfillment ?? undefined });
     setDetailsConfirmed(true);
   }
@@ -2477,13 +2468,13 @@ function CheckoutModal() {
                     required
                     value={tumabodaPhone}
                     onChange={(e) => setTumabodaPhone(e.target.value)}
-                    placeholder="0712 345 678"
+                    placeholder="0712 345 678 or 0112 345 678"
                     inputMode="tel"
                   />
                   <p className="mt-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs font-medium text-foreground/90">
                     This number will be given directly to TumaBoda, our delivery partner, so
-                    their rider can contact you about this delivery. It's collected separately
-                    from your M-Pesa number, which you'll enter at payment. See our{" "}
+                    their rider can contact you about this delivery. We'll
+                    also fill it in as your M-Pesa number at payment, where you can change it. See our{" "}
                     <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
                       Privacy Policy
                     </a>
@@ -2540,15 +2531,26 @@ function CheckoutModal() {
                   </div>
 
                   <div>
-                    <label className={labelCls}>Phone (M-Pesa)</label>
+                    <label className={labelCls} htmlFor="mpesa-phone">Phone (M-Pesa)</label>
                     <input
+                      id="mpesa-phone"
                       className={inputCls}
                       required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0712 345 678"
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        setPhoneError(false);
+                      }}
+                      placeholder="0712 345 678 or 0112 345 678"
                       inputMode="tel"
+                      aria-invalid={phoneError}
+                      aria-describedby={phoneError ? "mpesa-phone-error" : undefined}
                     />
+                    {phoneError && (
+                      <p id="mpesa-phone-error" role="alert" className="mt-1 text-xs font-medium text-destructive">
+                        Enter your full Safaricom number here, starting with 07 or 01, then tap Pay again.
+                      </p>
+                    )}
                     {tumabodaPhone.trim() && phone.trim() === tumabodaPhone.trim() && (
                       <p className="mt-1 text-xs text-muted-foreground">Same as your delivery contact number — edit if you'd like to pay from a different line.</p>
                     )}
@@ -2695,12 +2697,14 @@ function CheckoutModal() {
                     type="button"
                     onClick={() => {
                       if (!isValidKenyanPhone(phone)) {
-                        toast.error("Enter a valid Safaricom number (07XXXXXXXX, 01XXXXXXXX or +254XXXXXXXXX) — M-Pesa requires a Safaricom line");
+                        // Pay stays tappable so this is seen: the box sits above the order summary,
+                        // often off screen on a phone, and a greyed-out button explained nothing.
+                        setPhoneError(true);
+                        focusFirstError(["mpesa-phone"], { "mpesa-phone": "invalid" });
                         return;
                       }
                       startPayment();
                     }}
-                    disabled={!isValidKenyanPhone(phone)}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-4 text-base font-semibold text-white shadow-lg transition hover:opacity-90 disabled:opacity-60"
                     style={{ backgroundColor: BRAND }}
                   >
