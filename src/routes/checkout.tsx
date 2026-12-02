@@ -41,6 +41,8 @@ import { buildReceiptPdfBlob } from "@/lib/pdf";
 import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
+import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
+import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
 import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
 import { carryRiderPhone, isValidKenyanPhone, normalizePhone } from "@/lib/kenyanPhone";
 import { focusFirstError } from "@/lib/formFocus";
@@ -843,6 +845,7 @@ function CheckoutModal() {
   // Payment state
   const [payState, setPayState] = useState<PayState>("idle");
   const [orderRef, setOrderRef] = useState<string | null>(null);
+  const [outsideHoursMessage, setOutsideHoursMessage] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   // M-Pesa's own words for a failure, shown small under the plain-language advice in errorMsg
@@ -1203,16 +1206,6 @@ function CheckoutModal() {
         // in a way a stranger who arrived ten seconds ago has not. Recorded here rather than on
         // the confirmation page so it still holds if the customer navigates away mid-payment.
         recordOrderPlaced();
-        // Server-computed (BusinessHoursConfig, Africa/Nairobi) — see OrderDto.outsideHoursMessage
-        // on the backend. Shown right at order creation, not after payment succeeds: the customer
-        // is about to wait on an M-Pesa prompt either way, so they may as well know now that
-        // preparation itself won't start until the shop reopens, regardless of when payment lands.
-        if (order.outsideHoursMessage) {
-          toast.info("We're closed right now", {
-            description: order.outsideHoursMessage,
-            duration: 15000,
-          });
-        }
         if (etrRequested) {
           toast.success(`Your receipt, tax invoice and ETR will be emailed to ${documentsEmail.trim()} once we've uploaded your ETR.`);
           if (order.taxInvoiceUploadToken) {
@@ -1265,6 +1258,8 @@ function CheckoutModal() {
         settled = true;
         clearAllTimers();
         setPayState("success");
+        // The closed-hours sentence only exists once paid, so read it now (server-written).
+        void orderStore.getStatus(ref).then((r) => setOutsideHoursMessage(cleanOutsideHoursMessage(r.order?.outsideHoursMessage))).catch(() => {});
         clearCart();
         if (!isAuthenticated) {
           try {
@@ -2772,6 +2767,9 @@ function CheckoutModal() {
                   title="Payment received!"
                   subtitle="Redirecting to your confirmation…"
                 />
+              )}
+              {payState === "success" && (
+                <OutsideHoursNotice message={outsideHoursMessage} className="mx-auto mb-4 max-w-md" />
               )}
 
               {payState === "failed" && (

@@ -8,6 +8,8 @@ import { z } from "zod";
 import { SiteLayout } from "@/components/SiteLayout";
 import { orderStore, type CustomerOrder } from "@/services/orderStore";
 import { downloadReceiptPdf } from "@/lib/pdf";
+import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
+import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 
 const searchSchema = z.object({ ref: z.string() });
@@ -32,7 +34,26 @@ function OrderConfirmationPage() {
   const [order, setOrder] = useState<CustomerOrder | null>(null);
 
   useEffect(() => {
-    orderStore.getFullOrder(ref ?? "").then((res) => setOrder(res.order));
+    let cancelled = false;
+    orderStore.getFullOrder(ref ?? "").then((res) => {
+      if (!cancelled) setOrder(res.order);
+    });
+    // The cached copy was saved before payment, so the closed-hours sentence (written by the
+    // server at payment time) is only on a fresh fetch.
+    if (ref) {
+      orderStore
+        .getStatus(ref)
+        .then((res) => {
+          const msg = cleanOutsideHoursMessage(res.order?.outsideHoursMessage);
+          if (!cancelled && msg) {
+            setOrder((prev) => (prev ? { ...prev, outsideHoursMessage: msg } : prev));
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [ref]);
 
   const receipt = order?.paymentReference ?? order?.receiptNumber;
@@ -82,6 +103,8 @@ function OrderConfirmationPage() {
           </div>
           <h1 className="mt-6 font-display text-3xl sm:text-4xl">{heading}</h1>
           <p className="mt-3 text-muted-foreground">{subcopy}</p>
+
+          <OutsideHoursNotice message={order?.outsideHoursMessage} className="mx-auto mt-6 max-w-sm" />
 
           {order && (
             <dl className="mx-auto mt-8 max-w-sm space-y-2 rounded-2xl border border-border bg-background p-5 text-left text-sm">

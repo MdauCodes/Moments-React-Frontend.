@@ -130,8 +130,8 @@ export interface CustomerOrder {
    *  the backend's BusinessHoursConfig. Payment still works 24/7; this only affects when staff
    *  actually start on it. */
   placedOutsideBusinessHours?: boolean;
-  /** Pre-formatted, ready-to-toast message — null unless placedOutsideBusinessHours is true.
-   *  Formatted server-side so the frontend never needs its own copy of the day-of-week logic. */
+  /** Full sentence written by the server at payment time — null until the order is paid (and
+   *  when paid during opening hours). Display only; never compute hours client-side. */
   outsideHoursMessage?: string | null;
 }
 
@@ -298,6 +298,7 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
     taxInvoiceAvailable: raw.taxInvoiceAvailable ?? false,
     taxInvoiceAvailableUntil: raw.taxInvoiceAvailableUntil ?? undefined,
     etrAvailable: raw.etrAvailable ?? false,
+    outsideHoursMessage: raw.outsideHoursMessage ?? null,
     currency: "KES",
     createdAt: raw.createdAt ?? new Date().toISOString(),
     updatedAt: raw.updatedAt ?? new Date().toISOString(),

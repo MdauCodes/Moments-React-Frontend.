@@ -1,3 +1,4 @@
+import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { useEffect, useMemo, useState } from "react";
@@ -141,6 +142,8 @@ function OrderDetailPage() {
             </button>
           </div>
         </div>
+
+        <OutsideHoursNotice message={order.outsideHoursMessage} className="mt-6" />
 
         {refund && <RefundRequestCard request={refund} total={order.total} />}
 
