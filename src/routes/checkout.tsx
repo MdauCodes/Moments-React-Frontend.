@@ -1039,10 +1039,10 @@ function CheckoutModal() {
     // the M-Pesa box holding only its first digit, and Pay could never be used.
     if (fulfillment === "TUMABODA_DELIVERY") {
       const next = carryRiderPhone(phone, tumabodaPhone, carriedPhoneRef.current);
-      if (next !== phone) {
-        setPhone(next);
-        carriedPhoneRef.current = next;
-      }
+      setPhone(next);
+      // Also when both boxes were already filled with the same saved number, so that correcting
+      // the rider number later still updates this one.
+      if (normalizePhone(next) === normalizePhone(tumabodaPhone)) carriedPhoneRef.current = next;
     }
     setPhoneError(false);
     trackFunnelStep("DELIVERY_CONFIRMED", { fulfillmentType: fulfillment ?? undefined });
