@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import {
   AgeBadge,
+  CustomerNoteBadge,
   DeliveryFeeStatusBadge,
   HandDeliveryFeeBadge,
   FulfillmentBadge,
@@ -706,6 +707,7 @@ function AdminOrdersPage() {
                         )}
                         <td>
                           <b>{o.reference}</b>{o.isTestOrder && <TestBadge />}{o.liveTestOrder && <LiveTestBadge />}
+                          <div><CustomerNoteBadge items={o.items} /></div>
                         </td>
                         <td style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
                           <FulfillmentBadge fulfillmentType={o.fulfillmentType} />

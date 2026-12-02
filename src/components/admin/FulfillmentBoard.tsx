@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { AgeBadge, formatKes } from "@/components/admin/commerceUi";
+import { AgeBadge, CustomerNoteBadge, formatKes } from "@/components/admin/commerceUi";
 import { GenericNextActionButton } from "@/components/admin/GenericNextActionButton";
 import { TumaBodaOtpChip } from "@/components/admin/TumaBodaOtpCard";
 import { BOARD_COLUMNS, resolveBoardColumnKey, isExceptionStatus, tumaBodaHasMovedPastPickup } from "@/lib/fulfillmentBoardColumns";
@@ -84,6 +84,7 @@ function OrderCard({
         <span className="admin-board-card-truncate">{order.customerName}</span>
         <span style={{ fontWeight: 600, color: "var(--admin-text)" }}>{formatKes(order.total)}</span>
       </div>
+      <CustomerNoteBadge items={order.items} />
       {subLabel && (
         <div style={{ fontSize: 11, color: exception ? "#b91c1c" : "var(--admin-accent)", fontWeight: 600 }}>
           {subLabel}

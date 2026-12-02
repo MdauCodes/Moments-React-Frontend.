@@ -13,6 +13,7 @@ import {
   PaymentStatusBadge,
   formatDate,
   formatKes,
+  CustomerItemNote,
 } from "@/components/admin/commerceUi";
 import { getNextActionV2 } from "@/lib/orderStatusV2";
 import {
@@ -273,6 +274,7 @@ function AdminOrderDetailPage() {
                         <div style={{ color: "var(--admin-muted)", fontSize: 11 }}>
                           {[it.size, it.material, it.finish].filter(Boolean).join(" · ") || it.productId}
                         </div>
+                        <CustomerItemNote note={it.variantNote} />
                       </td>
                       <td>{it.qty}</td>
                       <td>{formatKes(it.unitPrice)}</td>

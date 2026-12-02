@@ -14,6 +14,7 @@ import {
   formatKes,
   formatDate,
   ORDER_STATUS_OPTIONS,
+  CustomerItemNote,
 } from "@/components/admin/commerceUi";
 import { tumaBodaOrderIsReadyOrBeyond } from "@/components/admin/TumaBodaFulfillmentPanel";
 import { FULFILLMENT_MODES, type FulfillmentModeKey } from "@/lib/fulfillmentModes";
@@ -293,7 +294,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
             <Skeleton className="h-32 w-full" />
           </div>
         ) : (
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             {/* Header — sticky, so the status and what-to-do-next hint stay visible even after
                 scrolling down to Payment/Manual override, instead of only living in the
                 fulfillment-mode section further down. */}
@@ -361,15 +362,13 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                     <tbody>
                       {(o.items ?? []).map((it: any, i: number) => (
                         <tr key={i} className="border-b last:border-0">
-                          <td className="py-2 pr-3 font-medium">{it.name}</td>
+                          <td className="py-2 pr-3 font-medium">
+                            {it.name}
+                            <CustomerItemNote note={it.variantNote} />
+                          </td>
                           <td className="py-2 pr-3 text-muted-foreground">{it.category ?? "—"}</td>
                           <td className="py-2 pr-3 text-muted-foreground text-xs">
                             {[it.size, it.material, it.finish].filter(Boolean).join(" · ") || "—"}
-                            {it.variantNote && (
-                              <div className="mt-1 rounded bg-amber-50 px-1.5 py-1 italic text-amber-800">
-                                "{it.variantNote}"
-                              </div>
-                            )}
                           </td>
                           <td className="py-2 pr-3 text-right">{Number(it.qty ?? 0)}</td>
                           <td className="py-2 pr-3 text-right">{formatKes(it.unitPrice)}</td>
