@@ -3,7 +3,7 @@
 // decides). Until the store has step 4, the list endpoint is missing and the page says so.
 import { useEffect } from "react";
 
-import { PortalShell } from "@/components/restaurant/PortalShell";
+import { PortalShell, usePortal } from "@/components/restaurant/PortalShell";
 import { OrderList, usePurchaseOrders } from "@/components/restaurant/PoList";
 import {
   ComingSoon,
@@ -14,7 +14,7 @@ import {
   PortalCard,
 } from "@/components/restaurant/portalUi";
 import type { PoRow } from "@/services/restaurantApi";
-import { isPoClosed } from "@/lib/restaurantPortal";
+import { isPoClosed, needsYouRow } from "@/lib/restaurantPortal";
 
 export default function RestaurantOrdersPage() {
   useEffect(() => {
@@ -66,6 +66,7 @@ function OrdersBody() {
 }
 
 function OrderGroups({ rows }: { rows: PoRow[] }) {
+  const { restaurant } = usePortal();
   if (rows.length === 0) {
     return (
       <Muted>
@@ -73,7 +74,7 @@ function OrderGroups({ rows }: { rows: PoRow[] }) {
       </Muted>
     );
   }
-  const needsYou = (r: PoRow) => r.needsMe || !!r.awaitingPayment;
+  const needsYou = (r: PoRow) => needsYouRow(r, restaurant.myRole);
   const mine = rows.filter(needsYou);
   const open = rows.filter((r) => !needsYou(r) && !isPoClosed(r.stage));
   const done = rows.filter((r) => !needsYou(r) && isPoClosed(r.stage));

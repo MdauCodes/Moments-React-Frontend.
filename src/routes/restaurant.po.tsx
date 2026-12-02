@@ -546,7 +546,14 @@ function PoBody() {
         </ul>
       </Collapsible>
 
-      <Collapsible title="History" summary={po.history.length ? `${po.history.length} steps` : ""}>
+      <Collapsible
+        title="History"
+        summary={
+          po.history.length
+            ? `${po.history.length} ${po.history.length === 1 ? "step" : "steps"}`
+            : ""
+        }
+      >
         <ol className="flex flex-col gap-1.5 text-[14px]">
           {po.history.map((h, i) => (
             <li key={i} className="flex gap-3">
@@ -751,7 +758,8 @@ function Collapsible({
           <span className="min-w-0">
             <span className="text-[16px] font-bold">{title}</span>
             {summary && (
-              <span className="ml-2 text-[13px] font-normal" style={{ color: c.muted }}>
+              <span className="text-[13px] font-normal" style={{ color: c.muted }}>
+                {" · "}
                 {summary}
               </span>
             )}
@@ -773,7 +781,8 @@ function CopyRow({ orderId, copy, stage }: { orderId: string; copy: SignedCopy; 
     <li className="list-none rounded-[10px] border p-3 text-[14px]" style={{ borderColor: c.line }}>
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0">
-          Uploaded by <strong>{copy.uploadedBy.name}</strong>
+          {copy.method === "ON_SCREEN" ? "Approved on screen by" : "Uploaded by"}{" "}
+          <strong>{copy.uploadedBy.name}</strong>
           {copy.uploadedBy.rank ? ` (${copy.uploadedBy.rank})` : ""}
         </span>
         <Pill tone={tone}>{label}</Pill>

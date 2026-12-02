@@ -20,11 +20,17 @@ import {
   portalColors as c,
 } from "@/components/restaurant/portalUi";
 import { randomWhatsAppNumber } from "@/data/products";
-import { restaurantApi, type MyCatalogue, type NominationRow } from "@/services/restaurantApi";
+import {
+  restaurantApi,
+  type MyCatalogue,
+  type NominationRow,
+  type PoRow,
+} from "@/services/restaurantApi";
 import {
   describeChange,
   firstName,
   isHeadRole,
+  needsYouRow,
   isPoClosed,
   creditUsedPct,
   kes,
@@ -206,6 +212,7 @@ function HomeBody() {
  * both boxes say what will appear there.
  */
 function HomeOrders({ isHead }: { isHead: boolean }) {
+  const { restaurant } = usePortal();
   const { rows } = usePurchaseOrders();
   if (!Array.isArray(rows)) {
     return (
@@ -237,8 +244,9 @@ function HomeOrders({ isHead }: { isHead: boolean }) {
       </>
     );
   }
-  const mine = rows.filter((r) => r.needsMe || r.awaitingPayment);
-  const open = rows.filter((r) => !r.needsMe && !r.awaitingPayment && !isPoClosed(r.stage));
+  const needsYou = (r: PoRow) => needsYouRow(r, restaurant.myRole);
+  const mine = rows.filter(needsYou);
+  const open = rows.filter((r) => !needsYou(r) && !isPoClosed(r.stage));
   return (
     <>
       {mine.length > 0 && <OrderList title={`Needs you · ${mine.length}`} rows={mine} highlight />}

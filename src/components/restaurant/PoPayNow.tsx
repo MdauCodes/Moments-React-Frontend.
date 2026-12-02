@@ -321,8 +321,8 @@ export function PoPayNow({
                 </div>
               ) : (
                 <Muted>
-                  Transfer {kes(due)} to Moments Packaging's bank account (as on your invoice, or
-                  ask your contact at Moments) and quote <strong>{quote}</strong>. Then tell us it's
+                  Moments' bank details are not shown here yet: ask your contact at Moments for
+                  them. Transfer {kes(due)} and quote <strong>{quote}</strong>. Then tell us it's
                   sent, so Moments looks out for it.
                 </Muted>
               )}

@@ -813,3 +813,16 @@ export function balanceMovementText(kind: string): string {
       return kind;
   }
 }
+
+/**
+ * Does this order belong in "Needs you" for this person? The store's needsMe already says who may act:
+ * owners and nominated approvers approve, and the preparer who placed it can upload the signed copy, so
+ * it stays in their list too (labelled "Upload the signed copy", never "Approve it", in OrderList).
+ */
+export function needsYouRow(
+  r: { needsMe: boolean; awaitingPayment?: boolean; stage: string },
+  // Kept for callers; the role only changes the row's label, not whether it is listed.
+  _role?: RestaurantRole | null,
+): boolean {
+  return r.needsMe || !!r.awaitingPayment;
+}

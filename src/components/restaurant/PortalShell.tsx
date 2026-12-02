@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
-import { ClipboardList, FileText, Home, LayoutGrid, Store, Users } from "lucide-react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { ClipboardList, FileText, Home, LayoutGrid, LogOut, Store, Users } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { restaurantApi, type MyRestaurant } from "@/services/restaurantApi";
@@ -147,7 +147,8 @@ function PortalFrame({
   setupStep,
   children,
 }: ShellProps & { restaurant: MyRestaurant; reload: () => Promise<MyRestaurant | null> }) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const me =
     restaurant.members.find((m) => user && m.email.toLowerCase() === user.email.toLowerCase()) ??
     null;
@@ -197,6 +198,17 @@ function PortalFrame({
               >
                 <Store className="h-4 w-4" aria-hidden="true" /> Moments shop
               </Link>
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  navigate("/restaurant/sign-in", { replace: true });
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold underline-offset-4 hover:underline"
+                style={{ color: ink }}
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
+              </button>
             </div>
             {setupStep ? (
               <div>

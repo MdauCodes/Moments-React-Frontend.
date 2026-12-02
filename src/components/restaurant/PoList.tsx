@@ -4,8 +4,9 @@ import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 
 import { Pill, PortalCard, portalColors as c } from "./portalUi";
+import { usePortal } from "./PortalShell";
 import { restaurantApi, RestaurantApiError, type PoRow } from "@/services/restaurantApi";
-import { approvedLine, dateTime, kes, poStageText } from "@/lib/restaurantPortal";
+import { approvedLine, dateTime, isHeadRole, kes, poStageText } from "@/lib/restaurantPortal";
 
 /** Loads the POs; `null` while loading, "unavailable" until the store has the endpoint. */
 export function usePurchaseOrders() {
@@ -38,6 +39,7 @@ export function OrderList({
   rows: PoRow[];
   highlight?: boolean;
 }) {
+  const isHead = isHeadRole(usePortal().restaurant.myRole);
   return (
     <PortalCard aria-label={title}>
       <h2 className="text-[18px] font-bold">{title}</h2>
@@ -71,7 +73,9 @@ export function OrderList({
                           ? `Pay ${kes(r.amountDue)}`
                           : "Pay now"
                         : highlight && r.stage !== "SENT_BACK"
-                          ? "Approve it"
+                          ? isHead
+                            ? "Approve it"
+                            : "Upload the signed copy"
                           : st.label}
                     </Pill>
                   </div>
