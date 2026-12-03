@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useState, type FormEvent } from "react";
 import { X, Gift, Briefcase, Check, ShoppingBag, PartyPopper, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { handleStaffUser, handleUseStaffLinkError } from "@/lib/staffSignIn";
 import { useAuth, type AuthUser } from "@/contexts/AuthContext";
 import { useAuthModal, type ModalAccountType } from "@/contexts/AuthModalContext";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -90,7 +91,7 @@ export function AuthModal() {
 }
 
 function LoginStep() {
-  const { login, setSession } = useAuth();
+  const { login, logout, setSession } = useAuth();
   const { returnUrl, openRegister, close } = useAuthModal();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
@@ -127,6 +128,10 @@ function LoginStep() {
     setSubmitting(true);
     try {
       const loggedInUser = await login(email.trim(), password, turnstileToken || undefined);
+      if (await handleStaffUser(loggedInUser, logout, !!loggedInUser?.staffAccount)) {
+        close();
+        return;
+      }
       toast.success("Signed in");
       if (loggedInUser?.verificationGraceLoginsRemaining != null) {
         const n = loggedInUser.verificationGraceLoginsRemaining;
@@ -140,7 +145,9 @@ function LoginStep() {
       afterLogin(loggedInUser);
     } catch (err) {
       const code = (err as { code?: string })?.code;
-      if (code === "CHALLENGE_REQUIRED") {
+      if (await handleUseStaffLinkError(err, logout)) {
+        close();
+      } else if (code === "CHALLENGE_REQUIRED") {
         setChallengeRequired(true);
         toast.error("Please complete the security check below and try again.");
       } else if (code === "EMAIL_NOT_VERIFIED") {
@@ -161,7 +168,15 @@ function LoginStep() {
     try {
       const res = await passwordStore.verifyEmailOtp(email.trim(), otp);
       if (!res.ok) {
+        if (await handleUseStaffLinkError(res, logout)) {
+          close();
+          return;
+        }
         toast.error(res.message ?? "Invalid or expired code");
+        return;
+      }
+      if (res.data?.user && (await handleStaffUser(res.data.user, logout))) {
+        close();
         return;
       }
       if (res.data?.user) setSession(res.data.user);

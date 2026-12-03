@@ -208,6 +208,14 @@ export function withoutSignedOut(pathname: string, search: string, hash = ""): s
   return `${pathname}${q ? `?${q}` : ""}${hash}`;
 }
 
+/**
+ * On the shop (not staff mode) the sign-in cookies are shared with the staff site, so a restored
+ * staff user must be treated as signed out there (without logging them out of the staff site).
+ */
+export function shouldIgnoreRestoredUser(staffMode: boolean, e: StaffEvidence): boolean {
+  return !staffMode && isStaffAccount(e);
+}
+
 /** USE_STAFF_LINK 403 from /auth/login. */
 export function isUseStaffLinkError(status: number | undefined, code: string | undefined): boolean {
   return code === "USE_STAFF_LINK" && (status === undefined || status === 403);

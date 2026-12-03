@@ -10,6 +10,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Check, X } from "lucide-react";
 
 import { PasswordInput } from "@/components/PasswordInput";
+import { handleStaffUser, handleUseStaffLinkError } from "@/lib/staffSignIn";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import {
@@ -35,7 +36,7 @@ type Step = "code" | "password" | "names" | "joined" | "signin";
 export default function RestaurantJoinPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { login, user, isAuthenticated } = useAuth();
+  const { login, logout, user, isAuthenticated } = useAuth();
   const { openLogin } = useAuthModal();
 
   const [step, setStep] = useState<Step>("code");
@@ -113,9 +114,11 @@ export default function RestaurantJoinPage() {
       });
       setJoined(result);
       try {
-        await login(email.trim(), password);
+        const signedIn = await login(email.trim(), password);
+        if (await handleStaffUser(signedIn, logout, !!signedIn?.staffAccount)) return;
         navigate(result.role === "OWNER" ? "/restaurant/setup" : "/restaurant", { replace: true });
-      } catch {
+      } catch (loginErr) {
+        if (await handleUseStaffLinkError(loginErr, logout)) return;
         // Joined, but the sign-in needs a check (or failed): let them sign in the usual way.
         setStep("signin");
       }

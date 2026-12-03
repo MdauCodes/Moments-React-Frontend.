@@ -10,8 +10,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { passwordStore } from "@/services/passwordStore";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { MODAL_BG, MODAL_BORDER } from "@/lib/modalTheme";
-import { redirectToStaffSignIn } from "@/components/StaffLinkGate";
-import { STAFF_REDIRECT_TEXT, isUseStaffLinkError } from "@/lib/staffLink";
+import { STAFF_REDIRECT_TEXT } from "@/lib/staffLink";
+import { handleStaffUser, handleUseStaffLinkError } from "@/lib/staffSignIn";
 
 const searchSchema = z.object({ redirect: z.string().optional() });
 
@@ -51,20 +51,13 @@ function LoginPage() {
   // the customer session is ended and the browser goes to the staff sign-in.
   const [toStaff, setToStaff] = useState(false);
 
-  function sendToStaff() {
-    setToStaff(true);
-    redirectToStaffSignIn("/admin");
-  }
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSubmitting(true);
     try {
       const loggedInUser = await login(email.trim(), password, turnstileToken || undefined);
-      if (loggedInUser?.staffAccount) {
-        // Staff account on the customer form: end the customer session, then go to the staff sign-in.
-        await logout();
-        sendToStaff();
+      if (await handleStaffUser(loggedInUser, logout, !!loggedInUser?.staffAccount)) {
+        setToStaff(true);
         return;
       }
       toast.success("Signed in");
@@ -80,9 +73,8 @@ function LoginPage() {
       navigate(returnUrl ?? "/account/dashboard");
     } catch (err) {
       const code = (err as { code?: string })?.code;
-      if (isUseStaffLinkError((err as { status?: number })?.status, code)) {
-        await logout().catch(() => undefined);
-        sendToStaff();
+      if (await handleUseStaffLinkError(err, logout)) {
+        setToStaff(true);
       } else if (code === "CHALLENGE_REQUIRED") {
         setChallengeRequired(true);
         toast.error("Please complete the security check below and try again.");
@@ -104,7 +96,15 @@ function LoginPage() {
     try {
       const res = await passwordStore.verifyEmailOtp(email.trim(), otp);
       if (!res.ok) {
+        if (await handleUseStaffLinkError(res, logout)) {
+          setToStaff(true);
+          return;
+        }
         toast.error(res.message ?? "Invalid or expired code");
+        return;
+      }
+      if (res.data?.user && (await handleStaffUser(res.data.user, logout))) {
+        setToStaff(true);
         return;
       }
       if (res.data?.user) setSession(res.data.user);

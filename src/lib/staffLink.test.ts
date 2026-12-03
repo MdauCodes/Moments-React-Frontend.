@@ -231,3 +231,15 @@ describe("staff detection from token claims", () => {
     assert.equal(isStaffAccount({ accessToken: jwt({ isStaff: false }), roles: ["ROLE_CUSTOMER"] }), false);
   });
 });
+
+describe("shouldIgnoreRestoredUser", async () => {
+  const { shouldIgnoreRestoredUser } = await import("./staffLink.ts");
+  it("shop ignores a restored staff user; staff site and customers unaffected", () => {
+    const staff = { roles: ["ROLE_STAFF"], accountType: "STAFF" };
+    const cust = { roles: ["ROLE_CUSTOMER"], accountType: "BUSINESS" };
+    assert.equal(shouldIgnoreRestoredUser(false, staff), true);
+    assert.equal(shouldIgnoreRestoredUser(false, { isStaff: true }), true);
+    assert.equal(shouldIgnoreRestoredUser(true, staff), false);
+    assert.equal(shouldIgnoreRestoredUser(false, cust), false);
+  });
+});

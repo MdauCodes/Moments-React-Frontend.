@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode, useCallback } from "react";
-import { isStaffAccount } from "@/lib/staffLink";
+import { isStaffAccount, shouldIgnoreRestoredUser } from "@/lib/staffLink";
+import { inStaffMode } from "@/config/staff";
 import { apiUrl, getImpersonationToken, getSessionId } from "@/config/api";
 
 export interface AuthUser {
@@ -234,8 +235,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (refreshed) res = await fetch(apiUrl("/api/v1/auth/me"), { credentials: "include" });
       }
       if (cancelled) return;
-      if (res.ok) {
-        const data = (await res.json()) as AuthUser;
+      const restored = res.ok ? ((await res.json()) as AuthUser) : null;
+      // Shop only: a staff session (shared cookies) is not a shop sign-in. Treat as signed out, no logout call.
+      const ignore =
+        !!restored &&
+        shouldIgnoreRestoredUser(inStaffMode(), {
+          isStaff: restored.isStaff,
+          staffRole: restored.staffRole,
+          roles: restored.roles,
+          accountType: restored.accountType,
+        });
+      if (restored && !ignore) {
+        const data = restored;
         setSessionActive(true);
         setUser(data);
         if (!readLoginSessionNonce()) mintLoginSessionNonce();
@@ -284,7 +295,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // a Turnstile check before the credentials are even looked at — attached to the thrown
       // Error so the login form can show the widget instead of a plain "login failed" message.
       const message = (err as { message?: string }).message ?? "Login failed";
-      const loginError = new Error(message) as Error & { code?: string };
+      const loginError = new Error(message) as Error & { code?: string; status?: number };
+      loginError.status = res.status;
       loginError.code = (err as { code?: string }).code;
       throw loginError;
     }
