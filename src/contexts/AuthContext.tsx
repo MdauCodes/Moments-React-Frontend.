@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode, useCallback } from "react";
 import { isStaffAccount, shouldIgnoreRestoredUser } from "@/lib/staffLink";
 import { inStaffMode } from "@/config/staff";
-import { apiUrl, getImpersonationToken, getSessionId } from "@/config/api";
+import { apiUrl, apiCredentials, getImpersonationToken, getSessionId, isGuestOnly, setGuestOnly } from "@/config/api";
 
 export interface AuthUser {
   id: string;
@@ -169,6 +169,7 @@ function decodeImpersonationJwt(token: string | null): AuthUser | null {
 let inFlightRefresh: Promise<boolean> | null = null;
 
 async function performRefresh(): Promise<boolean> {
+  if (isGuestOnly()) return false; // never refresh the staff cookies from the shop
   try {
     const res = await fetch(apiUrl("/api/v1/auth/refresh"), { method: "POST", credentials: "include" });
     return res.ok;
@@ -245,6 +246,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           roles: restored.roles,
           accountType: restored.accountType,
         });
+      if (ignore) setGuestOnly(true);
       if (restored && !ignore) {
         const data = restored;
         setSessionActive(true);
@@ -307,6 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // instead of returning a "successful" login while the header silently stays signed out.
       throw new Error("Login succeeded but no session was returned. Please try again.");
     }
+    setGuestOnly(false);
     setSessionActive(true);
     setUser(nextUser);
     setLoginSessionId(mintLoginSessionNonce());
@@ -325,6 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const setSession = (nextUser: AuthUser) => {
+    setGuestOnly(false);
     setSessionActive(true);
     setUser(nextUser);
     setLoginSessionId(mintLoginSessionNonce());
@@ -385,9 +389,9 @@ export async function authFetch(
   onAuthFailed?: () => void,
 ): Promise<Response> {
   const headers = new Headers(init.headers);
-  const impersonation = getImpersonationToken();
+  const impersonation = isGuestOnly() ? null : getImpersonationToken();
   if (impersonation) headers.set("Authorization", `Bearer ${impersonation}`);
-  let res = await fetch(input, { ...init, headers, credentials: "include" });
+  let res = await fetch(input, { ...init, headers, credentials: apiCredentials() });
   if (res.status !== 401) return res;
   if (impersonation) {
     onAuthFailed?.();
@@ -399,7 +403,7 @@ export async function authFetch(
     return res;
   }
   const retryHeaders = new Headers(init.headers);
-  res = await fetch(input, { ...init, headers: retryHeaders, credentials: "include" });
+  res = await fetch(input, { ...init, headers: retryHeaders, credentials: apiCredentials() });
   if (res.status === 401) onAuthFailed?.();
   return res;
 }

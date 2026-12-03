@@ -97,6 +97,22 @@ export function setImpersonationToken(token: string | null): void {
   }
 }
 
+// ---------- Guest-only mode (shop saw a staff session in the shared cookies) ----------
+// Set by AuthContext when the shop (not staff mode) restores a staff user: the store API cookies
+// stay (logging out would also end the staff-site session) but no shop request may carry them, so
+// cart/checkout/account calls run as a true guest (X-Session-Id). Cleared on a customer sign-in.
+let guestOnly = false;
+export function setGuestOnly(v: boolean): void {
+  guestOnly = v;
+}
+export function isGuestOnly(): boolean {
+  return guestOnly;
+}
+/** `credentials` value for store API calls. */
+export function apiCredentials(): "omit" | "include" {
+  return guestOnly ? "omit" : "include";
+}
+
 // ---------- Unified fetch helper ----------
 export interface ApiFetchOptions extends RequestInit {
   /** Attach Authorization: Bearer <token> when impersonating; otherwise a no-op — the customer's
@@ -115,7 +131,7 @@ export async function apiFetch(path: string, opts: ApiFetchOptions = {}): Promis
   if (json !== undefined) {
     h.set("Content-Type", "application/json");
   }
-  if (auth) {
+  if (auth && !guestOnly) {
     const impersonation = getImpersonationToken();
     if (impersonation) h.set("Authorization", `Bearer ${impersonation}`);
   }
@@ -128,7 +144,7 @@ export async function apiFetch(path: string, opts: ApiFetchOptions = {}): Promis
     // Always included, not just when `auth` is set — the cookie only exists at all for a real
     // logged-in customer, so this is a no-op for anonymous calls and correct for authenticated
     // ones without every call site needing to remember to opt in.
-    credentials: "include",
+    credentials: apiCredentials(),
     body: json !== undefined ? JSON.stringify(json) : body,
   });
 }

@@ -232,6 +232,14 @@ describe("staff detection from token claims", () => {
   });
 });
 
+describe("credentialsFor", async () => {
+  const { credentialsFor } = await import("./staffLink.ts");
+  it("omits cookies only while guest-only", () => {
+    assert.equal(credentialsFor(true), "omit");
+    assert.equal(credentialsFor(false), "include");
+  });
+});
+
 describe("shouldIgnoreRestoredUser", async () => {
   const { shouldIgnoreRestoredUser } = await import("./staffLink.ts");
   it("shop ignores a restored staff user; staff site and customers unaffected", () => {

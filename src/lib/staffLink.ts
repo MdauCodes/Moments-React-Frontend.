@@ -216,6 +216,11 @@ export function shouldIgnoreRestoredUser(staffMode: boolean, e: StaffEvidence): 
   return !staffMode && isStaffAccount(e);
 }
 
+/** Fetch credentials mode for store API calls: a shop that spotted a staff session goes as a true guest. */
+export function credentialsFor(guestOnly: boolean): "omit" | "include" {
+  return guestOnly ? "omit" : "include";
+}
+
 /** USE_STAFF_LINK 403 from /auth/login. */
 export function isUseStaffLinkError(status: number | undefined, code: string | undefined): boolean {
   return code === "USE_STAFF_LINK" && (status === undefined || status === 403);
