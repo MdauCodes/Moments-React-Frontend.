@@ -13,22 +13,24 @@ export interface ComboCard {
   kind: string | null;
   size: ComboSize;
   pictureUrl: string | null;
-  startingNormalTotal: number;
-  price: number;
-  saving: number;
-  percent: number;
+  /** Left out by the server when a pack in the combo is no longer sold. */
+  startingNormalTotal?: number;
+  price?: number;
+  saving?: number;
+  percent?: number;
   wholeSetsInStock: number | null;
   version: number;
   inStock: boolean;
+  unavailableReason?: "PACK_NO_LONGER_SOLD" | "OUT_OF_STOCK" | string | null;
+  unavailableMessage?: string | null;
 }
 
 export interface ComboSwap {
   productId: string;
   productName: string;
   imageUrl: string | null;
-  pricingTierId: string | null;
+  packQuantity: number | null;
   packName: string | null;
-  packSize: number | null;
   unitPrice: number;
   inStock: boolean;
   getsDiscount: boolean;
@@ -38,14 +40,19 @@ export interface ComboSwap {
 }
 
 export interface ComboItemView {
+  /** The slot. */
+  comboItemId: string;
   productId: string;
   productName: string;
   imageUrl: string | null;
-  pricingTierId: string | null;
+  packQuantity: number | null;
   packName: string | null;
   quantity: number;
-  unitPrice: number;
-  lineTotal: number;
+  /** Left out when packSold is false. */
+  unitPrice?: number;
+  lineTotal?: number;
+  /** False when no live pack of that size exists any more: shown, but the combo cannot be bought. */
+  packSold: boolean;
   inStock: boolean;
   needsSwap: boolean;
   inStockReplacements: ComboSwap[];
@@ -61,8 +68,9 @@ export interface ComboDetail {
 }
 
 export interface ComboLineResult {
+  comboItemId: string | null;
   productId: string;
-  packId: string | null;
+  packQuantity: number;
   quantity: number;
   unitPrice: number;
   lineTotal: number;
@@ -86,9 +94,11 @@ export interface ComboPriceResult {
   unavailableProducts: string[];
 }
 
+/** One line per slot, never merged. comboItemId is required for the Fixed combos staff can make now. */
 export interface LineInput {
+  comboItemId?: string | null;
   productId: string;
-  pricingTierId: string | null;
+  packQuantity: number;
   quantity: number;
 }
 
@@ -100,28 +110,41 @@ export interface ComboFigures {
   total: number;
 }
 
-export function figuresFromCard(c: Pick<ComboCard, "startingNormalTotal" | "percent" | "saving" | "price">): ComboFigures {
-  return { normalTotal: c.startingNormalTotal, percent: c.percent, saving: c.saving, total: c.price };
+export function figuresFromCard(c: Pick<ComboCard, "startingNormalTotal" | "percent" | "saving" | "price">): ComboFigures | null {
+  if (c.price == null) return null;
+  return { normalTotal: c.startingNormalTotal ?? 0, percent: c.percent ?? 0, saving: c.saving ?? 0, total: c.price };
+}
+
+/** Why a card cannot be bought, in words for the customer; null when it can. */
+export function cardUnavailableText(c: Pick<ComboCard, "unavailableReason" | "unavailableMessage" | "inStock">): string | null {
+  if (c.unavailableMessage) return c.unavailableMessage;
+  if (c.unavailableReason === "PACK_NO_LONGER_SOLD") return "A pack in this combo is no longer sold.";
+  if (c.unavailableReason === "OUT_OF_STOCK" || !c.inStock) return "Out of stock right now.";
+  return null;
 }
 
 export function figuresFromResult(r: Pick<ComboPriceResult, "normalTotal" | "percent" | "saving" | "totalToPay">): ComboFigures {
   return { normalTotal: r.normalTotal, percent: r.percent, saving: r.saving, total: r.totalToPay };
 }
 
-/** Same lines with slot `index` changed to the replacement. The quantity of the slot never changes. */
+/** Same lines with slot `index` changed to the replacement. The slot (comboItemId) and its quantity never change. */
 export function swapLine(
   lines: LineInput[],
   index: number,
-  to: { productId: string; pricingTierId: string | null },
+  to: { productId: string; packQuantity: number | null },
 ): LineInput[] {
   if (index < 0 || index >= lines.length) return lines;
   return lines.map((l, i) =>
-    i === index ? { productId: to.productId, pricingTierId: to.pricingTierId ?? null, quantity: l.quantity } : l,
+    i === index ? { comboItemId: l.comboItemId ?? null, productId: to.productId, packQuantity: to.packQuantity ?? 1, quantity: l.quantity } : l,
   );
 }
 
-export function sameLine(a: { productId: string; pricingTierId?: string | null }, b: { productId: string; pricingTierId?: string | null }): boolean {
-  return a.productId === b.productId && (a.pricingTierId ?? null) === (b.pricingTierId ?? null);
+/** Same product in the same pack size (no pack = 1, a single unit). */
+export function sameLine(
+  a: { productId: string; packQuantity?: number | null },
+  b: { productId: string; packQuantity?: number | null },
+): boolean {
+  return a.productId === b.productId && (a.packQuantity ?? 1) === (b.packQuantity ?? 1);
 }
 
 export const OTHER_KIND = "Other";
@@ -218,7 +241,7 @@ export const MAX_REPLACEMENTS = 5;
 export interface PickedProduct {
   productId: string;
   productName: string;
-  pricingTierId: string | null;
+  packQuantity: number;
   packName: string | null;
 }
 

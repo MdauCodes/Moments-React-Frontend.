@@ -6,24 +6,34 @@ import type { ComboPriceResult, ComboSize } from "@/lib/combos";
 export type ComboStatus = "DRAFT" | "ON" | "OFF";
 export type PictureStatus = "WAITING" | "APPROVED" | "REJECTED";
 
-export interface AdminReplacement { id?: string; productId: string; productName?: string; pricingTierId: string | null; pricingTierName?: string | null; position?: number }
-export interface AdminItem { id?: string; productId: string; productName?: string; pricingTierId: string | null; pricingTierName?: string | null; quantity: number; position?: number; replacements: AdminReplacement[] }
+/** packQuantity 1 = single unit, else the pack size. packSold false = no live pack of that size now; warning says so in words. */
+export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null }
+export interface AdminItem { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; quantity: number; position?: number; packSold?: boolean; warning?: string | null; replacements: AdminReplacement[] }
 export interface AdminCombo {
   id: string; slug: string; name: string; description: string | null;
   businessKindId: string | null; businessKindName: string | null;
   size: ComboSize; mode: string; percentOff: number; startsAt: string | null; endsAt: string | null;
   status: ComboStatus; hidden: boolean; pictureId: string | null; pictureCurrent: boolean;
   version: number; largestPercent: number; createdAt: string; updatedAt: string; items: AdminItem[];
+  hasWarnings?: boolean; warnings?: string[];
+}
+export interface ComboSaveItem {
+  /** The slot's id from an earlier read: keeps the slot (and the carts that hold it) when saving again. */
+  id?: string;
+  productId: string; packQuantity: number; packName: string | null; quantity: number;
+  replacements: Array<{ productId: string; packQuantity: number; packName: string | null }>;
 }
 export interface ComboSaveBody {
   name: string; description: string; businessKindId: string | null; size: ComboSize;
   mode: "FIXED"; percentOff: number; startsAt: string | null; endsAt: string | null; hidden: boolean;
-  items: Array<{ productId: string; pricingTierId: string | null; quantity: number; replacements: Array<{ productId: string; pricingTierId: string | null }> }>;
+  items: ComboSaveItem[];
 }
+export interface TryLineBody { comboItemId?: string | null; productId: string; packQuantity: number; quantity: number }
 export interface TryBody {
-  rules: { mode: "FIXED"; percentOff: number; keepLevel: null; steps: null; neverDiscountedThis: null };
-  lines: Array<{ productId: string; pricingTierId: string | null; quantity: number }>;
-  startingLines: Array<{ productId: string; pricingTierId: string | null; quantity: number }> | null;
+  rules: { mode: "FIXED"; percentOff: number; keepLevel: null; steps: null; neverDiscountedThis: string[] | null };
+  lines: TryLineBody[];
+  /** Given: the try works on these contents (unsaved edits). Null: the saved contents. */
+  startingLines: TryLineBody[] | null;
 }
 export interface ComboChange { id: string; actor: string | null; at: string; what: string; before: unknown; after: unknown }
 export interface ComboPicture { id: string; url: string; status: PictureStatus; comboVersion: number; current: boolean; costUsd: number | null; madeBy: string | null; approvedBy: string | null; approvedAt: string | null }

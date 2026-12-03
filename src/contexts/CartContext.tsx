@@ -32,6 +32,9 @@ export interface CartItem {
   unitsInStock?: number | null;
   /** False when checkout would refuse this line (out of stock, removed, or more than is in stock). */
   purchasable?: boolean;
+  /** Combo lines only: the slot of the combo this line fills, and the pack size (1 = single unit). */
+  comboItemId?: string | null;
+  packQuantity?: number | null;
 }
 
 /** A combo in the cart: one group with its lines. Every money figure is the server's. */
@@ -48,6 +51,9 @@ export interface ComboGroup {
   offerChanged: boolean;
   /** False when the combo is no longer on offer. */
   available: boolean;
+  /** Why the combo cannot be bought now (PACK_NO_LONGER_SOLD, OUT_OF_STOCK...), with the store's words. */
+  unavailableReason: string | null;
+  unavailableMessage: string | null;
   lines: CartItem[];
   result: ComboPriceResult | null;
 }
@@ -81,6 +87,8 @@ interface CartContextValue {
   cartTotal: number;
   /** Only the lines outside combos (promo codes and points apply to these only). */
   plainTotal: number;
+  /** What a promo code may apply to: the server's promoEligibleSubtotal (the same base checkout uses). */
+  promoEligibleSubtotal: number;
   combos: ComboGroup[];
   /** What the server says the combos cost: send it back at checkout as comboTotalShown. */
   comboTotal: number;
@@ -140,6 +148,8 @@ export function parseComboGroups(data: unknown): ComboGroup[] {
     comboVersion: Number(g.comboVersion ?? 1),
     offerChanged: g.offerChanged === true,
     available: g.available !== false,
+    unavailableReason: typeof g.unavailableReason === "string" ? g.unavailableReason : null,
+    unavailableMessage: typeof g.unavailableMessage === "string" ? g.unavailableMessage : null,
     lines: parseBackendCart({ items: g.lines }) ?? [],
     result: (g.result as ComboPriceResult | null) ?? null,
   }));
@@ -184,21 +194,26 @@ function parseBackendCart(data: unknown): CartItem[] | null {
       stockStatus: it.stockStatus ?? undefined,
       unitsInStock: it.unitsInStock != null ? Number(it.unitsInStock) : null,
       purchasable: it.purchasable !== false,
+      comboItemId: it.comboItemId ?? null,
+      packQuantity: it.packQuantity != null ? Number(it.packQuantity) : null,
     });
   }
   return items;
 }
 
+/** Told to the customer after a COMBO_GROUP_CHANGED 409 (the combo was changed in another tab or device first). */
+export const STALE_COMBO_MESSAGE = "This combo was changed in another tab or on another device. Your cart has been reloaded with the latest, please check it and try again.";
+
 function addedAsLines(g: ComboGroup): LineInput[] {
-  return g.lines.map((l) => ({ productId: l.productId, pricingTierId: l.tierId ?? null, quantity: l.quantity }));
+  return g.lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity ?? l.collectionQuantity ?? 1, quantity: l.quantity }));
 }
 
-/** Same product and pack in each slot (order does not matter). */
+/** Same product and pack in each slot. */
 function sameLines(a: LineInput[], b: LineInput[]): boolean {
   if (a.length !== b.length) return false;
   const left = [...b];
   for (const l of a) {
-    const i = left.findIndex((x) => sameLine(x, l) && x.quantity === l.quantity);
+    const i = left.findIndex((x) => (x.comboItemId ?? null) === (l.comboItemId ?? null) && sameLine(x, l) && x.quantity === l.quantity);
     if (i < 0) return false;
     left.splice(i, 1);
   }
@@ -209,6 +224,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [combos, setCombos] = useState<ComboGroup[]>([]);
   const [comboTotalServer, setComboTotalServer] = useState(0);
+  // The server's own cartTotal and promoEligibleSubtotal, good only while `items` is the list they were read with.
+  const [serverTotals, setServerTotals] = useState<{ items: CartItem[]; cartTotal: number; promoEligible: number } | null>(null);
   const [lastAdded, setLastAdded] = useState<LastAddedInfo | null>(null);
   const [cartId, setCartId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -274,9 +291,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const parsed = parseBackendCart(data);
         if (!parsed) return;
         const groups = parseComboGroups(data);
-        applyCombos(data);
         if (parsed.length > 0 || groups.length > 0) {
           setItems(parsed);
+          applyCombos(data, parsed);
         } else if (localItems.length > 0) {
           for (const it of localItems) {
             try {
@@ -315,18 +332,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, hydrated]);
 
   /** Takes the combo groups and their total from a server cart answer. */
-  function applyCombos(data: unknown) {
+  function applyCombos(data: unknown, itemsRead?: CartItem[] | null) {
     const groups = parseComboGroups(data);
     setCombos(groups);
-    const t = data && typeof data === "object" ? Number((data as Record<string, unknown>).comboTotal ?? 0) : 0;
+    const rec = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    const t = Number(rec.comboTotal ?? 0);
     setComboTotalServer(groups.length > 0 && Number.isFinite(t) ? t : 0);
+    const ct = rec.cartTotal == null ? NaN : Number(rec.cartTotal);
+    const pe = rec.promoEligibleSubtotal == null ? NaN : Number(rec.promoEligibleSubtotal);
+    setServerTotals(itemsRead && Number.isFinite(ct) && Number.isFinite(pe) ? { items: itemsRead, cartTotal: ct, promoEligible: pe } : null);
   }
 
   /** A combo call answered with the whole cart: show it. */
   function applyServerCart(data: unknown) {
     const parsed = parseBackendCart(data);
     if (parsed) setItems(parsed);
-    applyCombos(data);
+    applyCombos(data, parsed);
   }
 
   const addItem: CartContextValue["addItem"] = (input) => {
@@ -483,6 +504,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems([]);
     setCombos([]);
     setComboTotalServer(0);
+    setServerTotals(null);
     void apiFetch("/api/v1/cart", {
       method: "DELETE",
       session: true,
@@ -501,8 +523,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       const parsed = parseBackendCart(data);
       const groups = parseComboGroups(data);
-      if (parsed && (parsed.length > 0 || groups.length > 0)) setItems(parsed);
-      applyCombos(data);
+      const take = !!parsed && (parsed.length > 0 || groups.length > 0);
+      if (take) setItems(parsed);
+      applyCombos(data, take ? parsed : null);
     } catch {
       /* keep local state */
     }
@@ -521,6 +544,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
       return { ok: true };
     } catch (e) {
+      if (e instanceof ComboApiError && e.status === 409 && e.code === "COMBO_GROUP_CHANGED") {
+        if (e.data?.cart) applyServerCart(e.data.cart);
+        else await refreshCart();
+        return { ok: false, stale: true, message: STALE_COMBO_MESSAGE };
+      }
       return { ok: false, message: e instanceof Error ? e.message : "Could not add the combo." };
     }
   };
@@ -536,7 +564,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         // Another tab changed this combo first: show the latest instead of overwriting it.
         if (e.data?.cart) applyServerCart(e.data.cart);
         else await refreshCart();
-        return { ok: false, stale: true, message: e.message };
+        return { ok: false, stale: true, message: STALE_COMBO_MESSAGE };
       }
       return { ok: false, message: e instanceof Error ? e.message : "Could not change the combo." };
     }
@@ -551,15 +579,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const { itemCount, plainTotal, cartTotal } = useMemo(() => {
+  const { itemCount, plainTotal, cartTotal, promoEligibleSubtotal } = useMemo(() => {
     let count = 0;
     let total = 0;
     for (const it of items) {
       count += it.quantity;
       total += it.lineTotal;
     }
-    return { itemCount: count + combos.length, plainTotal: total, cartTotal: total + comboTotalServer };
-  }, [items, combos, comboTotalServer]);
+    // The server's figures while the lines are the ones it priced; the same sums from the lines once they are edited here.
+    const fresh = serverTotals && serverTotals.items === items ? serverTotals : null;
+    return {
+      itemCount: count + combos.length,
+      plainTotal: total,
+      promoEligibleSubtotal: fresh ? fresh.promoEligible : total,
+      cartTotal: fresh ? fresh.cartTotal : total + comboTotalServer,
+    };
+  }, [items, combos, comboTotalServer, serverTotals]);
 
   return (
     <CartContext.Provider
@@ -568,6 +603,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         itemCount,
         cartTotal,
         plainTotal,
+        promoEligibleSubtotal,
         combos,
         comboTotal: comboTotalServer,
         addCombo,

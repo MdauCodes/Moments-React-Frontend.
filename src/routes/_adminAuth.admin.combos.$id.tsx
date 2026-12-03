@@ -5,14 +5,21 @@ import { AdminLayout } from "@/layouts/AdminLayout";
 import { reportAdminError } from "@/lib/adminErrorToast";
 import { ProductPicker } from "@/components/admin/combos/ProductPicker";
 import {
-  adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody,
+  adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody, type NeverDiscounted,
 } from "@/services/adminComboApi";
 import {
   COMBO_SIZES, SIZE_LABEL, MAX_REPLACEMENTS, addReplacement, fmtKes, fromLocalInput, toLocalInput,
   type ComboPriceResult, type ComboSize, type PickedProduct,
 } from "@/lib/combos";
 
-interface FormItem { primary: PickedProduct; quantity: number; replacements: PickedProduct[] }
+interface FormItem {
+  /** The slot's id once saved: sent back so a re-save keeps the slot. */
+  id?: string;
+  primary: PickedProduct; quantity: number; replacements: PickedProduct[];
+  /** The store's words when a pack is no longer sold (from the last save or load). */
+  warning?: string | null;
+  replacementWarnings: Record<string, string>;
+}
 interface Form {
   name: string; description: string; businessKindId: string; size: ComboSize; percentOff: string;
   startsAt: string; endsAt: string; hidden: boolean; items: FormItem[];
@@ -20,14 +27,19 @@ interface Form {
 
 const EMPTY: Form = { name: "", description: "", businessKindId: "", size: "SMALL", percentOff: "10", startsAt: "", endsAt: "", hidden: false, items: [] };
 
+const packKey = (r: { productId: string; packQuantity?: number | null }) => `${r.productId}:${r.packQuantity ?? 1}`;
+
 function fromCombo(c: AdminCombo): Form {
   return {
     name: c.name, description: c.description ?? "", businessKindId: c.businessKindId ?? "", size: c.size, percentOff: String(c.percentOff),
     startsAt: toLocalInput(c.startsAt), endsAt: toLocalInput(c.endsAt), hidden: !!c.hidden,
     items: c.items.map((i) => ({
-      primary: { productId: i.productId, productName: i.productName ?? i.productId, pricingTierId: i.pricingTierId, packName: i.pricingTierName ?? null },
+      id: i.id,
+      primary: { productId: i.productId, productName: i.productName ?? i.productId, packQuantity: i.packQuantity ?? 1, packName: i.packName ?? null },
       quantity: i.quantity,
-      replacements: (i.replacements ?? []).map((r) => ({ productId: r.productId, productName: r.productName ?? r.productId, pricingTierId: r.pricingTierId, packName: r.pricingTierName ?? null })),
+      warning: i.warning ?? null,
+      replacements: (i.replacements ?? []).map((r) => ({ productId: r.productId, productName: r.productName ?? r.productId, packQuantity: r.packQuantity ?? 1, packName: r.packName ?? null })),
+      replacementWarnings: Object.fromEntries((i.replacements ?? []).filter((r) => r.warning).map((r) => [packKey(r), r.warning as string])),
     })),
   };
 }
@@ -37,8 +49,8 @@ function toBody(f: Form): ComboSaveBody {
     name: f.name.trim(), description: f.description, businessKindId: f.businessKindId || null, size: f.size, mode: "FIXED",
     percentOff: Number(f.percentOff) || 0, startsAt: fromLocalInput(f.startsAt), endsAt: fromLocalInput(f.endsAt), hidden: f.hidden,
     items: f.items.map((i) => ({
-      productId: i.primary.productId, pricingTierId: i.primary.pricingTierId, quantity: i.quantity,
-      replacements: i.replacements.map((r) => ({ productId: r.productId, pricingTierId: r.pricingTierId })),
+      id: i.id, productId: i.primary.productId, packQuantity: i.primary.packQuantity, packName: i.primary.packName, quantity: i.quantity,
+      replacements: i.replacements.map((r) => ({ productId: r.productId, packQuantity: r.packQuantity, packName: r.packName })),
     })),
   };
 }
@@ -57,11 +69,14 @@ function AdminComboEditPage() {
   const [tryResult, setTryResult] = useState<{ result: ComboPriceResult; largestPercent: number } | null>(null);
   const [tryError, setTryError] = useState<string | null>(null);
   const [pictureBusy, setPictureBusy] = useState(false);
+  // Products never discounted in this combo only (the list for every combo is on the limits page).
+  const [never, setNever] = useState<NeverDiscounted[]>([]);
 
   const loadExtras = useCallback(async (comboId: string) => {
-    const [p, c] = await Promise.all([adminComboApi.pictures(comboId), adminComboApi.changes(comboId)]);
+    const [p, c, n] = await Promise.all([adminComboApi.pictures(comboId), adminComboApi.changes(comboId), adminComboApi.neverList(comboId)]);
     setPictures(p);
     setChanges(c);
+    setNever(n.filter((x) => x.comboId === comboId));
   }, []);
 
   const load = useCallback(async () => {
@@ -123,9 +138,10 @@ function AdminComboEditPage() {
     setTryError(null);
     setTryResult(null);
     try {
-      const lines = form.items.map((i) => ({ productId: i.primary.productId, pricingTierId: i.primary.pricingTierId, quantity: i.quantity }));
+      // The try runs on the form as it is now (unsaved edits included): its contents are sent as the starting lines.
+      const lines = form.items.map((i) => ({ comboItemId: i.id ?? null, productId: i.primary.productId, packQuantity: i.primary.packQuantity, quantity: i.quantity }));
       setTryResult(await adminComboApi.tryIt(id, {
-        rules: { mode: "FIXED", percentOff: Number(form.percentOff) || 0, keepLevel: null, steps: null, neverDiscountedThis: null },
+        rules: { mode: "FIXED", percentOff: Number(form.percentOff) || 0, keepLevel: null, steps: null, neverDiscountedThis: never.map((n) => n.productId) },
         lines, startingLines: lines,
       }));
     } catch (e) {
@@ -152,6 +168,15 @@ function AdminComboEditPage() {
       <div className="admin-page-stack" style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0,3fr) minmax(0,2fr)" }}>
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
           <p><Link to="/admin/combos" className="underline">All combos</Link></p>
+
+          {combo?.hasWarnings && (
+            <div className="admin-panel" role="alert" data-testid="combo-warnings" style={{ padding: 12, borderLeft: "4px solid #b45309" }}>
+              <strong style={{ fontSize: 13 }}>Needs attention</strong>
+              <ul style={{ fontSize: 13, marginTop: 4, paddingLeft: 18, listStyle: "disc" }}>
+                {(combo.warnings ?? []).map((w) => <li key={w}>{w}</li>)}
+              </ul>
+            </div>
+          )}
 
           <div className="admin-panel" style={{ padding: 16, display: "grid", gap: 12 }}>
             <div><label className="admin-label" htmlFor="c-name">Name</label>
@@ -187,7 +212,7 @@ function AdminComboEditPage() {
             {form.items.map((it, i) => (
               <div key={i} style={{ border: "1px solid var(--admin-border)", borderRadius: 10, padding: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <strong style={{ fontSize: 13 }}>{it.primary.productName}{it.primary.packName ? ` · ${it.primary.packName}` : " · single unit"}</strong>
+                  <strong style={{ fontSize: 13 }}>{it.primary.productName}{it.primary.packQuantity > 1 ? ` · ${it.primary.packName ?? "pack"} of ${it.primary.packQuantity}` : " · single unit"}</strong>
                   <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                     <label style={{ fontSize: 12 }}>Quantity{" "}
                       <input className="admin-input" style={{ width: 80, display: "inline-block" }} type="number" min={1} value={it.quantity}
@@ -195,12 +220,15 @@ function AdminComboEditPage() {
                     <button type="button" className="admin-btn admin-btn-ghost" onClick={() => set("items", form.items.filter((_, n) => n !== i))}>Remove</button>
                   </span>
                 </div>
+                {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, marginTop: 6, color: "#b45309" }}>{it.warning}</p>}
                 <div style={{ marginTop: 8 }}>
                   <span className="admin-label">Replacements ({it.replacements.length} of {MAX_REPLACEMENTS})</span>
                   <ol style={{ margin: "6px 0", paddingLeft: 18, fontSize: 13 }}>
                     {it.replacements.map((r, n) => (
-                      <li key={`${r.productId}-${r.pricingTierId}`} style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span>{r.productName}{r.packName ? ` · ${r.packName}` : " · single unit"}</span>
+                      <li key={packKey(r)} style={{ display: "flex", justifyContent: "space-between" }}>
+                        <span>{r.productName}{r.packQuantity > 1 ? ` · ${r.packName ?? "pack"} of ${r.packQuantity}` : " · single unit"}
+                          {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ display: "block", fontSize: 12, color: "#b45309" }}>{it.replacementWarnings[packKey(r)]}</span>}
+                        </span>
                         <button type="button" className="admin-btn admin-btn-ghost" onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>Remove</button>
                       </li>
                     ))}
@@ -214,7 +242,7 @@ function AdminComboEditPage() {
                 </div>
               </div>
             ))}
-            <ProductPicker label="Add a product" withPack onPick={(p) => set("items", [...form.items, { primary: p, quantity: 1, replacements: [] }])} />
+            <ProductPicker label="Add a product" withPack onPick={(p) => set("items", [...form.items, { primary: p, quantity: 1, replacements: [], replacementWarnings: {} }])} />
           </div>
 
           <div><button type="button" className="admin-btn admin-btn-primary" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save combo"}</button></div>
@@ -233,11 +261,32 @@ function AdminComboEditPage() {
             </div>
           )}
 
+          {!isNew && (
+            <div className="admin-panel" style={{ padding: 16 }} data-testid="never-panel">
+              <h3 style={{ fontWeight: 600 }}>Never discounted in this combo</h3>
+              <p style={{ fontSize: 12, margin: "4px 0 10px" }}>These products can be inside this combo but never get a discount here. (The list for every combo is set by the Super Admin.)</p>
+              <ProductPicker label="Add a product" onPick={async (p) => {
+                try { await adminComboApi.neverAdd(p.productId, id); await loadExtras(id); } catch (e) { reportAdminError(e, "Could not add it"); }
+              }} />
+              <ul style={{ marginTop: 10 }}>
+                {never.length === 0 && <li style={{ fontSize: 13 }}>None.</li>}
+                {never.map((n) => (
+                  <li key={n.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--admin-border)" }}>
+                    <span>{n.productName}</span>
+                    <button type="button" className="admin-btn admin-btn-ghost" onClick={async () => {
+                      try { await adminComboApi.neverRemove(n.id); await loadExtras(id); } catch (e) { reportAdminError(e, "Could not remove it"); }
+                    }}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="admin-panel" style={{ padding: 16 }}>
             <h3 style={{ fontWeight: 600 }}>Try it</h3>
             {isNew ? <p style={{ fontSize: 12 }}>Save the combo first, then try the numbers here.</p> : (
               <>
-                <p style={{ fontSize: 12 }}>Works out the offer on the rules as they are in the form now, without saving.</p>
+                <p style={{ fontSize: 12 }}>Works out the offer on the products and rules as they are in the form now, without saving.</p>
                 <button type="button" className="admin-btn admin-btn-ghost" style={{ marginTop: 8 }} onClick={() => void tryIt()}>Try it</button>
                 {tryError && <p role="alert" style={{ fontSize: 13, marginTop: 8 }}>{tryError}</p>}
                 {tryResult && (
@@ -248,7 +297,7 @@ function AdminComboEditPage() {
                     <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}><dt>Customer pays</dt><dd>{fmtKes(tryResult.result.totalToPay)}</dd></div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Can be sold now</dt><dd>{tryResult.result.sellable ? "Yes" : "No, a product is out of stock"}</dd></div>
                     {tryResult.result.lines.filter((l) => l.noDiscountReason).map((l) => (
-                      <div key={l.productId} style={{ fontSize: 12 }}>A line gets no discount: {l.noDiscountReason}</div>
+                      <div key={`${l.comboItemId ?? ""}${l.productId}`} style={{ fontSize: 12 }}>A line gets no discount: {l.noDiscountReason}</div>
                     ))}
                   </dl>
                 )}

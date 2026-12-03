@@ -15,7 +15,8 @@ export function ProductPicker({ label, withPack, onPick }: Props) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<ProductDto[]>([]);
   const [chosen, setChosen] = useState<{ product: ProductDto; tiers: ProductTier[] } | null>(null);
-  const [tierId, setTierId] = useState("");
+  // The pack is picked by its size (packQuantity): "1" is a single unit.
+  const [packQty, setPackQty] = useState("1");
 
   useEffect(() => {
     const term = q.trim();
@@ -29,21 +30,22 @@ export function ProductPicker({ label, withPack, onPick }: Props) {
 
   async function choose(p: ProductDto) {
     if (!withPack) {
-      await onPick({ productId: p.id, productName: p.name, pricingTierId: null, packName: null });
+      await onPick({ productId: p.id, productName: p.name, packQuantity: 1, packName: null });
       setQ(""); setResults([]);
       return;
     }
     let tiers: ProductTier[] = [];
     try { tiers = await adminComboApi.productTiers(p.id); } catch { tiers = []; }
     setChosen({ product: p, tiers });
-    setTierId(tiers[0]?.id ?? "");
+    setPackQty(String(tiers[0]?.quantity ?? 1));
     setResults([]);
   }
 
   async function confirm() {
     if (!chosen) return;
-    const tier = chosen.tiers.find((t) => t.id === tierId) ?? null;
-    await onPick({ productId: chosen.product.id, productName: chosen.product.name, pricingTierId: tier?.id ?? null, packName: tier ? tier.collectionName : null });
+    const qty = Number(packQty) || 1;
+    const tier = qty > 1 ? chosen.tiers.find((t) => t.quantity === qty) ?? null : null;
+    await onPick({ productId: chosen.product.id, productName: chosen.product.name, packQuantity: qty, packName: tier ? tier.collectionName : null });
     setChosen(null); setQ("");
   }
 
@@ -53,9 +55,9 @@ export function ProductPicker({ label, withPack, onPick }: Props) {
       {chosen ? (
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
           <strong style={{ fontSize: 13 }}>{chosen.product.name}</strong>
-          <select className="admin-select" style={{ width: "auto" }} value={tierId} onChange={(e) => setTierId(e.target.value)} aria-label="Pack">
-            {chosen.tiers.map((t) => <option key={t.id} value={t.id}>{t.collectionName} (of {t.quantity})</option>)}
-            <option value="">Single unit</option>
+          <select className="admin-select" style={{ width: "auto" }} value={packQty} onChange={(e) => setPackQty(e.target.value)} aria-label="Pack">
+            {chosen.tiers.filter((t) => t.quantity > 1).map((t) => <option key={t.id} value={String(t.quantity)}>{t.collectionName} (of {t.quantity})</option>)}
+            <option value="1">Single unit</option>
           </select>
           <button type="button" className="admin-btn admin-btn-primary" onClick={() => void confirm()}>Use</button>
           <button type="button" className="admin-btn admin-btn-ghost" onClick={() => setChosen(null)}>Cancel</button>

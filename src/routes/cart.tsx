@@ -30,7 +30,11 @@ function unavailableReason(it: CartItem): string | null {
 
 /** Why a combo group cannot go to checkout now, or null. */
 function comboBlockReason(g: ComboGroup): string | null {
-  if (!g.available) return "This combo is no longer on offer. Please remove it.";
+  if (!g.available) {
+    if (g.unavailableMessage) return g.unavailableMessage;
+    if (g.unavailableReason === "PACK_NO_LONGER_SOLD") return "A pack in this combo is no longer sold. Please remove the combo.";
+    return "This combo is no longer on offer. Please remove it.";
+  }
   if (g.result && !g.result.sellable) return "A product in this combo is out of stock. Swap it to continue.";
   if (g.lines.some((l) => l.purchasable === false)) return "A product in this combo is out of stock. Swap it to continue.";
   return null;
@@ -41,14 +45,15 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
   const [busy, setBusy] = useState(false);
   const reason = comboBlockReason(g);
   const r = g.result;
-  const lines: LineInput[] = g.lines.map((l) => ({ productId: l.productId, pricingTierId: l.tierId ?? null, quantity: l.quantity }));
+  // One line per slot, as the store sent them: comboItemId says which slot a line fills.
+  const lines: LineInput[] = g.lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity ?? 1, quantity: l.quantity }));
   const outIds = new Set(r?.unavailableProducts ?? []);
 
-  async function swap(i: number, to: { productId: string; pricingTierId: string | null }) {
+  async function swap(i: number, to: { productId: string; packQuantity: number | null }) {
     setBusy(true);
     const out = await replaceComboLines(g.id, swapLine(lines, i, to));
     setBusy(false);
-    if (!out.ok) toast.error(out.stale ? "This combo was changed somewhere else. Here is the latest." : out.message ?? "Could not swap that.");
+    if (!out.ok) toast.error(out.message ?? "Could not swap that.");
   }
   async function remove() {
     setBusy(true);
@@ -94,8 +99,8 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
               </div>
               <ComboSwapControl
                 slug={g.slug}
-                current={{ productId: l.productId, pricingTierId: l.tierId ?? null }}
-                siblings={lines.filter((_, k) => k !== i).map((x) => ({ productId: x.productId, pricingTierId: x.pricingTierId }))}
+                comboItemId={l.comboItemId ?? ""}
+                current={{ productId: l.productId, packQuantity: l.packQuantity ?? 1 }}
                 highlight={out}
                 disabled={busy}
                 onPick={(to) => swap(i, to)}

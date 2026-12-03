@@ -59,9 +59,10 @@ export const comboApi = {
   price(slug: string, lines: LineInput[]): Promise<{ comboVersion: number; result: ComboPriceResult }> {
     return request(`/api/v1/combos/${encodeURIComponent(slug)}/price`, { method: "POST", json: { lines } });
   },
-  swaps(slug: string, productId: string, pricingTierId?: string | null): Promise<ComboSwap[]> {
+  swaps(slug: string, productId: string, packQuantity?: number | null, comboItemId?: string | null): Promise<ComboSwap[]> {
     const p = new URLSearchParams({ productId });
-    if (pricingTierId) p.set("pricingTierId", pricingTierId);
+    if (packQuantity) p.set("packQuantity", String(packQuantity));
+    if (comboItemId) p.set("comboItemId", comboItemId);
     return request<ComboSwap[]>(`/api/v1/combos/${encodeURIComponent(slug)}/swaps?${p.toString()}`);
   },
   /** Cart calls answer with the whole cart. Guests are told apart by the session id header. */

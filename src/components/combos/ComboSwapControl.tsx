@@ -4,24 +4,24 @@ import { fmtKes, sameLine, type ComboSwap } from "@/lib/combos";
 
 export interface SwapTarget {
   productId: string;
-  pricingTierId: string | null;
+  packQuantity: number | null;
 }
 
 interface Props {
   slug: string;
+  /** The slot this swap is for (a combo item). The store lists only that slot's replacements. */
+  comboItemId: string;
   /** The product and pack in this slot now. */
   current: SwapTarget;
-  /** The combo's own product for this slot, when known (detail page). Lets the customer go back. */
+  /** The combo's own (primary) product for this slot. Lets the customer go straight back to it. */
   original?: (SwapTarget & { name: string }) | null;
-  /** Other products currently in the combo; used to find the original when it is not known. */
-  siblings?: SwapTarget[];
   highlight?: boolean;
   disabled?: boolean;
   onPick: (to: SwapTarget & { swap?: ComboSwap }) => void;
 }
 
-/** "Swap" for one product: lists only that product's replacements, as the server sends them. */
-export function ComboSwapControl({ slug, current, original, siblings, highlight, disabled, onPick }: Props) {
+/** "Swap" for one product: lists only that slot's replacements, as the server sends them. */
+export function ComboSwapControl({ slug, comboItemId, current, original, highlight, disabled, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [options, setOptions] = useState<ComboSwap[] | null>(null);
@@ -34,22 +34,12 @@ export function ComboSwapControl({ slug, current, original, siblings, highlight,
     setLoading(true);
     setError(null);
     try {
-      const list = await comboApi.swaps(slug, current.productId, current.pricingTierId);
-      setOptions(list);
-      if (!original && siblings) {
-        // The cart does not say which product was the combo's own: find the slot's first product.
+      setOptions(await comboApi.swaps(slug, current.productId, current.packQuantity, comboItemId));
+      if (!original && !origin) {
+        // The cart lines carry the slot id: the combo's own product for it is one lookup away.
         const detail = await comboApi.detail(slug);
-        const candidates = detail.items.filter((i) => !siblings.some((s) => sameLine(s, { productId: i.productId, pricingTierId: i.pricingTierId })) || sameLine(current, { productId: i.productId, pricingTierId: i.pricingTierId }));
-        let found = candidates.find((i) => i.productId === current.productId) ?? null;
-        if (!found) {
-          for (const c of candidates) {
-            const rs = await comboApi.swaps(slug, c.productId, c.pricingTierId);
-            if (rs.some((r) => sameLine(r, current))) { found = c; break; }
-          }
-        }
-        if (found && !sameLine(found, current)) {
-          setOrigin({ productId: found.productId, pricingTierId: found.pricingTierId, name: found.productName });
-        }
+        const slot = detail.items.find((i) => i.comboItemId === comboItemId);
+        if (slot) setOrigin({ productId: slot.productId, packQuantity: slot.packQuantity ?? 1, name: slot.productName });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the replacements.");
@@ -83,7 +73,7 @@ export function ComboSwapControl({ slug, current, original, siblings, highlight,
             <button
               type="button"
               className="flex w-full items-center justify-between gap-3 rounded-lg p-2 text-left hover:bg-secondary"
-              onClick={() => { setOpen(false); onPick({ productId: origin.productId, pricingTierId: origin.pricingTierId }); }}
+              onClick={() => { setOpen(false); onPick({ productId: origin.productId, packQuantity: origin.packQuantity }); }}
             >
               <span>Back to {origin.name}</span>
             </button>
@@ -92,13 +82,13 @@ export function ComboSwapControl({ slug, current, original, siblings, highlight,
             const isCurrent = sameLine(o, current);
             return (
               <button
-                key={`${o.productId}-${o.pricingTierId ?? ""}`}
+                key={`${o.productId}-${o.packQuantity ?? 1}`}
                 type="button"
                 role="option"
                 aria-selected={isCurrent}
                 disabled={!o.inStock || isCurrent}
                 className="flex w-full items-center justify-between gap-3 rounded-lg p-2 text-left hover:bg-secondary disabled:opacity-50"
-                onClick={() => { setOpen(false); onPick({ productId: o.productId, pricingTierId: o.pricingTierId, swap: o }); }}
+                onClick={() => { setOpen(false); onPick({ productId: o.productId, packQuantity: o.packQuantity ?? 1, swap: o }); }}
               >
                 <span>
                   <span className="font-medium">{o.productName}</span>

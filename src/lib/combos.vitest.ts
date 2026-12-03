@@ -4,6 +4,9 @@ import {
   groupByKind,
   parseComboPriceConflict,
   swapLine,
+  sameLine,
+  figuresFromCard,
+  cardUnavailableText,
   wantsAutoAdd,
   figuresFromResult,
   addReplacement,
@@ -42,18 +45,39 @@ describe("filterBySize", () => {
 
 describe("swapLine", () => {
   const lines = [
-    { productId: "p1", pricingTierId: "t1", quantity: 3 },
-    { productId: "p2", pricingTierId: null, quantity: 2 },
+    { comboItemId: "s1", productId: "p1", packQuantity: 12, quantity: 3 },
+    { comboItemId: "s2", productId: "p2", packQuantity: 1, quantity: 2 },
   ];
-  it("changes only the product and pack of that slot, never the quantity", () => {
-    const out = swapLine(lines, 1, { productId: "p9", pricingTierId: "t9" });
-    expect(out[1]).toEqual({ productId: "p9", pricingTierId: "t9", quantity: 2 });
+  it("changes only the product and pack of that slot, never the slot or the quantity", () => {
+    const out = swapLine(lines, 1, { productId: "p9", packQuantity: 50 });
+    expect(out[1]).toEqual({ comboItemId: "s2", productId: "p9", packQuantity: 50, quantity: 2 });
     expect(out[0]).toBe(lines[0]);
   });
-  it("ignores a slot that does not exist", () => expect(swapLine(lines, 5, { productId: "p9", pricingTierId: null })).toBe(lines));
+  it("a missing pack means a single unit", () =>
+    expect(swapLine(lines, 0, { productId: "p9", packQuantity: null })[0].packQuantity).toBe(1));
+  it("ignores a slot that does not exist", () => expect(swapLine(lines, 5, { productId: "p9", packQuantity: 1 })).toBe(lines));
   it("does not change the input", () => {
-    swapLine(lines, 0, { productId: "p9", pricingTierId: null });
+    swapLine(lines, 0, { productId: "p9", packQuantity: 1 });
     expect(lines[0].productId).toBe("p1");
+  });
+});
+
+describe("sameLine", () => {
+  it("compares product and pack size, no pack = 1", () => {
+    expect(sameLine({ productId: "a" }, { productId: "a", packQuantity: 1 })).toBe(true);
+    expect(sameLine({ productId: "a", packQuantity: 12 }, { productId: "a", packQuantity: 1 })).toBe(false);
+  });
+});
+
+describe("unavailable cards", () => {
+  it("a card without a price has no figures and says why", () => {
+    const c = card({ price: undefined, startingNormalTotal: undefined, unavailableReason: "PACK_NO_LONGER_SOLD", unavailableMessage: "A pack is gone." });
+    expect(figuresFromCard(c)).toBeNull();
+    expect(cardUnavailableText(c)).toBe("A pack is gone.");
+  });
+  it("falls back to words from the reason", () => {
+    expect(cardUnavailableText({ unavailableReason: "OUT_OF_STOCK", inStock: false })).toMatch(/stock/i);
+    expect(cardUnavailableText({ inStock: true })).toBeNull();
   });
 });
 
@@ -93,7 +117,7 @@ describe("figuresFromResult", () => {
 });
 
 describe("addReplacement", () => {
-  const pp = (id: string, tier: string | null = null): PickedProduct => ({ productId: id, productName: id, pricingTierId: tier, packName: null });
+  const pp = (id: string, pack = 1): PickedProduct => ({ productId: id, productName: id, packQuantity: pack, packName: null });
   it("adds up to five, no more", () => {
     let list: PickedProduct[] = [];
     for (const id of ["a", "b", "c", "d", "e"]) list = addReplacement(pp("main"), list, pp(id)).list;
@@ -101,10 +125,10 @@ describe("addReplacement", () => {
     expect(addReplacement(pp("main"), list, pp("f")).error).toMatch(/At most 5/);
   });
   it("refuses a duplicate and the product itself, but allows another pack of the same product", () => {
-    const first = addReplacement(pp("main"), [], pp("a", "t1")).list;
-    expect(addReplacement(pp("main"), first, pp("a", "t1")).error).toBeTruthy();
-    expect(addReplacement(pp("main", "t1"), [], pp("main", "t1")).error).toBeTruthy();
-    expect(addReplacement(pp("main"), first, pp("a", "t2")).list).toHaveLength(2);
+    const first = addReplacement(pp("main"), [], pp("a", 12)).list;
+    expect(addReplacement(pp("main"), first, pp("a", 12)).error).toBeTruthy();
+    expect(addReplacement(pp("main", 12), [], pp("main", 12)).error).toBeTruthy();
+    expect(addReplacement(pp("main"), first, pp("a", 50)).list).toHaveLength(2);
   });
 });
 

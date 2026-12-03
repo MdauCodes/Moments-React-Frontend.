@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { SiteLayout } from "@/components/SiteLayout";
 import { comboApi } from "@/services/comboApi";
 import {
-  COMBO_SIZES, SIZE_LABEL, filterBySize, fmtKes, fmtPercent, groupByKind,
+  COMBO_SIZES, SIZE_LABEL, cardUnavailableText, filterBySize, fmtKes, fmtPercent, groupByKind,
   type ComboCard, type ComboSize,
 } from "@/lib/combos";
 
@@ -57,12 +57,22 @@ function CombosIndexPage() {
                         <h3 className="font-display text-lg">{c.name}</h3>
                         <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{SIZE_LABEL[c.size]}</span>
                       </div>
-                      <p className="mt-2 text-sm text-muted-foreground line-through">{fmtKes(c.startingNormalTotal)}</p>
-                      <p className="font-display text-xl">{fmtKes(c.price)}</p>
-                      <p className="text-sm font-semibold text-accent">Save {fmtKes(c.saving)} ({fmtPercent(c.percent)} off)</p>
-                      <p className={`mt-2 text-xs font-semibold ${c.inStock ? "text-forest" : "text-destructive"}`}>
-                        {c.inStock ? "In stock" : "Out of stock"}
-                      </p>
+                      {c.price != null ? (
+                        <>
+                          <p className="mt-2 text-sm text-muted-foreground line-through">{fmtKes(c.startingNormalTotal)}</p>
+                          <p className="font-display text-xl">{fmtKes(c.price)}</p>
+                          <p className="text-sm font-semibold text-accent">Save {fmtKes(c.saving)} ({fmtPercent(c.percent)} off)</p>
+                        </>
+                      ) : (
+                        <p className="mt-2 text-sm font-semibold text-destructive" data-testid="card-unavailable">
+                          {cardUnavailableText(c) ?? "Not available right now."}
+                        </p>
+                      )}
+                      {c.price != null && (
+                        <p className={`mt-2 text-xs font-semibold ${c.inStock ? "text-forest" : "text-destructive"}`}>
+                          {c.inStock ? "In stock" : (cardUnavailableText(c) ?? "Out of stock")}
+                        </p>
+                      )}
                     </div>
                   </Link>
                 </li>

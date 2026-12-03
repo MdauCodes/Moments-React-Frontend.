@@ -6,19 +6,22 @@ import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  SIZE_LABEL, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, swapLine, wantsAutoAdd,
+  SIZE_LABEL, cardUnavailableText, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, swapLine, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
 
 /** One product slot as shown now (starts as the combo's own product). */
 interface Slot {
+  comboItemId: string;
   productId: string;
-  pricingTierId: string | null;
+  packQuantity: number;
   quantity: number;
   name: string;
   packName: string | null;
   inStock: boolean;
-  lineTotal: number;
+  /** False when that pack is no longer sold: shown, but the combo cannot be bought. */
+  packSold: boolean;
+  lineTotal: number | null;
   needsSwap: boolean;
 }
 
@@ -31,6 +34,7 @@ function ComboDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [figures, setFigures] = useState<ComboFigures | null>(null);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
   const [sellable, setSellable] = useState(true);
   const [pricing, setPricing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -45,18 +49,19 @@ function ComboDetailPage() {
       setDetail(d);
       document.title = `${d.combo.name} · Moments Packaging`;
       setFigures(figuresFromCard(d.combo));
+      setUnavailable(d.combo.price == null || d.items.some((i) => !i.packSold) ? cardUnavailableText({ ...d.combo, inStock: true }) ?? "This combo cannot be bought right now." : null);
       setSlots(d.items.map((i) => ({
-        productId: i.productId, pricingTierId: i.pricingTierId, quantity: i.quantity, name: i.productName,
-        packName: i.packName, inStock: i.inStock, lineTotal: i.lineTotal, needsSwap: i.needsSwap,
+        comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity, name: i.productName,
+        packName: i.packName, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
       })));
     }).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "This combo could not be found."));
     return () => { cancelled = true; };
   }, [slug]);
 
-  const linesOf = (s: Slot[]): LineInput[] => s.map((x) => ({ productId: x.productId, pricingTierId: x.pricingTierId, quantity: x.quantity }));
-  const blocked = slots.some((s) => !s.inStock) || !sellable;
+  const linesOf = (s: Slot[]): LineInput[] => s.map((x) => ({ comboItemId: x.comboItemId, productId: x.productId, packQuantity: x.packQuantity, quantity: x.quantity }));
+  const blocked = unavailable != null || slots.some((s) => !s.inStock || !s.packSold) || !sellable || figures == null;
 
-  async function onSwap(index: number, to: { productId: string; pricingTierId: string | null; swap?: import("@/lib/combos").ComboSwap }, original?: ComboDetail["items"][number]) {
+  async function onSwap(index: number, to: { productId: string; packQuantity: number | null; swap?: import("@/lib/combos").ComboSwap }, original?: ComboDetail["items"][number]) {
     const next = swapLine(linesOf(slots), index, to);
     setPricing(true);
     try {
@@ -67,10 +72,11 @@ function ComboDetailPage() {
         if (i !== index) return s;
         const line = result.lines[i];
         return {
-          ...s, productId: to.productId, pricingTierId: to.pricingTierId,
+          ...s, productId: to.productId, packQuantity: to.packQuantity ?? 1,
           name: to.swap?.productName ?? original?.productName ?? s.name,
           packName: to.swap ? to.swap.packName : original?.packName ?? null,
           inStock: to.swap ? to.swap.inStock : original?.inStock ?? true,
+          packSold: true,
           lineTotal: line ? line.lineTotal : s.lineTotal, needsSwap: false,
         };
       }));
@@ -120,7 +126,7 @@ function ComboDetailPage() {
       </SiteLayout>
     );
   }
-  if (!detail || !figures) {
+  if (!detail) {
     return <SiteLayout><section className="mx-auto max-w-5xl px-5 py-20 text-sm text-muted-foreground">Loading…</section></SiteLayout>;
   }
   const c = detail.combo;
@@ -146,25 +152,31 @@ function ComboDetailPage() {
             {slots.map((s, i) => {
               const item = detail.items[i];
               return (
-                <li key={i} className={`p-4 ${!s.inStock ? "bg-amber-50" : ""}`}>
+                <li key={s.comboItemId} className={`p-4 ${!s.inStock || !s.packSold ? "bg-amber-50" : ""}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-medium">{s.name}</p>
                       <p className="text-xs text-muted-foreground">
                         {s.packName ? `${s.packName} · ` : ""}Quantity {s.quantity}
                       </p>
-                      {!s.inStock && (
+                      {!s.packSold && (
+                        <p className="mt-1 text-xs font-semibold text-destructive" data-testid="pack-sold-out">
+                          This pack is no longer sold.
+                        </p>
+                      )}
+                      {s.packSold && !s.inStock && (
                         <p className="mt-1 text-xs font-semibold text-amber-900">
                           Out of stock. Please swap it for one of its replacements.
                         </p>
                       )}
                     </div>
-                    <p className="shrink-0 text-sm">{fmtKes(s.lineTotal)}</p>
+                    {s.lineTotal != null && <p className="shrink-0 text-sm">{fmtKes(s.lineTotal)}</p>}
                   </div>
                   <ComboSwapControl
                     slug={slug}
-                    current={{ productId: s.productId, pricingTierId: s.pricingTierId }}
-                    original={{ productId: item.productId, pricingTierId: item.pricingTierId, name: item.productName }}
+                    comboItemId={s.comboItemId}
+                    current={{ productId: s.productId, packQuantity: s.packQuantity }}
+                    original={{ productId: item.productId, packQuantity: item.packQuantity ?? 1, name: item.productName }}
                     highlight={!s.inStock}
                     disabled={pricing || adding}
                     onPick={(to) => onSwap(i, to, item)}
@@ -175,13 +187,21 @@ function ComboDetailPage() {
           </ul>
 
           <div className="mt-6 rounded-2xl border border-forest/20 bg-card p-5" aria-live="polite">
-            <dl className="space-y-1.5 text-sm">
+            {figures ? (
+              <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{fmtKes(figures.normalTotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(figures.percent)} off</dd></div>
               <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{fmtKes(figures.saving)}</dd></div>
               <div className="flex justify-between border-t border-border pt-2 font-display text-lg"><dt>Total</dt><dd>{fmtKes(figures.total)}</dd></div>
-            </dl>
-            {blocked && <p className="mt-3 text-xs font-semibold text-destructive">A product is out of stock. Swap it to add this combo.</p>}
+              </dl>
+            ) : (
+              <p className="text-sm font-semibold text-destructive" data-testid="combo-unavailable">{unavailable ?? "This combo cannot be bought right now."}</p>
+            )}
+            {blocked && figures != null && (
+              <p className="mt-3 text-xs font-semibold text-destructive">
+                {unavailable ?? (slots.some((s) => !s.packSold) ? "A pack in this combo is no longer sold." : "A product is out of stock. Swap it to add this combo.")}
+              </p>
+            )}
             <button
               type="button"
               disabled={blocked || adding || pricing}

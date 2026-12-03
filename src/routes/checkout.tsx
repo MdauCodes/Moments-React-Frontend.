@@ -239,7 +239,7 @@ function useScrollIntoViewOnComplete<T extends HTMLElement>(complete: boolean, r
 }
 
 function CheckoutModal() {
-  const { items, combos, comboTotal, plainTotal, cartTotal, clearCart, refreshCart } = useCart();
+  const { items, combos, comboTotal, promoEligibleSubtotal, cartTotal, clearCart, refreshCart } = useCart();
   // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
   const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
   const agreedComboTotal = useRef<number | null>(null);
@@ -470,7 +470,7 @@ function CheckoutModal() {
       const res = await authFetch(apiUrl("/api/v1/checkout/validate-promo"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, subtotal: plainTotal, ...passFields() }),
+        body: JSON.stringify({ code, subtotal: promoEligibleSubtotal, ...passFields() }),
       });
       const data = await res.json();
       if (data.valid) {
