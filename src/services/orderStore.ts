@@ -18,6 +18,7 @@
 import { apiUrl, apiFetch } from "@/config/api";
 import { authFetch, getAccessToken } from "@/contexts/AuthContext";
 import type { CartItem } from "@/contexts/CartContext";
+import { ComboPriceChangedError, parseComboPriceConflict } from "@/lib/combos";
 import { getCheckoutAttribution } from "@/lib/marketingAttribution";
 import { metaPurchase } from "@/lib/metaEvents";
 import type { RefundRequest, RefundDesiredAction } from "@/services/refundStore";
@@ -136,6 +137,8 @@ export interface CustomerOrder {
 }
 
 export interface PlaceOrderInput {
+  /** The combos' total the customer was shown (from the server). The server answers 409 if it differs now. */
+  comboTotalShown?: number;
   /** variantNote is optional and lives only on this submission shape, not on CartItem itself —
    *  it's checkout-step state (see checkout.tsx's itemNotes), never part of the persisted/synced
    *  cart. */
@@ -386,6 +389,7 @@ export const orderStore = {
     if (input.promoCode) body.promoCode = input.promoCode;
     if (input.redeemPoints) body.redeemPoints = input.redeemPoints;
     if (input.couponToken) body.couponToken = input.couponToken;
+    if (input.comboTotalShown != null) body.comboTotalShown = input.comboTotalShown;
     if (input.sessionId) body.sessionId = input.sessionId;
     // How this visitor arrived (ad, search, ...). Optional server-side; recorded after the order commits.
     body.attribution = getCheckoutAttribution();
@@ -409,6 +413,9 @@ export const orderStore = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}) as { message?: string; error?: string });
+      // The combos cost something else now: nothing was charged; the page shows the new figures and asks first.
+      const comboConflict = parseComboPriceConflict(res.status, err);
+      if (comboConflict) throw new ComboPriceChangedError(comboConflict);
       const msg =
         (err as any).message ??
         (err as any).error ??

@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { metaAddToCart } from "@/lib/metaEvents";
+import { comboApi, ComboApiError } from "@/services/comboApi";
+import { sameLine, type ComboPriceResult, type LineInput } from "@/lib/combos";
 
 export interface CartItem {
   id: string;
@@ -32,6 +34,31 @@ export interface CartItem {
   purchasable?: boolean;
 }
 
+/** A combo in the cart: one group with its lines. Every money figure is the server's. */
+export interface ComboGroup {
+  id: string;
+  comboId: string;
+  slug: string;
+  name: string;
+  pictureUrl: string | null;
+  /** The number the next change must send back as seenVersion. */
+  revision: number;
+  comboVersion: number;
+  /** The server says the offer on this combo changed since the customer last saw it. */
+  offerChanged: boolean;
+  /** False when the combo is no longer on offer. */
+  available: boolean;
+  lines: CartItem[];
+  result: ComboPriceResult | null;
+}
+
+export interface ComboCartOutcome {
+  ok: boolean;
+  /** The group was changed somewhere else; the cart now shows the latest. */
+  stale?: boolean;
+  message?: string;
+}
+
 /** What to show in the just-added mini-cart (CartAddedSheet) — deliberately NOT the full merged
  *  CartItem (which reflects the line's new running total): a customer who already had 2 Cartons
  *  in cart and just added 1 more should see "1 Carton added", not "3 Cartons" masquerading as a
@@ -50,7 +77,16 @@ export interface LastAddedInfo {
 interface CartContextValue {
   items: CartItem[];
   itemCount: number;
+  /** Plain lines plus the combos' total to pay. */
   cartTotal: number;
+  /** Only the lines outside combos (promo codes and points apply to these only). */
+  plainTotal: number;
+  combos: ComboGroup[];
+  /** What the server says the combos cost: send it back at checkout as comboTotalShown. */
+  comboTotal: number;
+  addCombo: (slug: string, lines?: LineInput[]) => Promise<ComboCartOutcome>;
+  replaceComboLines: (groupId: string, lines: LineInput[]) => Promise<ComboCartOutcome>;
+  removeCombo: (groupId: string) => Promise<ComboCartOutcome>;
   cartId: string | null;
   cartLoading: boolean;
   lastAdded: LastAddedInfo | null;
@@ -87,6 +123,26 @@ function isBackendId(id: string): boolean {
 function computeLineTotal(quantity: number, unitPrice: number, collectionQuantity?: number): number {
   const packSize = collectionQuantity && collectionQuantity > 0 ? collectionQuantity : 1;
   return quantity * unitPrice * packSize;
+}
+
+/** Reads the combo groups of a backend cart payload (empty when there are none). */
+export function parseComboGroups(data: unknown): ComboGroup[] {
+  if (!data || typeof data !== "object") return [];
+  const raw = (data as Record<string, unknown>).combos;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((g: any) => ({
+    id: String(g.id),
+    comboId: String(g.comboId ?? ""),
+    slug: String(g.slug ?? ""),
+    name: String(g.name ?? "Combo"),
+    pictureUrl: g.pictureUrl ?? null,
+    revision: Number(g.revision ?? 1),
+    comboVersion: Number(g.comboVersion ?? 1),
+    offerChanged: g.offerChanged === true,
+    available: g.available !== false,
+    lines: parseBackendCart({ items: g.lines }) ?? [],
+    result: (g.result as ComboPriceResult | null) ?? null,
+  }));
 }
 
 /** Best-effort normalization of a backend cart payload into CartItem[]. */
@@ -133,8 +189,26 @@ function parseBackendCart(data: unknown): CartItem[] | null {
   return items;
 }
 
+function addedAsLines(g: ComboGroup): LineInput[] {
+  return g.lines.map((l) => ({ productId: l.productId, pricingTierId: l.tierId ?? null, quantity: l.quantity }));
+}
+
+/** Same product and pack in each slot (order does not matter). */
+function sameLines(a: LineInput[], b: LineInput[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = [...b];
+  for (const l of a) {
+    const i = left.findIndex((x) => sameLine(x, l) && x.quantity === l.quantity);
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  return true;
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [combos, setCombos] = useState<ComboGroup[]>([]);
+  const [comboTotalServer, setComboTotalServer] = useState(0);
   const [lastAdded, setLastAdded] = useState<LastAddedInfo | null>(null);
   const [cartId, setCartId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -199,7 +273,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const data = await res.json();
         const parsed = parseBackendCart(data);
         if (!parsed) return;
-        if (parsed.length > 0) {
+        const groups = parseComboGroups(data);
+        applyCombos(data);
+        if (parsed.length > 0 || groups.length > 0) {
           setItems(parsed);
         } else if (localItems.length > 0) {
           for (const it of localItems) {
@@ -237,6 +313,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
       /* ignore */
     }
   }, [items, hydrated]);
+
+  /** Takes the combo groups and their total from a server cart answer. */
+  function applyCombos(data: unknown) {
+    const groups = parseComboGroups(data);
+    setCombos(groups);
+    const t = data && typeof data === "object" ? Number((data as Record<string, unknown>).comboTotal ?? 0) : 0;
+    setComboTotalServer(groups.length > 0 && Number.isFinite(t) ? t : 0);
+  }
+
+  /** A combo call answered with the whole cart: show it. */
+  function applyServerCart(data: unknown) {
+    const parsed = parseBackendCart(data);
+    if (parsed) setItems(parsed);
+    applyCombos(data);
+  }
 
   const addItem: CartContextValue["addItem"] = (input) => {
     const collectionQuantity = input.collectionQuantity;
@@ -315,8 +406,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       .then(async (res) => {
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
-        const parsed = parseBackendCart(data);
-        if (parsed) setItems(parsed);
+        applyServerCart(data);
       })
       .catch(() => {
         /* keep local cart even if backend rejects */
@@ -337,8 +427,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         });
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
-        const parsed = parseBackendCart(data);
-        if (parsed) setItems(parsed);
+        applyServerCart(data);
       } catch {
         /* keep local state */
       }
@@ -383,8 +472,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return;
         }
         const data = await res.json().catch(() => null);
-        const parsed = parseBackendCart(data);
-        if (parsed) setItems(parsed);
+        applyServerCart(data);
       } catch {
         /* keep local state -- a network hiccup, not a real rejection */
       }
@@ -393,6 +481,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clearCart = () => {
     setItems([]);
+    setCombos([]);
+    setComboTotalServer(0);
     void apiFetch("/api/v1/cart", {
       method: "DELETE",
       session: true,
@@ -408,22 +498,68 @@ export function CartProvider({ children }: { children: ReactNode }) {
     try {
       const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
       if (!res.ok) return;
-      const parsed = parseBackendCart(await res.json());
-      if (parsed && parsed.length > 0) setItems(parsed);
+      const data = await res.json();
+      const parsed = parseBackendCart(data);
+      const groups = parseComboGroups(data);
+      if (parsed && (parsed.length > 0 || groups.length > 0)) setItems(parsed);
+      applyCombos(data);
     } catch {
       /* keep local state */
     }
   };
 
-  const { itemCount, cartTotal } = useMemo(() => {
+  const addCombo: CartContextValue["addCombo"] = async (slug, lines) => {
+    const before = new Set(combos.map((g) => g.id));
+    try {
+      const data = await comboApi.cartAdd(slug);
+      applyServerCart(data);
+      // The server adds the combo as staff made it. If the customer already swapped something, send that now.
+      const added = parseComboGroups(data).find((g) => g.slug === slug && !before.has(g.id));
+      if (added && lines && lines.length > 0 && !sameLines(addedAsLines(added), lines)) {
+        const next = await comboApi.cartReplace(added.id, lines, added.revision);
+        applyServerCart(next);
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : "Could not add the combo." };
+    }
+  };
+
+  const replaceComboLines: CartContextValue["replaceComboLines"] = async (groupId, lines) => {
+    const group = combos.find((g) => g.id === groupId);
+    if (!group) return { ok: false, message: "That combo is not in your cart any more." };
+    try {
+      applyServerCart(await comboApi.cartReplace(groupId, lines, group.revision));
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof ComboApiError && e.status === 409 && e.code === "COMBO_GROUP_CHANGED") {
+        // Another tab changed this combo first: show the latest instead of overwriting it.
+        if (e.data?.cart) applyServerCart(e.data.cart);
+        else await refreshCart();
+        return { ok: false, stale: true, message: e.message };
+      }
+      return { ok: false, message: e instanceof Error ? e.message : "Could not change the combo." };
+    }
+  };
+
+  const removeCombo: CartContextValue["removeCombo"] = async (groupId) => {
+    try {
+      applyServerCart(await comboApi.cartRemove(groupId));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : "Could not remove the combo." };
+    }
+  };
+
+  const { itemCount, plainTotal, cartTotal } = useMemo(() => {
     let count = 0;
     let total = 0;
     for (const it of items) {
       count += it.quantity;
       total += it.lineTotal;
     }
-    return { itemCount: count, cartTotal: total };
-  }, [items]);
+    return { itemCount: count + combos.length, plainTotal: total, cartTotal: total + comboTotalServer };
+  }, [items, combos, comboTotalServer]);
 
   return (
     <CartContext.Provider
@@ -431,6 +567,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
         items,
         itemCount,
         cartTotal,
+        plainTotal,
+        combos,
+        comboTotal: comboTotalServer,
+        addCombo,
+        replaceComboLines,
+        removeCombo,
         cartId,
         cartLoading,
         lastAdded,

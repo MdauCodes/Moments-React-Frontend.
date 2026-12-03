@@ -1,11 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ArrowRight, MessageCircle, Trash2, ShoppingBag } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { RewardDeliveryBanners, REWARD_BANNER_SPACER_CLASS } from "@/components/RewardDeliveryBanners";
 import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
-import { useCart, type CartItem } from "@/contexts/CartContext";
+import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext";
+import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
+import { swapLine, fmtPercent, type LineInput } from "@/lib/combos";
 import { WHATSAPP_NUMBER } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { LidSuggestions } from "@/components/LidSuggestions";
@@ -25,11 +28,99 @@ function unavailableReason(it: CartItem): string | null {
   return `Only ${it.unitsInStock.toLocaleString()} unit${it.unitsInStock === 1 ? "" : "s"} left — lower the quantity to continue.`;
 }
 
+/** Why a combo group cannot go to checkout now, or null. */
+function comboBlockReason(g: ComboGroup): string | null {
+  if (!g.available) return "This combo is no longer on offer. Please remove it.";
+  if (g.result && !g.result.sellable) return "A product in this combo is out of stock. Swap it to continue.";
+  if (g.lines.some((l) => l.purchasable === false)) return "A product in this combo is out of stock. Swap it to continue.";
+  return null;
+}
+
+function ComboGroupCard({ g }: { g: ComboGroup }) {
+  const { replaceComboLines, removeCombo } = useCart();
+  const [busy, setBusy] = useState(false);
+  const reason = comboBlockReason(g);
+  const r = g.result;
+  const lines: LineInput[] = g.lines.map((l) => ({ productId: l.productId, pricingTierId: l.tierId ?? null, quantity: l.quantity }));
+  const outIds = new Set(r?.unavailableProducts ?? []);
+
+  async function swap(i: number, to: { productId: string; pricingTierId: string | null }) {
+    setBusy(true);
+    const out = await replaceComboLines(g.id, swapLine(lines, i, to));
+    setBusy(false);
+    if (!out.ok) toast.error(out.stale ? "This combo was changed somewhere else. Here is the latest." : out.message ?? "Could not swap that.");
+  }
+  async function remove() {
+    setBusy(true);
+    const out = await removeCombo(g.id);
+    setBusy(false);
+    if (!out.ok) toast.error(out.message ?? "Could not remove the combo.");
+  }
+
+  return (
+    <li className="overflow-hidden rounded-2xl border border-border border-t-4 border-t-accent bg-card" data-testid="cart-combo">
+      <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
+        <div className="flex gap-3">
+          {g.pictureUrl && <img src={g.pictureUrl} alt="" className="h-16 w-16 rounded-lg object-cover" />}
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-accent">Combo</p>
+            <h3 className="font-display text-base">{g.name}</h3>
+          </div>
+        </div>
+        <button type="button" disabled={busy} onClick={remove} aria-label={`Remove ${g.name}`}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50">
+          <Trash2 className="h-4 w-4" /> Remove
+        </button>
+      </div>
+      {g.offerChanged && (
+        <p className="mx-4 mb-2 rounded-lg bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900 sm:mx-5" role="status">
+          The offer on this combo changed. Please check the new price below.
+        </p>
+      )}
+      {reason && <p className="mx-4 mb-2 text-xs font-semibold text-destructive sm:mx-5">{reason}</p>}
+      <ul className="divide-y divide-border border-t border-border">
+        {g.lines.map((l, i) => {
+          const out = outIds.has(l.productId) || l.purchasable === false;
+          return (
+            <li key={l.id} className={`px-4 py-3 sm:px-5 ${out ? "bg-amber-50" : ""}`}>
+              <div className="flex items-start justify-between gap-3 text-sm">
+                <div>
+                  <p className="font-medium">{l.productName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {l.collectionName ? `${l.collectionName} · ` : ""}Quantity {l.quantity}
+                  </p>
+                </div>
+                <p>{fmt(l.lineTotal)}</p>
+              </div>
+              <ComboSwapControl
+                slug={g.slug}
+                current={{ productId: l.productId, pricingTierId: l.tierId ?? null }}
+                siblings={lines.filter((_, k) => k !== i).map((x) => ({ productId: x.productId, pricingTierId: x.pricingTierId }))}
+                highlight={out}
+                disabled={busy}
+                onPick={(to) => swap(i, to)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      {r && (
+        <dl className="space-y-1 border-t border-border bg-secondary/40 p-4 text-sm sm:p-5">
+          <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{fmt(r.normalTotal)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(r.percent)} off</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{fmt(r.saving)}</dd></div>
+          <div className="flex justify-between font-display text-base"><dt>Combo total</dt><dd>{fmt(r.totalToPay)}</dd></div>
+        </dl>
+      )}
+    </li>
+  );
+}
+
 function CartPage() {
-  const { items, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart } = useCart();
+  const { items, combos, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart } = useCart();
   const cartProductIds = new Set(items.map((i) => i.productId));
   const navigate = useNavigate();
-  const blocked = items.filter((it) => unavailableReason(it) !== null).length;
+  const blocked = items.filter((it) => unavailableReason(it) !== null).length + combos.filter((g) => comboBlockReason(g) !== null).length;
 
   // Stock and prices move every few minutes; show what's true now, not what was true when the
   // site first loaded.
@@ -65,7 +156,7 @@ function CartPage() {
     );
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && combos.length === 0) {
     return (
       <SiteLayout>
         <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28">
@@ -90,7 +181,7 @@ function CartPage() {
       <section className="mx-auto max-w-7xl bg-gradient-to-b from-cream/70 via-cream/25 to-transparent px-5 py-10 sm:py-14 lg:px-8">
         <h1 className="font-display text-3xl sm:text-4xl">Your cart</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {items.length} item{items.length !== 1 ? "s" : ""} · review and proceed to checkout.
+          {items.length + combos.length} item{items.length + combos.length !== 1 ? "s" : ""} · review and proceed to checkout.
         </p>
 
         <RewardDeliveryBanners />
@@ -99,6 +190,12 @@ function CartPage() {
         <div className="mt-8 grid gap-8 lg:grid-cols-3">
           {/* Items */}
           <div className="lg:col-span-2">
+            {combos.length > 0 && (
+              <ul className="mb-5 space-y-4" aria-label="Combos in your cart">
+                {combos.map((g) => <ComboGroupCard key={g.id} g={g} />)}
+              </ul>
+            )}
+            {items.length > 0 && (
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border border-t-4 border-t-kraft bg-card">
               {items.map((it) => (
                 <li key={it.id} className="flex gap-4 p-4 sm:p-5">
@@ -201,6 +298,7 @@ function CartPage() {
                 </li>
               ))}
             </ul>
+            )}
 
 
             <Link to="/products" className="mt-4 inline-flex items-center gap-1 text-sm text-accent hover:underline">

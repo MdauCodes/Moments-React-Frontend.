@@ -25,6 +25,7 @@ const LABELLED_ICON =
 
 // Order: [Shop dropdown], Why Moments, Company, Sustainability, Track Order, Deals.
 const navAfterShop: readonly SimpleNav[] = [
+  { to: "/combos", label: "Combos" },
   { to: "/discover", label: "Why Moments" },
   { to: "/company-profile", label: "About Us" },
   { to: "/privacy", label: "Privacy Policy" },

@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { SiteLayout } from "@/components/SiteLayout";
+import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
+import { useCart } from "@/contexts/CartContext";
+import { comboApi } from "@/services/comboApi";
+import {
+  SIZE_LABEL, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, swapLine, wantsAutoAdd,
+  type ComboDetail, type ComboFigures, type LineInput,
+} from "@/lib/combos";
+
+/** One product slot as shown now (starts as the combo's own product). */
+interface Slot {
+  productId: string;
+  pricingTierId: string | null;
+  quantity: number;
+  name: string;
+  packName: string | null;
+  inStock: boolean;
+  lineTotal: number;
+  needsSwap: boolean;
+}
+
+function ComboDetailPage() {
+  const { slug = "" } = useParams();
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const { addCombo } = useCart();
+  const [detail, setDetail] = useState<ComboDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [figures, setFigures] = useState<ComboFigures | null>(null);
+  const [sellable, setSellable] = useState(true);
+  const [pricing, setPricing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const autoRan = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setDetail(null);
+    comboApi.detail(slug).then((d) => {
+      if (cancelled) return;
+      setDetail(d);
+      document.title = `${d.combo.name} · Moments Packaging`;
+      setFigures(figuresFromCard(d.combo));
+      setSlots(d.items.map((i) => ({
+        productId: i.productId, pricingTierId: i.pricingTierId, quantity: i.quantity, name: i.productName,
+        packName: i.packName, inStock: i.inStock, lineTotal: i.lineTotal, needsSwap: i.needsSwap,
+      })));
+    }).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "This combo could not be found."));
+    return () => { cancelled = true; };
+  }, [slug]);
+
+  const linesOf = (s: Slot[]): LineInput[] => s.map((x) => ({ productId: x.productId, pricingTierId: x.pricingTierId, quantity: x.quantity }));
+  const blocked = slots.some((s) => !s.inStock) || !sellable;
+
+  async function onSwap(index: number, to: { productId: string; pricingTierId: string | null; swap?: import("@/lib/combos").ComboSwap }, original?: ComboDetail["items"][number]) {
+    const next = swapLine(linesOf(slots), index, to);
+    setPricing(true);
+    try {
+      const { result } = await comboApi.price(slug, next);
+      setFigures(figuresFromResult(result));
+      setSellable(result.sellable);
+      setSlots((prev) => prev.map((s, i) => {
+        if (i !== index) return s;
+        const line = result.lines[i];
+        return {
+          ...s, productId: to.productId, pricingTierId: to.pricingTierId,
+          name: to.swap?.productName ?? original?.productName ?? s.name,
+          packName: to.swap ? to.swap.packName : original?.packName ?? null,
+          inStock: to.swap ? to.swap.inStock : original?.inStock ?? true,
+          lineTotal: line ? line.lineTotal : s.lineTotal, needsSwap: false,
+        };
+      }));
+      // lines the server reports as unavailable stay flagged
+      setSlots((prev) => prev.map((s) => (result.unavailableProducts.includes(s.productId) ? { ...s, inStock: false } : s)));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not work out the new price.");
+    } finally {
+      setPricing(false);
+    }
+  }
+
+  async function add(fromLink = false) {
+    if (!detail) return;
+    setAdding(true);
+    const out = await addCombo(slug, linesOf(slots));
+    setAdding(false);
+    if (out.ok) {
+      setAdded(true);
+      toast.success(`${detail.combo.name} is in your cart.`);
+      if (fromLink) navigate(`/combos/${slug}`, { replace: true });
+    } else {
+      toast.error(out.message ?? "Could not add this combo.");
+    }
+  }
+
+  // ?add=1 (message links): put it in the cart on open, guests included, unless a product needs a swap first.
+  useEffect(() => {
+    if (!detail || autoRan.current || !wantsAutoAdd(search)) return;
+    autoRan.current = true;
+    if (slots.some((s) => !s.inStock)) {
+      toast.message("Please choose a replacement for the product that is out of stock, then add the combo.");
+      navigate(`/combos/${slug}`, { replace: true });
+      return;
+    }
+    void add(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail, slots]);
+
+  if (error) {
+    return (
+      <SiteLayout>
+        <section className="mx-auto max-w-3xl px-5 py-20 text-center">
+          <p className="text-destructive">{error}</p>
+          <Link to="/combos" className="mt-4 inline-block text-accent underline">All combos</Link>
+        </section>
+      </SiteLayout>
+    );
+  }
+  if (!detail || !figures) {
+    return <SiteLayout><section className="mx-auto max-w-5xl px-5 py-20 text-sm text-muted-foreground">Loading…</section></SiteLayout>;
+  }
+  const c = detail.combo;
+
+  return (
+    <SiteLayout>
+      <section className="mx-auto grid max-w-6xl gap-8 px-5 py-10 sm:py-14 lg:grid-cols-5 lg:px-8">
+        <div className="lg:col-span-2">
+          <Link to="/combos" className="text-sm text-accent hover:underline">← All combos</Link>
+          {c.pictureUrl ? (
+            <img src={c.pictureUrl} alt={c.name} className="mt-3 w-full rounded-2xl object-cover" />
+          ) : (
+            <div className="mt-3 h-64 w-full rounded-2xl bg-secondary" aria-hidden="true" />
+          )}
+        </div>
+        <div className="lg:col-span-3">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{c.kind ?? "Combo"} · {SIZE_LABEL[c.size]}</p>
+          <h1 className="font-display text-3xl sm:text-4xl">{c.name}</h1>
+          {detail.description && <p className="mt-2 text-sm text-muted-foreground">{detail.description}</p>}
+
+          <h2 className="mt-6 font-display text-lg">What is inside</h2>
+          <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card">
+            {slots.map((s, i) => {
+              const item = detail.items[i];
+              return (
+                <li key={i} className={`p-4 ${!s.inStock ? "bg-amber-50" : ""}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-medium">{s.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {s.packName ? `${s.packName} · ` : ""}Quantity {s.quantity}
+                      </p>
+                      {!s.inStock && (
+                        <p className="mt-1 text-xs font-semibold text-amber-900">
+                          Out of stock. Please swap it for one of its replacements.
+                        </p>
+                      )}
+                    </div>
+                    <p className="shrink-0 text-sm">{fmtKes(s.lineTotal)}</p>
+                  </div>
+                  <ComboSwapControl
+                    slug={slug}
+                    current={{ productId: s.productId, pricingTierId: s.pricingTierId }}
+                    original={{ productId: item.productId, pricingTierId: item.pricingTierId, name: item.productName }}
+                    highlight={!s.inStock}
+                    disabled={pricing || adding}
+                    onPick={(to) => onSwap(i, to, item)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="mt-6 rounded-2xl border border-forest/20 bg-card p-5" aria-live="polite">
+            <dl className="space-y-1.5 text-sm">
+              <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{fmtKes(figures.normalTotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(figures.percent)} off</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{fmtKes(figures.saving)}</dd></div>
+              <div className="flex justify-between border-t border-border pt-2 font-display text-lg"><dt>Total</dt><dd>{fmtKes(figures.total)}</dd></div>
+            </dl>
+            {blocked && <p className="mt-3 text-xs font-semibold text-destructive">A product is out of stock. Swap it to add this combo.</p>}
+            <button
+              type="button"
+              disabled={blocked || adding || pricing}
+              onClick={() => add()}
+              className="mt-4 inline-flex w-full items-center justify-center rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {adding ? "Adding…" : "Add to cart"}
+            </button>
+            {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
+          </div>
+
+          {detail.rules.length > 0 && (
+            <ul className="mt-5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+              {detail.rules.map((r) => <li key={r}>{r}</li>)}
+            </ul>
+          )}
+        </div>
+      </section>
+    </SiteLayout>
+  );
+}
+
+export default ComboDetailPage;

@@ -1,0 +1,212 @@
+// Combos: shapes the store sends, and small pure helpers. The browser never works out a price:
+// every money figure shown comes from the server's answer. These helpers only group, filter,
+// swap a line and read an answer.
+
+export type ComboSize = "SMALL" | "MEDIUM" | "BIG";
+export const COMBO_SIZES: readonly ComboSize[] = ["SMALL", "MEDIUM", "BIG"];
+export const SIZE_LABEL: Record<ComboSize, string> = { SMALL: "Small", MEDIUM: "Medium", BIG: "Big" };
+
+export interface ComboCard {
+  id: string;
+  slug: string;
+  name: string;
+  kind: string | null;
+  size: ComboSize;
+  pictureUrl: string | null;
+  startingNormalTotal: number;
+  price: number;
+  saving: number;
+  percent: number;
+  wholeSetsInStock: number | null;
+  version: number;
+  inStock: boolean;
+}
+
+export interface ComboSwap {
+  productId: string;
+  productName: string;
+  imageUrl: string | null;
+  pricingTierId: string | null;
+  packName: string | null;
+  packSize: number | null;
+  unitPrice: number;
+  inStock: boolean;
+  getsDiscount: boolean;
+  match: string | null;
+  position: number | null;
+  comboTotalToPay: number | null;
+}
+
+export interface ComboItemView {
+  productId: string;
+  productName: string;
+  imageUrl: string | null;
+  pricingTierId: string | null;
+  packName: string | null;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  inStock: boolean;
+  needsSwap: boolean;
+  inStockReplacements: ComboSwap[];
+}
+
+export interface ComboDetail {
+  combo: ComboCard;
+  description: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  items: ComboItemView[];
+  rules: string[];
+}
+
+export interface ComboLineResult {
+  productId: string;
+  packId: string | null;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  share: number;
+  paidTotal: number;
+  noDiscountReason: string | null;
+}
+
+/** The server's price answer (ComboPriceResult). */
+export interface ComboPriceResult {
+  mode: string;
+  normalTotal: number;
+  startingTotal: number;
+  percent: number;
+  cappedByLimit: boolean;
+  discount: number;
+  totalToPay: number;
+  saving: number;
+  lines: ComboLineResult[];
+  sellable: boolean;
+  unavailableProducts: string[];
+}
+
+export interface LineInput {
+  productId: string;
+  pricingTierId: string | null;
+  quantity: number;
+}
+
+/** Money figures that go on screen for one combo: all straight from the server. */
+export interface ComboFigures {
+  normalTotal: number;
+  percent: number;
+  saving: number;
+  total: number;
+}
+
+export function figuresFromCard(c: Pick<ComboCard, "startingNormalTotal" | "percent" | "saving" | "price">): ComboFigures {
+  return { normalTotal: c.startingNormalTotal, percent: c.percent, saving: c.saving, total: c.price };
+}
+
+export function figuresFromResult(r: Pick<ComboPriceResult, "normalTotal" | "percent" | "saving" | "totalToPay">): ComboFigures {
+  return { normalTotal: r.normalTotal, percent: r.percent, saving: r.saving, total: r.totalToPay };
+}
+
+/** Same lines with slot `index` changed to the replacement. The quantity of the slot never changes. */
+export function swapLine(
+  lines: LineInput[],
+  index: number,
+  to: { productId: string; pricingTierId: string | null },
+): LineInput[] {
+  if (index < 0 || index >= lines.length) return lines;
+  return lines.map((l, i) =>
+    i === index ? { productId: to.productId, pricingTierId: to.pricingTierId ?? null, quantity: l.quantity } : l,
+  );
+}
+
+export function sameLine(a: { productId: string; pricingTierId?: string | null }, b: { productId: string; pricingTierId?: string | null }): boolean {
+  return a.productId === b.productId && (a.pricingTierId ?? null) === (b.pricingTierId ?? null);
+}
+
+export const OTHER_KIND = "Other";
+
+export interface KindGroup {
+  kind: string;
+  cards: ComboCard[];
+}
+
+export function filterBySize(cards: ComboCard[], size: ComboSize | "ALL"): ComboCard[] {
+  return size === "ALL" ? cards : cards.filter((c) => c.size === size);
+}
+
+/** Kinds of business in alphabetical order ("Other" last); inside a kind: small, medium, big, then name. */
+export function groupByKind(cards: ComboCard[]): KindGroup[] {
+  const byKind = new Map<string, ComboCard[]>();
+  for (const c of cards) {
+    const k = c.kind && c.kind.trim() ? c.kind.trim() : OTHER_KIND;
+    const list = byKind.get(k);
+    if (list) list.push(c);
+    else byKind.set(k, [c]);
+  }
+  const sizeRank = (s: ComboSize) => COMBO_SIZES.indexOf(s);
+  return [...byKind.entries()]
+    .map(([kind, list]) => ({
+      kind,
+      cards: [...list].sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name)),
+    }))
+    .sort((a, b) => {
+      if (a.kind === OTHER_KIND) return 1;
+      if (b.kind === OTHER_KIND) return -1;
+      return a.kind.localeCompare(b.kind);
+    });
+}
+
+/** True when the link asks to put the combo straight into the cart (?add=1, from message links). */
+export function wantsAutoAdd(search: string): boolean {
+  const v = new URLSearchParams(search).get("add");
+  return v === "1" || v === "true";
+}
+
+export interface ComboPriceConflict {
+  code: "COMBO_PRICE_CHANGED";
+  message: string;
+  /** What the server now says the combos cost. */
+  comboTotal: number;
+  /** What the browser had shown. */
+  comboTotalShown: number | null;
+  groups: Array<{ groupId: string; name: string; result: ComboPriceResult | null }>;
+}
+
+/** Reads the body of a checkout 409; null when it is not the combo price change. */
+export function parseComboPriceConflict(status: number, body: unknown): ComboPriceConflict | null {
+  if (status !== 409 || !body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  if (b.code !== "COMBO_PRICE_CHANGED") return null;
+  const groups = Array.isArray(b.groups) ? (b.groups as Array<Record<string, unknown>>) : [];
+  return {
+    code: "COMBO_PRICE_CHANGED",
+    message: typeof b.message === "string" ? b.message : "The price of your combos is different now.",
+    comboTotal: Number(b.comboTotal ?? 0),
+    comboTotalShown: b.comboTotalShown == null ? null : Number(b.comboTotalShown),
+    groups: groups.map((g) => ({
+      groupId: String(g.groupId ?? ""),
+      name: String(g.name ?? "Combo"),
+      result: (g.result as ComboPriceResult | undefined) ?? null,
+    })),
+  };
+}
+
+/** Thrown by checkout when the server's combo total differs from the one shown. Nothing was charged. */
+export class ComboPriceChangedError extends Error {
+  conflict: ComboPriceConflict;
+  constructor(conflict: ComboPriceConflict) {
+    super(conflict.message);
+    this.name = "ComboPriceChangedError";
+    this.conflict = conflict;
+  }
+}
+
+export function fmtKes(n: number | null | undefined): string {
+  return new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 0 }).format(Number(n ?? 0));
+}
+
+export function fmtPercent(p: number | null | undefined): string {
+  const n = Number(p ?? 0);
+  return `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+}

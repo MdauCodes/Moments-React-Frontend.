@@ -46,6 +46,8 @@ const HomePage = lazy(() => import("@/routes/index"));
 const LaunchCountdownPage = lazy(() => import("@/routes/launch"));
 const AboutPage = lazy(() => import("@/routes/about"));
 const ContactPage = lazy(() => import("@/routes/contact"));
+const CombosIndexPage = lazy(() => import("@/routes/combos.index"));
+const ComboDetailPage = lazy(() => import("@/routes/combos.$slug"));
 const CartPage = lazy(() => import("@/routes/cart"));
 const CheckoutPage = lazy(() => import("@/routes/checkout"));
 const CompanyProfilePage = lazy(() => import("@/routes/company-profile"));
@@ -269,6 +271,8 @@ export default function App() {
                     {LAUNCH_PAGE_ENABLED && <Route path="/launch" element={<LaunchCountdownPage />} />}
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/combos" element={<CombosIndexPage />} />
+                    <Route path="/combos/:slug" element={<ComboDetailPage />} />
                     <Route path="/cart" element={<CartPage />} />
                     <Route path="/checkout" element={<CheckoutPage />} />
                     <Route path="/company-profile" element={<CompanyProfilePage />} />

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
+import { ComboPriceChangedError, type ComboPriceConflict } from "@/lib/combos";
 import { useAuth, authFetch } from "@/contexts/AuthContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
@@ -238,7 +239,10 @@ function useScrollIntoViewOnComplete<T extends HTMLElement>(complete: boolean, r
 }
 
 function CheckoutModal() {
-  const { items, cartTotal, clearCart, refreshCart } = useCart();
+  const { items, combos, comboTotal, plainTotal, cartTotal, clearCart, refreshCart } = useCart();
+  // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
+  const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
+  const agreedComboTotal = useRef<number | null>(null);
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
@@ -258,12 +262,12 @@ function CheckoutModal() {
   }, []);
   useEffect(() => {
     if (!cartChecked || sentBackToCart.current) return;
-    if (items.some((it) => it.purchasable === false)) {
+    if (items.some((it) => it.purchasable === false) || combos.some((g) => !g.available || g.result?.sellable === false)) {
       sentBackToCart.current = true;
       toast.error("Some items in your cart have sold out or run low since you added them. Please check your cart.");
       navigate("/cart");
     }
-  }, [cartChecked, items, navigate]);
+  }, [cartChecked, items, combos, navigate]);
 
   const [step, setStep] = useState<Step>("contact");
 
@@ -466,7 +470,7 @@ function CheckoutModal() {
       const res = await authFetch(apiUrl("/api/v1/checkout/validate-promo"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, subtotal: cartTotal, ...passFields() }),
+        body: JSON.stringify({ code, subtotal: plainTotal, ...passFields() }),
       });
       const data = await res.json();
       if (data.valid) {
@@ -920,10 +924,10 @@ function CheckoutModal() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    if (items.length === 0 && payState === "idle") {
+    if (items.length === 0 && combos.length === 0 && payState === "idle") {
       navigate("/cart", { replace: true });
     }
-  }, [items.length, navigate, payState]);
+  }, [items.length, combos.length, navigate, payState]);
 
   useEffect(() => () => clearAllTimers(), []);
 
@@ -1158,6 +1162,7 @@ function CheckoutModal() {
           // used to render it (see noteKeyFor) — a bare productId key would collide when the
           // cart holds two lines of the same product in different sizes. itemNotes is
           // checkout-local state (see its own declaration), never part of the cart itself.
+          comboTotalShown: combos.length > 0 ? agreedComboTotal.current ?? comboTotal : undefined,
           items: items.map((it) => ({ ...it, variantNote: itemNotes[noteKeyFor(it)] || undefined })),
           customer: {
             name: name.trim(),
@@ -1231,9 +1236,23 @@ function CheckoutModal() {
 
       enterWaiting(id, ref!);
     } catch (err) {
+      if (err instanceof ComboPriceChangedError) {
+        // Nothing was charged and no M-Pesa prompt was sent. Show the new figures and wait for the customer to agree.
+        setComboConflict(err.conflict);
+        setPayState("idle");
+        void refreshCart();
+        return;
+      }
       setPayState("failed");
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     }
+  }
+
+  function agreeToNewComboPrice() {
+    if (!comboConflict) return;
+    agreedComboTotal.current = comboConflict.comboTotal;
+    setComboConflict(null);
+    void startPayment();
   }
 
   function enterWaiting(id: string, ref: string) {
@@ -1339,7 +1358,7 @@ function CheckoutModal() {
     timersRef.current.resend = setTimeout(() => setShowResend(true), RESEND_AFTER_MS);
   }
 
-  if (items.length === 0 && payState === "idle") return null;
+  if (items.length === 0 && combos.length === 0 && payState === "idle") return null;
 
   // UPFRONT TumaBoda: real quote gets added to the charge. POD: rider collects at the door, so
   // Moments never charges it here — deliberately zero regardless of quotePreview, matching the
@@ -1398,6 +1417,36 @@ function CheckoutModal() {
       aria-modal="true"
       aria-label="Checkout"
     >
+      {comboConflict && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="combo-conflict-title">
+          <div className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
+            <h2 id="combo-conflict-title" className="font-display text-xl">The price of your combos changed</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{comboConflict.message}</p>
+            <ul className="mt-3 space-y-1 text-sm">
+              {comboConflict.groups.map((g) => (
+                <li key={g.groupId} className="flex justify-between gap-3">
+                  <span>{g.name}</span>
+                  {g.result && <span className="tabular-nums">{fmt(g.result.totalToPay)}</span>}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 flex justify-between border-t border-border pt-2 text-sm font-semibold">
+              <span>Combos now</span><span className="tabular-nums">{fmt(comboConflict.comboTotal)}</span>
+            </p>
+            {comboConflict.comboTotalShown != null && (
+              <p className="flex justify-between text-xs text-muted-foreground"><span>You were shown</span><span className="tabular-nums">{fmt(comboConflict.comboTotalShown)}</span></p>
+            )}
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
+              <button type="button" onClick={agreeToNewComboPrice} className="flex-1 rounded-full px-5 py-3 text-sm font-semibold text-white" style={{ backgroundColor: BRAND }}>
+                I agree, continue to pay
+              </button>
+              <button type="button" onClick={() => { setComboConflict(null); navigate("/cart"); }} className="flex-1 rounded-full border border-border px-5 py-3 text-sm font-semibold">
+                Back to cart
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <header
         className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-8"
