@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { metaAddToCart } from "@/lib/metaEvents";
 
 export interface CartItem {
@@ -159,13 +160,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCartId(id);
 
     // 1) Hydrate immediately from localStorage so a reload never shows an empty cart.
-    let localItems: CartItem[] = [];
     try {
       const stored = window.localStorage.getItem(CART_ITEMS_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          localItems = parsed;
           setItems(parsed);
         }
       }
@@ -175,7 +174,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
     setCartLoading(false);
 
-    // 2) Best-effort backend sync.
+  }, []);
+
+  // 2) Best-effort backend sync. Waits for AuthContext's first check so the guest-only flag
+  // (shop + staff session in shared cookies) is already decided: otherwise the staff account's
+  // cart would be fetched/shown and local guest items pushed into it.
+  const { authChecked } = useAuth();
+  useEffect(() => {
+    if (typeof window === "undefined" || !authChecked) return;
+    let localItems: CartItem[] = [];
+    try {
+      const stored = window.localStorage.getItem(CART_ITEMS_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) localItems = parsed;
+      }
+    } catch {
+      /* ignore */
+    }
     void (async () => {
       try {
         const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
@@ -211,7 +227,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         /* keep local state */
       }
     })();
-  }, []);
+  }, [authChecked]);
 
   useEffect(() => {
     if (!hydrated) return;
