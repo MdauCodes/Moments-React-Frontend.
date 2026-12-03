@@ -113,6 +113,9 @@ export const navSections: NavSection[] = [
     label: "Products",
     items: [
       { label: "Products", to: "/admin/products", icon: Package, requiresAny: [PERM.PRODUCT_VIEW, PERM.PRODUCT_MANAGE] },
+      { label: "Combos", to: "/admin/combos", icon: Gift, requiresAny: [PERM.PRODUCT_MANAGE] },
+      { label: "Kinds of Business", to: "/admin/combos/kinds", icon: ListTree, requiresAny: [PERM.PRODUCT_MANAGE] },
+      { label: "Combo Limits", to: "/admin/combos/limits", icon: ShieldCheck, superAdminOnly: true },
       { label: "Stock Levels", to: "/admin/inventory", icon: Boxes, requiresAny: [PERM.PRODUCT_MANAGE] },
       { label: "Riseller Sales", to: "/admin/riseller-sales", icon: RefreshCcw, requiresAny: [PERM.RISELLER_RECORD] },
       { label: "Classifications", to: "/admin/catalog", icon: ListTree, requiresAny: [PERM.PRODUCT_MANAGE] },

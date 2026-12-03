@@ -178,6 +178,10 @@ const AdminPaymentsLogPage = lazy(() => import("@/routes/_adminAuth.admin.paymen
 const AdminFailedPaymentsPage = lazy(() => import("@/routes/_adminAuth.admin.failed-payments"));
 const AdminDeliverySettingsPage = lazy(() => import("@/routes/_adminAuth.admin.delivery-settings"));
 const AdminRefundRequestsPage = lazy(() => import("@/routes/_adminAuth.admin.refund-requests"));
+const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos.index"));
+const AdminComboEditPage = lazy(() => import("@/routes/_adminAuth.admin.combos.$id"));
+const AdminComboKindsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.kinds"));
+const AdminComboLimitsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.limits"));
 const AdminProductsIndexPage = lazy(() => import("@/routes/_adminAuth.admin.products.index"));
 const AdminDeletedProductsPage = lazy(() => import("@/routes/_adminAuth.admin.products.deleted"));
 const AdminProductEditPage = lazy(() => import("@/routes/_adminAuth.admin.products.$id"));
@@ -407,6 +411,10 @@ export default function App() {
                       <Route path="/admin/failed-payments" element={<Suspense fallback={<AdminRouteFallback />}><AdminFailedPaymentsPage /></Suspense>} />
                       <Route path="/admin/delivery-settings" element={<Suspense fallback={<AdminRouteFallback />}><AdminDeliverySettingsPage /></Suspense>} />
                       <Route path="/admin/refund-requests" element={<Suspense fallback={<AdminRouteFallback />}><AdminRefundRequestsPage /></Suspense>} />
+                      <Route path="/admin/combos" element={<Suspense fallback={<AdminRouteFallback />}><AdminCombosIndexPage /></Suspense>} />
+                      <Route path="/admin/combos/kinds" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboKindsPage /></Suspense>} />
+                      <Route path="/admin/combos/limits" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboLimitsPage /></Suspense>} />
+                      <Route path="/admin/combos/:id" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboEditPage /></Suspense>} />
                       <Route path="/admin/products" element={<Suspense fallback={<AdminRouteFallback />}><AdminProductsIndexPage /></Suspense>} />
                       <Route path="/admin/products/new" element={<Suspense fallback={<AdminRouteFallback />}><AdminProductNewPage /></Suspense>} />
                       <Route path="/admin/products/deleted" element={<Suspense fallback={<AdminRouteFallback />}><AdminDeletedProductsPage /></Suspense>} />

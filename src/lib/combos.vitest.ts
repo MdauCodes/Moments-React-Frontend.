@@ -6,6 +6,10 @@ import {
   swapLine,
   wantsAutoAdd,
   figuresFromResult,
+  addReplacement,
+  fromLocalInput,
+  toLocalInput,
+  type PickedProduct,
   type ComboCard,
 } from "./combos";
 
@@ -85,5 +89,33 @@ describe("figuresFromResult", () => {
     expect(figuresFromResult({ normalTotal: 500, percent: 12.5, saving: 62.5, totalToPay: 437.5 })).toEqual({
       normalTotal: 500, percent: 12.5, saving: 62.5, total: 437.5,
     });
+  });
+});
+
+describe("addReplacement", () => {
+  const pp = (id: string, tier: string | null = null): PickedProduct => ({ productId: id, productName: id, pricingTierId: tier, packName: null });
+  it("adds up to five, no more", () => {
+    let list: PickedProduct[] = [];
+    for (const id of ["a", "b", "c", "d", "e"]) list = addReplacement(pp("main"), list, pp(id)).list;
+    expect(list).toHaveLength(5);
+    expect(addReplacement(pp("main"), list, pp("f")).error).toMatch(/At most 5/);
+  });
+  it("refuses a duplicate and the product itself, but allows another pack of the same product", () => {
+    const first = addReplacement(pp("main"), [], pp("a", "t1")).list;
+    expect(addReplacement(pp("main"), first, pp("a", "t1")).error).toBeTruthy();
+    expect(addReplacement(pp("main", "t1"), [], pp("main", "t1")).error).toBeTruthy();
+    expect(addReplacement(pp("main"), first, pp("a", "t2")).list).toHaveLength(2);
+  });
+});
+
+describe("local date inputs", () => {
+  it("round-trips an instant", () => {
+    const iso = "2026-12-05T08:30:00.000Z";
+    expect(fromLocalInput(toLocalInput(iso))).toBe(iso);
+  });
+  it("treats blank and junk as none", () => {
+    expect(toLocalInput(null)).toBe("");
+    expect(toLocalInput("nope")).toBe("");
+    expect(fromLocalInput("")).toBeNull();
   });
 });

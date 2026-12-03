@@ -1,0 +1,64 @@
+// Staff side of combos. All endpoint paths and field names live here (and in src/lib/combos.ts),
+// so a change in the store's API is a change in these two files.
+import { adminJson } from "@/services/adminApi";
+import type { ComboPriceResult, ComboSize } from "@/lib/combos";
+
+export type ComboStatus = "DRAFT" | "ON" | "OFF";
+export type PictureStatus = "WAITING" | "APPROVED" | "REJECTED";
+
+export interface AdminReplacement { id?: string; productId: string; productName?: string; pricingTierId: string | null; pricingTierName?: string | null; position?: number }
+export interface AdminItem { id?: string; productId: string; productName?: string; pricingTierId: string | null; pricingTierName?: string | null; quantity: number; position?: number; replacements: AdminReplacement[] }
+export interface AdminCombo {
+  id: string; slug: string; name: string; description: string | null;
+  businessKindId: string | null; businessKindName: string | null;
+  size: ComboSize; mode: string; percentOff: number; startsAt: string | null; endsAt: string | null;
+  status: ComboStatus; hidden: boolean; pictureId: string | null; pictureCurrent: boolean;
+  version: number; largestPercent: number; createdAt: string; updatedAt: string; items: AdminItem[];
+}
+export interface ComboSaveBody {
+  name: string; description: string; businessKindId: string | null; size: ComboSize;
+  mode: "FIXED"; percentOff: number; startsAt: string | null; endsAt: string | null; hidden: boolean;
+  items: Array<{ productId: string; pricingTierId: string | null; quantity: number; replacements: Array<{ productId: string; pricingTierId: string | null }> }>;
+}
+export interface TryBody {
+  rules: { mode: "FIXED"; percentOff: number; keepLevel: null; steps: null; neverDiscountedThis: null };
+  lines: Array<{ productId: string; pricingTierId: string | null; quantity: number }>;
+  startingLines: Array<{ productId: string; pricingTierId: string | null; quantity: number }> | null;
+}
+export interface ComboChange { id: string; actor: string | null; at: string; what: string; before: unknown; after: unknown }
+export interface ComboPicture { id: string; url: string; status: PictureStatus; comboVersion: number; current: boolean; costUsd: number | null; madeBy: string | null; approvedBy: string | null; approvedAt: string | null }
+export interface BusinessKind { id: string; name: string; slug: string; industryId: string | null; industryName: string | null; position: number | null; active: boolean }
+export interface BusinessKindBody { name: string; industryId?: string | null; position?: number | null; active: boolean }
+export interface ComboLimits { largestPercent: number; updatedBy: string | null; updatedAt: string | null }
+export interface NeverDiscounted { id: string; comboId: string | null; productId: string; productName: string; addedBy: string | null; addedAt: string }
+export interface ProductTier { id: string; collectionName: string; quantity: number }
+
+const j = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const put = (body: unknown): RequestInit => ({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const adminComboApi = {
+  list: () => adminJson<AdminCombo[]>("/api/v1/admin/combos"),
+  get: (id: string) => adminJson<AdminCombo>(`/api/v1/admin/combos/${id}`),
+  create: (b: ComboSaveBody) => adminJson<AdminCombo>("/api/v1/admin/combos", j(b)),
+  update: (id: string, b: ComboSaveBody) => adminJson<AdminCombo>(`/api/v1/admin/combos/${id}`, put(b)),
+  setStatus: (id: string, status: ComboStatus) => adminJson<AdminCombo>(`/api/v1/admin/combos/${id}/status`, j({ status })),
+  tryIt: (id: string, b: TryBody) => adminJson<{ result: ComboPriceResult; largestPercent: number }>(`/api/v1/admin/combos/${id}/try`, j(b)),
+  changes: (id: string) => adminJson<ComboChange[]>(`/api/v1/admin/combos/${id}/changes`),
+  pictures: (id: string) => adminJson<ComboPicture[]>(`/api/v1/admin/combos/${id}/pictures`),
+  makePicture: (id: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures`, { method: "POST" }),
+  approvePicture: (id: string, pid: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/approve`, { method: "POST" }),
+  rejectPicture: (id: string, pid: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/reject`, { method: "POST" }),
+  kinds: () => adminJson<BusinessKind[]>("/api/v1/admin/business-kinds"),
+  createKind: (b: BusinessKindBody) => adminJson<BusinessKind>("/api/v1/admin/business-kinds", j(b)),
+  updateKind: (id: string, b: BusinessKindBody) => adminJson<BusinessKind>(`/api/v1/admin/business-kinds/${id}`, put(b)),
+  limits: () => adminJson<ComboLimits>("/api/v1/admin/combo-limits"),
+  setLimits: (largestPercent: number) => adminJson<ComboLimits>("/api/v1/admin/combo-limits", put({ largestPercent })),
+  neverList: (comboId?: string) => adminJson<NeverDiscounted[]>(`/api/v1/admin/combo-never-discounted${comboId ? `?comboId=${comboId}` : ""}`),
+  neverAdd: (productId: string, comboId?: string | null) => adminJson<NeverDiscounted>("/api/v1/admin/combo-never-discounted", j({ productId, comboId: comboId ?? null })),
+  neverRemove: (id: string) => adminJson<void>(`/api/v1/admin/combo-never-discounted/${id}`, { method: "DELETE" }),
+  /** Pack sizes a product is sold in (for picking a pack). */
+  async productTiers(productId: string): Promise<ProductTier[]> {
+    const p = await adminJson<{ pricingTiers?: ProductTier[] }>(`/api/v1/admin/products/${productId}`);
+    return (p.pricingTiers ?? []).map((t) => ({ id: t.id, collectionName: t.collectionName, quantity: t.quantity }));
+  },
+};

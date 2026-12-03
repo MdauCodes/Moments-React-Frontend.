@@ -210,3 +210,38 @@ export function fmtPercent(p: number | null | undefined): string {
   const n = Number(p ?? 0);
   return `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 }
+
+// ---------------------------------------------------------------- staff editor helpers
+
+export const MAX_REPLACEMENTS = 5;
+
+export interface PickedProduct {
+  productId: string;
+  productName: string;
+  pricingTierId: string | null;
+  packName: string | null;
+}
+
+/** Adds a replacement: at most 5 per product, never twice, never the product itself. */
+export function addReplacement(primary: PickedProduct, list: PickedProduct[], add: PickedProduct): { list: PickedProduct[]; error?: string } {
+  if (list.length >= MAX_REPLACEMENTS) return { list, error: `At most ${MAX_REPLACEMENTS} replacements for a product.` };
+  if (sameLine(primary, add)) return { list, error: "That is the product itself." };
+  if (list.some((r) => sameLine(r, add))) return { list, error: "Already in the list." };
+  return { list: [...list, add] };
+}
+
+/** ISO instant to the value of a datetime-local input (browser's own time zone); "" for none. */
+export function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** datetime-local value back to an ISO instant; null for none. */
+export function fromLocalInput(v: string): string | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
