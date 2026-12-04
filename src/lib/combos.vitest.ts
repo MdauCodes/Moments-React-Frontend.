@@ -12,6 +12,10 @@ import {
   addReplacement,
   fromLocalInput,
   toLocalInput,
+  packLabel,
+  noDiscountText,
+  readComboTotalSeen,
+  rememberComboTotalSeen,
   type PickedProduct,
   type ComboCard,
 } from "./combos";
@@ -141,5 +145,33 @@ describe("local date inputs", () => {
     expect(toLocalInput(null)).toBe("");
     expect(toLocalInput("nope")).toBe("");
     expect(fromLocalInput("")).toBeNull();
+  });
+});
+
+describe("packLabel", () => {
+  it("does not repeat a size the pack name already says", () => {
+    expect(packLabel("Pack of 50", 50)).toBe("Pack of 50");
+    expect(packLabel("Carton", 100)).toBe("Carton (of 100)");
+    expect(packLabel(null, 25)).toBe("pack of 25");
+    expect(packLabel("Pack of 50", 1)).toBe("single unit");
+    expect(packLabel("Pack of 500", 50)).toBe("Pack of 500 (of 50)");
+  });
+});
+
+describe("combo total seen in the cart", () => {
+  it("is kept for checkout and cleared when there are no combos", () => {
+    rememberComboTotalSeen(621);
+    expect(readComboTotalSeen()).toBe(621);
+    rememberComboTotalSeen(null);
+    expect(readComboTotalSeen()).toBeNull();
+  });
+});
+
+describe("noDiscountText", () => {
+  it("puts the store's codes in words", () => {
+    expect(noDiscountText(null)).toBeNull();
+    expect(noDiscountText("ON_OWN_DISCOUNT")).toMatch(/own discount/);
+    expect(noDiscountText("NEVER_DISCOUNTED_THIS_COMBO")).toMatch(/never/);
+    expect(noDiscountText("SOMETHING_NEW")).toMatch(/no combo discount/);
   });
 });

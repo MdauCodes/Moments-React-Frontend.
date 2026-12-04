@@ -215,6 +215,29 @@ export function parseComboPriceConflict(status: number, body: unknown): ComboPri
   };
 }
 
+// The combo total the customer last saw in the cart. Checkout reads it before it re-reads the cart, so a price
+// that changed in between is sent back as comboTotalShown and the store asks the customer to agree first.
+const COMBO_TOTAL_SEEN_KEY = "mpk_combo_total_seen";
+
+export function rememberComboTotalSeen(total: number | null): void {
+  try {
+    if (total == null || !Number.isFinite(total)) window.localStorage.removeItem(COMBO_TOTAL_SEEN_KEY);
+    else window.localStorage.setItem(COMBO_TOTAL_SEEN_KEY, String(total));
+  } catch {
+    /* storage blocked or no window */
+  }
+}
+
+export function readComboTotalSeen(): number | null {
+  try {
+    const v = window.localStorage.getItem(COMBO_TOTAL_SEEN_KEY);
+    const n = v == null ? NaN : Number(v);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Thrown by checkout when the server's combo total differs from the one shown. Nothing was charged. */
 export class ComboPriceChangedError extends Error {
   conflict: ComboPriceConflict;
@@ -236,7 +259,24 @@ export function fmtPercent(p: number | null | undefined): string {
 
 // ---------------------------------------------------------------- staff editor helpers
 
+/** The store's noDiscountReason code in plain words. */
+export function noDiscountText(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  if (reason === "ON_OWN_DISCOUNT") return "it is already on its own discount.";
+  if (reason === "NEVER_DISCOUNTED_ALL_COMBOS" || reason === "NEVER_DISCOUNTED_THIS_COMBO") return "this product never gets a combo discount.";
+  return "this product gets no combo discount.";
+}
+
 export const MAX_REPLACEMENTS = 5;
+
+/** "Pack of 50", "Carton (of 100)" or "single unit": the size is added only when the pack's name does not already say it. */
+export function packLabel(packName: string | null | undefined, packQuantity: number | null | undefined): string {
+  const q = packQuantity ?? 1;
+  if (q <= 1) return "single unit";
+  const name = (packName ?? "").trim();
+  if (!name) return `pack of ${q}`;
+  return new RegExp(`\\b${q}\\b`).test(name) ? name : `${name} (of ${q})`;
+}
 
 export interface PickedProduct {
   productId: string;

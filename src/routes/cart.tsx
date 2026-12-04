@@ -8,7 +8,7 @@ import { RewardDeliveryBanners, REWARD_BANNER_SPACER_CLASS } from "@/components/
 import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
 import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
-import { swapLine, fmtPercent, type LineInput } from "@/lib/combos";
+import { rememberComboTotalSeen, swapLine, fmtPercent, type LineInput } from "@/lib/combos";
 import { WHATSAPP_NUMBER } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { LidSuggestions } from "@/components/LidSuggestions";
@@ -122,8 +122,12 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
 }
 
 function CartPage() {
-  const { items, combos, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart } = useCart();
+  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart } = useCart();
   const cartProductIds = new Set(items.map((i) => i.productId));
+  // The combo total shown here is what checkout sends back as comboTotalShown (see readComboTotalSeen).
+  useEffect(() => {
+    if (!cartLoading) rememberComboTotalSeen(combos.length > 0 ? comboTotal : null);
+  }, [cartLoading, combos.length, comboTotal]);
   const navigate = useNavigate();
   const blocked = items.filter((it) => unavailableReason(it) !== null).length + combos.filter((g) => comboBlockReason(g) !== null).length;
 

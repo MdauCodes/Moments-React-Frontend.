@@ -6,7 +6,7 @@ import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  SIZE_LABEL, cardUnavailableText, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, swapLine, wantsAutoAdd,
+  SIZE_LABEL, cardUnavailableText, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
 
@@ -23,6 +23,8 @@ interface Slot {
   packSold: boolean;
   lineTotal: number | null;
   needsSwap: boolean;
+  /** The server's words when this line gets no combo discount (never discounted, own discount). */
+  noOffer: string | null;
 }
 
 function ComboDetailPage() {
@@ -53,6 +55,7 @@ function ComboDetailPage() {
       setSlots(d.items.map((i) => ({
         comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity, name: i.productName,
         packName: i.packName, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
+        noOffer: null,
       })));
     }).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "This combo could not be found."));
     return () => { cancelled = true; };
@@ -69,8 +72,8 @@ function ComboDetailPage() {
       setFigures(figuresFromResult(result));
       setSellable(result.sellable);
       setSlots((prev) => prev.map((s, i) => {
-        if (i !== index) return s;
         const line = result.lines[i];
+        if (i !== index) return { ...s, noOffer: line?.noDiscountReason ?? null };
         return {
           ...s, productId: to.productId, packQuantity: to.packQuantity ?? 1,
           name: to.swap?.productName ?? original?.productName ?? s.name,
@@ -78,6 +81,7 @@ function ComboDetailPage() {
           inStock: to.swap ? to.swap.inStock : original?.inStock ?? true,
           packSold: true,
           lineTotal: line ? line.lineTotal : s.lineTotal, needsSwap: false,
+          noOffer: line?.noDiscountReason ?? null,
         };
       }));
       // lines the server reports as unavailable stay flagged
@@ -163,6 +167,9 @@ function ComboDetailPage() {
                         <p className="mt-1 text-xs font-semibold text-destructive" data-testid="pack-sold-out">
                           This pack is no longer sold.
                         </p>
+                      )}
+                      {s.noOffer && (
+                        <p className="mt-1 text-xs text-muted-foreground" data-testid="no-offer">No combo discount on this one: {noDiscountText(s.noOffer)}</p>
                       )}
                       {s.packSold && !s.inStock && (
                         <p className="mt-1 text-xs font-semibold text-amber-900">

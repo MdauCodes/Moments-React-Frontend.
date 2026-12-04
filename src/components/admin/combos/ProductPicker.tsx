@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { adminResources, type ProductDto } from "@/services/adminResources";
 import { adminComboApi, type ProductTier } from "@/services/adminComboApi";
-import type { PickedProduct } from "@/lib/combos";
+import { packLabel, type PickedProduct } from "@/lib/combos";
 
 interface Props {
   label: string;
@@ -56,7 +56,7 @@ export function ProductPicker({ label, withPack, onPick }: Props) {
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
           <strong style={{ fontSize: 13 }}>{chosen.product.name}</strong>
           <select className="admin-select" style={{ width: "auto" }} value={packQty} onChange={(e) => setPackQty(e.target.value)} aria-label="Pack">
-            {chosen.tiers.filter((t) => t.quantity > 1).map((t) => <option key={t.id} value={String(t.quantity)}>{t.collectionName} (of {t.quantity})</option>)}
+            {chosen.tiers.filter((t) => t.quantity > 1).map((t) => <option key={t.id} value={String(t.quantity)}>{packLabel(t.collectionName, t.quantity)}</option>)}
             <option value="1">Single unit</option>
           </select>
           <button type="button" className="admin-btn admin-btn-primary" onClick={() => void confirm()}>Use</button>

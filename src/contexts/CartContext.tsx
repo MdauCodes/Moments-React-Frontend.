@@ -4,7 +4,7 @@ import { apiFetch } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { metaAddToCart } from "@/lib/metaEvents";
 import { comboApi, ComboApiError } from "@/services/comboApi";
-import { sameLine, type ComboPriceResult, type LineInput } from "@/lib/combos";
+import { rememberComboTotalSeen, sameLine, type ComboPriceResult, type LineInput } from "@/lib/combos";
 
 export interface CartItem {
   id: string;
@@ -348,6 +348,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const parsed = parseBackendCart(data);
     if (parsed) setItems(parsed);
     applyCombos(data, parsed);
+    // The customer just changed the cart and sees this answer. A plain re-read (checkout's) does not count as seen.
+    const groups = parseComboGroups(data);
+    const t = Number((data as Record<string, unknown> | null)?.comboTotal ?? NaN);
+    rememberComboTotalSeen(groups.length > 0 && Number.isFinite(t) ? t : null);
   }
 
   const addItem: CartContextValue["addItem"] = (input) => {

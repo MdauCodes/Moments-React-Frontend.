@@ -8,7 +8,7 @@ import {
   adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody, type NeverDiscounted,
 } from "@/services/adminComboApi";
 import {
-  COMBO_SIZES, SIZE_LABEL, MAX_REPLACEMENTS, addReplacement, fmtKes, fromLocalInput, toLocalInput,
+  COMBO_SIZES, SIZE_LABEL, MAX_REPLACEMENTS, addReplacement, fmtKes, fromLocalInput, noDiscountText, packLabel, toLocalInput,
   type ComboPriceResult, type ComboSize, type PickedProduct,
 } from "@/lib/combos";
 
@@ -212,7 +212,7 @@ function AdminComboEditPage() {
             {form.items.map((it, i) => (
               <div key={i} style={{ border: "1px solid var(--admin-border)", borderRadius: 10, padding: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <strong style={{ fontSize: 13 }}>{it.primary.productName}{it.primary.packQuantity > 1 ? ` · ${it.primary.packName ?? "pack"} of ${it.primary.packQuantity}` : " · single unit"}</strong>
+                  <strong style={{ fontSize: 13 }}>{it.primary.productName} · {packLabel(it.primary.packName, it.primary.packQuantity)}</strong>
                   <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                     <label style={{ fontSize: 12 }}>Quantity{" "}
                       <input className="admin-input" style={{ width: 80, display: "inline-block" }} type="number" min={1} value={it.quantity}
@@ -226,7 +226,7 @@ function AdminComboEditPage() {
                   <ol style={{ margin: "6px 0", paddingLeft: 18, fontSize: 13 }}>
                     {it.replacements.map((r, n) => (
                       <li key={packKey(r)} style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span>{r.productName}{r.packQuantity > 1 ? ` · ${r.packName ?? "pack"} of ${r.packQuantity}` : " · single unit"}
+                        <span>{r.productName} · {packLabel(r.packName, r.packQuantity)}
                           {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ display: "block", fontSize: 12, color: "#b45309" }}>{it.replacementWarnings[packKey(r)]}</span>}
                         </span>
                         <button type="button" className="admin-btn admin-btn-ghost" onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>Remove</button>
@@ -297,7 +297,7 @@ function AdminComboEditPage() {
                     <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}><dt>Customer pays</dt><dd>{fmtKes(tryResult.result.totalToPay)}</dd></div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Can be sold now</dt><dd>{tryResult.result.sellable ? "Yes" : "No, a product is out of stock"}</dd></div>
                     {tryResult.result.lines.filter((l) => l.noDiscountReason).map((l) => (
-                      <div key={`${l.comboItemId ?? ""}${l.productId}`} style={{ fontSize: 12 }}>A line gets no discount: {l.noDiscountReason}</div>
+                      <div key={`${l.comboItemId ?? ""}${l.productId}`} style={{ fontSize: 12 }}>A line gets no discount: {noDiscountText(l.noDiscountReason)}</div>
                     ))}
                   </dl>
                 )}

@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
-import { ComboPriceChangedError, type ComboPriceConflict } from "@/lib/combos";
+import { ComboPriceChangedError, readComboTotalSeen, type ComboPriceConflict } from "@/lib/combos";
 import { useAuth, authFetch } from "@/contexts/AuthContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
@@ -243,6 +243,9 @@ function CheckoutModal() {
   // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
   const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
   const agreedComboTotal = useRef<number | null>(null);
+  // What the cart showed before checkout re-read it below. Sent as comboTotalShown, so a price that changed between
+  // the cart and here is refused by the store and the customer is asked to agree (the page already shows the new one).
+  const [comboTotalSeenInCart] = useState<number | null>(() => readComboTotalSeen());
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
@@ -1162,7 +1165,7 @@ function CheckoutModal() {
           // used to render it (see noteKeyFor) — a bare productId key would collide when the
           // cart holds two lines of the same product in different sizes. itemNotes is
           // checkout-local state (see its own declaration), never part of the cart itself.
-          comboTotalShown: combos.length > 0 ? agreedComboTotal.current ?? comboTotal : undefined,
+          comboTotalShown: combos.length > 0 ? agreedComboTotal.current ?? comboTotalSeenInCart ?? comboTotal : undefined,
           items: items.map((it) => ({ ...it, variantNote: itemNotes[noteKeyFor(it)] || undefined })),
           customer: {
             name: name.trim(),
@@ -1605,6 +1608,20 @@ function CheckoutModal() {
                         className={inputCls}
                       />
                     </div>
+                  </div>
+                ))}
+                {combos.map((g) => (
+                  <div key={g.id} className="rounded-xl border border-border bg-card p-4" data-testid="checkout-combo">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-accent">Combo</p>
+                    <p className="font-display text-sm text-foreground">{g.name}</p>
+                    <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                      {g.lines.map((l) => (
+                        <li key={l.id}>
+                          {l.productName}
+                          {l.collectionName ? ` · ${l.collectionName}` : ""} · Qty: {l.quantity}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 ))}
               </div>
@@ -2615,6 +2632,22 @@ function CheckoutModal() {
                             <span className="text-muted-foreground">× {it.quantity}</span>
                           </span>
                           <span className="tabular-nums">{fmt(it.lineTotal)}</span>
+                        </li>
+                      ))}
+                      {combos.map((g) => (
+                        <li key={g.id} data-testid="summary-combo">
+                          <div className="flex justify-between gap-3">
+                            <span className="text-foreground/90">Combo: {g.name}</span>
+                            {g.result && <span className="tabular-nums">{fmt(g.result.totalToPay)}</span>}
+                          </div>
+                          <ul className="mt-0.5 space-y-0.5 pl-3 text-xs text-muted-foreground">
+                            {g.lines.map((l) => (
+                              <li key={l.id}>
+                                {l.productName}
+                                {l.collectionName ? ` (${l.collectionName})` : ""} × {l.quantity}
+                              </li>
+                            ))}
+                          </ul>
                         </li>
                       ))}
                     </ul>
