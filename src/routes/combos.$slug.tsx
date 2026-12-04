@@ -140,7 +140,7 @@ function ComboDetailPage() {
     <SiteLayout>
       <section className="mx-auto max-w-6xl px-5 py-8 sm:py-12 lg:px-8">
         <Link to="/deals#combos" className="text-sm text-accent-ink hover:underline">← All deals</Link>
-        <ComboBanner card={c} items={c.itemsPreview && c.itemsPreview.length > 0 ? c.itemsPreview : previewFromItems(detail.items)} variant="header" className="mt-3" />
+        <ComboBanner card={figures ? { ...c, price: figures.total, saving: figures.saving, percent: figures.percent, startingNormalTotal: figures.normalTotal } : c} items={c.itemsPreview && c.itemsPreview.length > 0 ? c.itemsPreview : previewFromItems(detail.items)} variant="header" className="mt-3" />
       </section>
       <section className="mx-auto grid max-w-6xl gap-8 px-5 pb-12 lg:grid-cols-5 lg:px-8">
         <div className="lg:col-span-3">
