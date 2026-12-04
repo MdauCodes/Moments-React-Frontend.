@@ -3,10 +3,11 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { SiteLayout } from "@/components/SiteLayout";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
+import { ComboBanner } from "@/components/combos/ComboBanner";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  SIZE_LABEL, cardUnavailableText, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
+  cardUnavailableText, previewFromItems, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
 
@@ -137,21 +138,15 @@ function ComboDetailPage() {
 
   return (
     <SiteLayout>
-      <section className="mx-auto grid max-w-6xl gap-8 px-5 py-10 sm:py-14 lg:grid-cols-5 lg:px-8">
-        <div className="lg:col-span-2">
-          <Link to="/combos" className="text-sm text-accent hover:underline">← All combos</Link>
-          {c.pictureUrl ? (
-            <img src={c.pictureUrl} alt={c.name} className="mt-3 w-full rounded-2xl object-cover" />
-          ) : (
-            <div className="mt-3 h-64 w-full rounded-2xl bg-secondary" aria-hidden="true" />
-          )}
-        </div>
+      <section className="mx-auto max-w-6xl px-5 py-8 sm:py-12 lg:px-8">
+        <Link to="/deals#combos" className="text-sm text-accent-ink hover:underline">← All deals</Link>
+        <ComboBanner card={c} items={c.itemsPreview && c.itemsPreview.length > 0 ? c.itemsPreview : previewFromItems(detail.items)} variant="header" className="mt-3" />
+      </section>
+      <section className="mx-auto grid max-w-6xl gap-8 px-5 pb-12 lg:grid-cols-5 lg:px-8">
         <div className="lg:col-span-3">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{c.kind ?? "Combo"} · {SIZE_LABEL[c.size]}</p>
-          <h1 className="font-display text-3xl sm:text-4xl">{c.name}</h1>
-          {detail.description && <p className="mt-2 text-sm text-muted-foreground">{detail.description}</p>}
+          {detail.description && <p className="text-sm text-muted-foreground">{detail.description}</p>}
 
-          <h2 className="mt-6 font-display text-lg">What is inside</h2>
+          <h2 className="mt-4 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
           <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card">
             {slots.map((s, i) => {
               const item = detail.items[i];
@@ -192,8 +187,10 @@ function ComboDetailPage() {
               );
             })}
           </ul>
+        </div>
 
-          <div className="mt-6 rounded-2xl border border-forest/20 bg-card p-5" aria-live="polite">
+        <div className="lg:col-span-2">
+          <div className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
             {figures ? (
               <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{fmtKes(figures.normalTotal)}</dd></div>

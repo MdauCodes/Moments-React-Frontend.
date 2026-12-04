@@ -23,6 +23,20 @@ export interface ComboCard {
   inStock: boolean;
   unavailableReason?: "PACK_NO_LONGER_SOLD" | "OUT_OF_STOCK" | string | null;
   unavailableMessage?: string | null;
+  /** Banner words (store V87). All optional: an older store leaves them out and the banner falls back. */
+  headline?: string | null;
+  tagline?: string | null;
+  badgeText?: string | null;
+  bannerStyle?: BannerStyle | string | null;
+  /** Every slot, so the list shows without opening the combo. */
+  itemsPreview?: ComboItemPreview[] | null;
+}
+
+export interface ComboItemPreview {
+  name: string;
+  packName: string | null;
+  quantity: number;
+  replacementCount: number;
 }
 
 export interface ComboSwap {
@@ -307,4 +321,192 @@ export function fromLocalInput(v: string): string | null {
   if (!v) return null;
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+// ---------------------------------------------------------------- banners
+
+export type BannerStyle = "BOLD" | "FRESH" | "WARM" | "DARK";
+export const BANNER_STYLES: readonly BannerStyle[] = ["BOLD", "FRESH", "WARM", "DARK"];
+export const BANNER_STYLE_LABEL: Record<BannerStyle, string> = { BOLD: "Bold (clay)", FRESH: "Fresh (green)", WARM: "Warm (kraft)", DARK: "Dark (ink)" };
+
+/** Class names for one banner colour scheme. Text on each background keeps a readable contrast. */
+export interface BannerTheme {
+  style: BannerStyle;
+  root: string;
+  sub: string;
+  badge: string;
+  chip: string;
+  cta: string;
+  strike: string;
+  panel: string;
+  fadeFrom: string;
+}
+
+const THEMES: Record<BannerStyle, BannerTheme> = {
+  BOLD: {
+    style: "BOLD",
+    root: "bg-[linear-gradient(135deg,oklch(0.5_0.17_35),oklch(0.42_0.15_30))] text-white",
+    sub: "text-white/90",
+    badge: "bg-[oklch(0.9_0.16_95)] text-[oklch(0.2_0.03_60)]",
+    chip: "bg-white/15 text-white ring-1 ring-white/30",
+    cta: "bg-white text-[oklch(0.42_0.15_30)] hover:bg-[oklch(0.96_0.03_85)]",
+    strike: "text-white/75",
+    panel: "bg-black/15",
+    fadeFrom: "from-[oklch(0.42_0.15_30)]",
+  },
+  FRESH: {
+    style: "FRESH",
+    root: "bg-[linear-gradient(135deg,oklch(0.36_0.07_155),oklch(0.28_0.05_160))] text-[oklch(0.97_0.02_85)]",
+    sub: "text-[oklch(0.97_0.02_85)]/90",
+    badge: "bg-[oklch(0.88_0.17_125)] text-[oklch(0.22_0.05_155)]",
+    chip: "bg-white/12 text-[oklch(0.97_0.02_85)] ring-1 ring-white/25",
+    cta: "bg-[oklch(0.88_0.17_125)] text-[oklch(0.22_0.05_155)] hover:bg-[oklch(0.92_0.15_125)]",
+    strike: "text-[oklch(0.97_0.02_85)]/75",
+    panel: "bg-black/15",
+    fadeFrom: "from-[oklch(0.28_0.05_160)]",
+  },
+  WARM: {
+    style: "WARM",
+    root: "bg-[linear-gradient(135deg,oklch(0.93_0.05_80),oklch(0.84_0.08_65))] text-[oklch(0.2_0.03_50)]",
+    sub: "text-[oklch(0.3_0.04_50)]",
+    badge: "bg-[oklch(0.5_0.17_35)] text-white",
+    chip: "bg-white/60 text-[oklch(0.25_0.04_50)] ring-1 ring-[oklch(0.5_0.08_60)]/30",
+    cta: "bg-[oklch(0.32_0.045_155)] text-[oklch(0.97_0.02_85)] hover:bg-[oklch(0.27_0.045_155)]",
+    strike: "text-[oklch(0.38_0.04_50)]",
+    panel: "bg-white/45",
+    fadeFrom: "from-[oklch(0.86_0.075_68)]",
+  },
+  DARK: {
+    style: "DARK",
+    root: "bg-[linear-gradient(135deg,oklch(0.24_0.025_60),oklch(0.16_0.02_60))] text-[oklch(0.97_0.02_85)]",
+    sub: "text-[oklch(0.97_0.02_85)]/85",
+    badge: "bg-[oklch(0.68_0.17_40)] text-[oklch(0.15_0.02_60)]",
+    chip: "bg-white/10 text-[oklch(0.97_0.02_85)] ring-1 ring-white/20",
+    cta: "bg-[oklch(0.68_0.17_40)] text-[oklch(0.15_0.02_60)] hover:bg-[oklch(0.74_0.15_45)]",
+    strike: "text-[oklch(0.97_0.02_85)]/70",
+    panel: "bg-white/8",
+    fadeFrom: "from-[oklch(0.17_0.02_60)]",
+  },
+};
+
+/** The style the store sent, read loosely; anything missing or unknown is BOLD (the store's own start). */
+export function bannerStyleOf(style: string | null | undefined): BannerStyle {
+  const s = (style ?? "").trim().toUpperCase();
+  return (BANNER_STYLES as readonly string[]).includes(s) ? (s as BannerStyle) : "BOLD";
+}
+
+export function bannerTheme(style: string | null | undefined): BannerTheme {
+  return THEMES[bannerStyleOf(style)];
+}
+
+/** The big words on the banner: the headline, else the combo's name. */
+export function bannerHeadline(c: Pick<ComboCard, "headline" | "name">): string {
+  return c.headline && c.headline.trim() ? c.headline.trim() : c.name;
+}
+
+/** The saving badge: staff's own words, else "Save X%"; null when there is no offer to show. */
+export function bannerBadge(c: Pick<ComboCard, "badgeText" | "percent">): string | null {
+  if (c.badgeText && c.badgeText.trim()) return c.badgeText.trim();
+  const p = Number(c.percent ?? 0);
+  return p > 0 ? `Save ${fmtPercent(p)}` : null;
+}
+
+/** "1 swap", "3 swaps"; null for none. */
+export function swapsText(count: number | null | undefined): string | null {
+  const n = Number(count ?? 0);
+  if (!(n > 0)) return null;
+  return n === 1 ? "1 swap" : `${n} swaps`;
+}
+
+export interface InsideView<T> {
+  /** Shown in full. */
+  shown: T[];
+  /** Shown faded under the full ones, a hint there is more. */
+  faded: T[];
+  /** Not shown at all until opened. */
+  hiddenCount: number;
+  /** True when opening shows more than is shown now (more items, or the swaps detail). */
+  canExpand: boolean;
+}
+
+/**
+ * What the "what is inside" list shows. Closed: the first items (3 when there are just 3, else 2), then up to two faded.
+ * Open: everything.
+ */
+export function insideView<T>(items: readonly T[], expanded: boolean): InsideView<T> {
+  const all = [...items];
+  if (expanded) return { shown: all, faded: [], hiddenCount: 0, canExpand: all.length > 0 };
+  const nShown = all.length <= 3 ? all.length : 2;
+  const shown = all.slice(0, nShown);
+  const faded = all.slice(nShown, nShown + 2);
+  return { shown, faded, hiddenCount: Math.max(0, all.length - shown.length - faded.length), canExpand: all.length > 0 };
+}
+
+/** The preview list for the combo page, when the store's detail answer has no itemsPreview. */
+export function previewFromItems(items: ReadonlyArray<Pick<ComboItemView, "productName" | "packName" | "quantity">>): ComboItemPreview[] {
+  return items.map((i) => ({ name: i.productName, packName: i.packName ?? null, quantity: i.quantity, replacementCount: 0 }));
+}
+
+// ---------------------------------------------------------------- staff steps
+
+export const BANNER_LIMITS = { headline: 60, tagline: 140, badgeText: 24 } as const;
+
+export type ComboStepId = "basics" | "products" | "offer" | "picture" | "check";
+export const COMBO_STEPS: ReadonlyArray<{ id: ComboStepId; label: string }> = [
+  { id: "basics", label: "Basics" },
+  { id: "products", label: "Products" },
+  { id: "offer", label: "Offer and dates" },
+  { id: "picture", label: "Picture" },
+  { id: "check", label: "Check and switch on" },
+];
+
+export interface StepInput {
+  name: string;
+  headline: string;
+  tagline: string;
+  badgeText: string;
+  itemCount: number;
+  percentOff: string | number;
+  /** Null until the store has said (a combo not saved yet). */
+  largestPercent: number | null;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** What still stops a step, in words; empty when the step is complete. */
+export function stepProblems(step: ComboStepId, f: StepInput): string[] {
+  const out: string[] = [];
+  if (step === "basics") {
+    if (!f.name.trim()) out.push("Give the combo a name.");
+    if (f.headline.length > BANNER_LIMITS.headline) out.push(`The headline is longer than ${BANNER_LIMITS.headline} letters.`);
+    if (f.tagline.length > BANNER_LIMITS.tagline) out.push(`The selling line is longer than ${BANNER_LIMITS.tagline} letters.`);
+    if (f.badgeText.length > BANNER_LIMITS.badgeText) out.push(`The badge is longer than ${BANNER_LIMITS.badgeText} letters.`);
+  } else if (step === "products") {
+    if (f.itemCount < 2) out.push("A combo needs at least two products.");
+  } else if (step === "offer") {
+    const p = Number(f.percentOff);
+    if (String(f.percentOff).trim() === "" || !Number.isFinite(p) || p <= 0) out.push("Set a percent off above 0.");
+    else if (f.largestPercent != null && p > f.largestPercent) out.push(`The percent is above the largest allowed (${f.largestPercent}%).`);
+    if (f.startsAt && f.endsAt && new Date(f.endsAt).getTime() <= new Date(f.startsAt).getTime()) out.push("The end must be after the start.");
+  }
+  return out;
+}
+
+/** The furthest step a new combo may open: the first step that still has problems (or the last). */
+export function furthestStep(f: StepInput): number {
+  for (let i = 0; i < COMBO_STEPS.length; i++) {
+    if (stepProblems(COMBO_STEPS[i].id, f).length > 0) return i;
+  }
+  return COMBO_STEPS.length - 1;
+}
+
+export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+export const PICTURE_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Why a file cannot be uploaded as the combo picture; null when it can. */
+export function pictureFileProblem(f: { type: string; size: number }): string | null {
+  if (!(PICTURE_TYPES as readonly string[]).includes(f.type)) return "Use a PNG, JPEG or WebP picture.";
+  if (f.size > PICTURE_MAX_BYTES) return "The picture is larger than 8 MB.";
+  if (f.size <= 0) return "The file is empty.";
+  return null;
 }
