@@ -1,7 +1,7 @@
 // Staff side of combos. All endpoint paths and field names live here (and in src/lib/combos.ts),
 // so a change in the store's API is a change in these two files.
 import { adminJson } from "@/services/adminApi";
-import type { ComboPriceResult, ComboSize } from "@/lib/combos";
+import type { BannerStyle, ComboPriceResult, ComboSize } from "@/lib/combos";
 
 export type ComboStatus = "DRAFT" | "ON" | "OFF";
 export type PictureStatus = "WAITING" | "APPROVED" | "REJECTED";
@@ -16,6 +16,8 @@ export interface AdminCombo {
   status: ComboStatus; hidden: boolean; pictureId: string | null; pictureCurrent: boolean;
   version: number; largestPercent: number; createdAt: string; updatedAt: string; items: AdminItem[];
   hasWarnings?: boolean; warnings?: string[];
+  /** Banner words (store V87); may be missing from an older store. */
+  headline?: string | null; tagline?: string | null; badgeText?: string | null; bannerStyle?: BannerStyle | string | null;
 }
 export interface ComboSaveItem {
   /** The slot's id from an earlier read: keeps the slot (and the carts that hold it) when saving again. */
@@ -26,6 +28,7 @@ export interface ComboSaveItem {
 export interface ComboSaveBody {
   name: string; description: string; businessKindId: string | null; size: ComboSize;
   mode: "FIXED"; percentOff: number; startsAt: string | null; endsAt: string | null; hidden: boolean;
+  headline: string | null; tagline: string | null; badgeText: string | null; bannerStyle: BannerStyle;
   items: ComboSaveItem[];
 }
 export interface TryLineBody { comboItemId?: string | null; productId: string; packQuantity: number; quantity: number }
@@ -55,7 +58,15 @@ export const adminComboApi = {
   tryIt: (id: string, b: TryBody) => adminJson<{ result: ComboPriceResult; largestPercent: number }>(`/api/v1/admin/combos/${id}/try`, j(b)),
   changes: (id: string) => adminJson<ComboChange[]>(`/api/v1/admin/combos/${id}/changes`),
   pictures: (id: string) => adminJson<ComboPicture[]>(`/api/v1/admin/combos/${id}/pictures`),
-  makePicture: (id: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures`, { method: "POST" }),
+  /** Makes one with AI; the prompt (optional) is added to the store's own built prompt. Waits for a staff yes. */
+  makePicture: (id: string, prompt?: string) =>
+    adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures`, prompt && prompt.trim() ? j({ prompt: prompt.trim() }) : { method: "POST" }),
+  /** A picture from elsewhere (png, jpeg, webp, up to 8 MB). Saved approved: the person uploading chose it. */
+  uploadPicture: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/upload`, { method: "POST", body: fd });
+  },
   approvePicture: (id: string, pid: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/approve`, { method: "POST" }),
   rejectPicture: (id: string, pid: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/reject`, { method: "POST" }),
   kinds: () => adminJson<BusinessKind[]>("/api/v1/admin/business-kinds"),

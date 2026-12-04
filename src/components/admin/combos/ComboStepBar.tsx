@@ -1,0 +1,57 @@
+import { COMBO_STEPS } from "@/lib/combos";
+
+interface Props {
+  current: number;
+  /** Steps after this one cannot be opened yet (a new combo with a required field missing). */
+  reachable: number;
+  /** Tabs (an existing combo) or numbered steps (a new one). */
+  mode: "steps" | "tabs";
+  onGo: (i: number) => void;
+}
+
+/** The bar across the top of the combo screen. */
+export function ComboStepBar({ current, reachable, mode, onGo }: Props) {
+  return (
+    <nav aria-label={mode === "tabs" ? "Combo sections" : "Combo steps"} className="combo-stepbar">
+      <ol role={mode === "tabs" ? "tablist" : undefined} style={{ display: "flex", gap: 6, margin: 0, padding: 0, listStyle: "none", overflowX: "auto" }}>
+        {COMBO_STEPS.map((s, i) => {
+          const done = mode === "steps" && i < current;
+          const active = i === current;
+          const locked = i > reachable;
+          return (
+            <li key={s.id} style={{ flex: "1 1 0", minWidth: 120 }}>
+              <button
+                type="button"
+                role={mode === "tabs" ? "tab" : undefined}
+                aria-selected={mode === "tabs" ? active : undefined}
+                aria-current={mode === "steps" && active ? "step" : undefined}
+                disabled={locked}
+                onClick={() => onGo(i)}
+                title={locked ? "Finish the earlier steps first" : undefined}
+                style={{
+                  width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", borderRadius: 10, border: 0,
+                  cursor: locked ? "not-allowed" : "pointer", textAlign: "left", font: "inherit", fontSize: 12.5, fontWeight: 600,
+                  background: active ? "var(--cream)" : "transparent",
+                  color: active ? "var(--forest)" : locked ? "color-mix(in oklab, var(--cream) 45%, transparent)" : "var(--cream)",
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    flex: "0 0 auto", width: 22, height: 22, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center",
+                    fontSize: 11, fontWeight: 800,
+                    background: active ? "var(--forest)" : done ? "var(--clay)" : "color-mix(in oklab, var(--cream) 18%, transparent)",
+                    color: active ? "var(--cream)" : done ? "white" : "inherit",
+                  }}
+                >
+                  {done ? "✓" : i + 1}
+                </span>
+                <span style={{ whiteSpace: "nowrap" }}>{s.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}

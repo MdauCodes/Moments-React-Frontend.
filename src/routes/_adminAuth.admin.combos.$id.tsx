@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { reportAdminError } from "@/lib/adminErrorToast";
 import { ProductPicker } from "@/components/admin/combos/ProductPicker";
+import { ComboStepBar } from "@/components/admin/combos/ComboStepBar";
+import { ComboBanner } from "@/components/combos/ComboBanner";
 import {
   adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody, type NeverDiscounted,
 } from "@/services/adminComboApi";
 import {
-  COMBO_SIZES, SIZE_LABEL, MAX_REPLACEMENTS, addReplacement, fmtKes, fromLocalInput, noDiscountText, packLabel, toLocalInput,
-  type ComboPriceResult, type ComboSize, type PickedProduct,
+  BANNER_LIMITS, BANNER_STYLES, BANNER_STYLE_LABEL, COMBO_SIZES, COMBO_STEPS, MAX_REPLACEMENTS, PICTURE_TYPES, SIZE_LABEL,
+  addReplacement, bannerStyleOf, bannerTheme, fmtKes, fromLocalInput, furthestStep, noDiscountText, packLabel, pictureFileProblem,
+  stepProblems, toLocalInput,
+  type BannerStyle, type ComboCard, type ComboPriceResult, type ComboSize, type PickedProduct, type StepInput,
 } from "@/lib/combos";
 
 interface FormItem {
@@ -23,9 +27,13 @@ interface FormItem {
 interface Form {
   name: string; description: string; businessKindId: string; size: ComboSize; percentOff: string;
   startsAt: string; endsAt: string; hidden: boolean; items: FormItem[];
+  headline: string; tagline: string; badgeText: string; bannerStyle: BannerStyle;
 }
 
-const EMPTY: Form = { name: "", description: "", businessKindId: "", size: "SMALL", percentOff: "10", startsAt: "", endsAt: "", hidden: false, items: [] };
+const EMPTY: Form = {
+  name: "", description: "", businessKindId: "", size: "SMALL", percentOff: "10", startsAt: "", endsAt: "", hidden: false, items: [],
+  headline: "", tagline: "", badgeText: "", bannerStyle: "BOLD",
+};
 
 const packKey = (r: { productId: string; packQuantity?: number | null }) => `${r.productId}:${r.packQuantity ?? 1}`;
 
@@ -33,6 +41,7 @@ function fromCombo(c: AdminCombo): Form {
   return {
     name: c.name, description: c.description ?? "", businessKindId: c.businessKindId ?? "", size: c.size, percentOff: String(c.percentOff),
     startsAt: toLocalInput(c.startsAt), endsAt: toLocalInput(c.endsAt), hidden: !!c.hidden,
+    headline: c.headline ?? "", tagline: c.tagline ?? "", badgeText: c.badgeText ?? "", bannerStyle: bannerStyleOf(c.bannerStyle),
     items: c.items.map((i) => ({
       id: i.id,
       primary: { productId: i.productId, productName: i.productName ?? i.productId, packQuantity: i.packQuantity ?? 1, packName: i.packName ?? null },
@@ -44,10 +53,13 @@ function fromCombo(c: AdminCombo): Form {
   };
 }
 
+const orNull = (s: string) => (s.trim() ? s.trim() : null);
+
 function toBody(f: Form): ComboSaveBody {
   return {
     name: f.name.trim(), description: f.description, businessKindId: f.businessKindId || null, size: f.size, mode: "FIXED",
     percentOff: Number(f.percentOff) || 0, startsAt: fromLocalInput(f.startsAt), endsAt: fromLocalInput(f.endsAt), hidden: f.hidden,
+    headline: orNull(f.headline), tagline: orNull(f.tagline), badgeText: orNull(f.badgeText), bannerStyle: f.bannerStyle,
     items: f.items.map((i) => ({
       id: i.id, productId: i.primary.productId, packQuantity: i.primary.packQuantity, packName: i.primary.packName, quantity: i.quantity,
       replacements: i.replacements.map((r) => ({ productId: r.productId, packQuantity: r.packQuantity, packName: r.packName })),
@@ -55,22 +67,43 @@ function toBody(f: Form): ComboSaveBody {
   };
 }
 
+const muted: CSSProperties = { fontSize: 12, color: "var(--admin-muted)" };
+const row2: CSSProperties = { display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" };
+const card: CSSProperties = { border: "1px solid var(--admin-border)", borderRadius: 12, padding: 14, background: "var(--admin-surface)" };
+const h3: CSSProperties = { fontWeight: 700, fontSize: 14, marginBottom: 6 };
+
+function Field({ id, label, hint, children }: { id?: string; label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div>
+      <label className="admin-label" htmlFor={id}>{label}</label>
+      <div style={{ marginTop: 4 }}>{children}</div>
+      {hint && <div style={{ ...muted, fontSize: 11, marginTop: 3 }}>{hint}</div>}
+    </div>
+  );
+}
+
+function Counter({ value, max }: { value: string; max: number }) {
+  return <span style={{ color: value.length > max ? "var(--admin-clay)" : undefined }}>{value.length}/{max}</span>;
+}
+
 function AdminComboEditPage() {
   const { id = "new" } = useParams();
   const isNew = id === "new";
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  // A combo made in this flow keeps the step-by-step look until it is left; an existing one opens as tabs.
+  const wizard = isNew || params.get("new") === "1";
+  const step = Math.min(COMBO_STEPS.length - 1, Math.max(0, (Number(params.get("step")) || 1) - 1));
+
   const [form, setForm] = useState<Form>(EMPTY);
+  const [dirty, setDirty] = useState(false);
   const [combo, setCombo] = useState<AdminCombo | null>(null);
   const [kinds, setKinds] = useState<BusinessKind[]>([]);
   const [pictures, setPictures] = useState<ComboPicture[]>([]);
   const [changes, setChanges] = useState<ComboChange[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [statusError, setStatusError] = useState<string | null>(null);
-  const [tryResult, setTryResult] = useState<{ result: ComboPriceResult; largestPercent: number } | null>(null);
-  const [tryError, setTryError] = useState<string | null>(null);
-  const [pictureBusy, setPictureBusy] = useState(false);
-  // Products never discounted in this combo only (the list for every combo is on the limits page).
   const [never, setNever] = useState<NeverDiscounted[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
 
   const loadExtras = useCallback(async (comboId: string) => {
     const [p, c, n] = await Promise.all([adminComboApi.pictures(comboId), adminComboApi.changes(comboId), adminComboApi.neverList(comboId)]);
@@ -79,40 +112,64 @@ function AdminComboEditPage() {
     setNever(n.filter((x) => x.comboId === comboId));
   }, []);
 
+  const reloadCombo = useCallback(async () => {
+    const c = await adminComboApi.get(id);
+    setCombo(c);
+    return c;
+  }, [id]);
+
   const load = useCallback(async () => {
     try {
       setKinds(await adminComboApi.kinds());
       if (!isNew) {
-        const c = await adminComboApi.get(id);
-        setCombo(c);
+        const c = await reloadCombo();
         setForm(fromCombo(c));
+        setDirty(false);
         await loadExtras(id);
       }
     } catch (e) {
       reportAdminError(e, "Failed to load the combo");
     }
-  }, [id, isNew, loadExtras]);
+  }, [id, isNew, loadExtras, reloadCombo]);
   useEffect(() => { void load(); }, [load]);
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const setItem = (i: number, patch: Partial<FormItem>) =>
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
+  const setItem = (i: number, patch: Partial<FormItem>) => {
     setForm((f) => ({ ...f, items: f.items.map((x, n) => (n === i ? { ...x, ...patch } : x)) }));
+    setDirty(true);
+  };
 
-  async function save() {
-    if (!form.name.trim()) return toast.error("Give the combo a name.");
-    if (form.items.length < 2) return toast.error("A combo needs at least two products.");
+  const stepInput: StepInput = {
+    name: form.name, headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, itemCount: form.items.length,
+    percentOff: form.percentOff, largestPercent: combo?.largestPercent ?? null, startsAt: form.startsAt, endsAt: form.endsAt,
+  };
+  const reachable = wizard ? furthestStep(stepInput) : COMBO_STEPS.length - 1;
+
+  const go = (i: number) => {
+    setProblems([]);
+    const next = new URLSearchParams(params);
+    next.set("step", String(i + 1));
+    setParams(next, { replace: true });
+  };
+
+  /** Saves the form; a new combo is created and the screen moves to it. */
+  async function save(nextStep?: number): Promise<void> {
+    if (!form.name.trim()) { setProblems(["Give the combo a name."]); go(0); return; }
     setSaving(true);
     try {
       if (isNew) {
         const c = await adminComboApi.create(toBody(form));
-        toast.success("Saved.");
-        navigate(`/admin/combos/${c.id}`, { replace: true });
+        setDirty(false);
+        toast.success("Saved as a draft.");
+        navigate(`/admin/combos/${c.id}?new=1&step=${(nextStep ?? step) + 1}`, { replace: true });
       } else {
         const c = await adminComboApi.update(id, toBody(form));
         setCombo(c);
         setForm(fromCombo(c));
+        setDirty(false);
         await loadExtras(id);
-        toast.success("Saved. If the products changed, the picture goes back to waiting.");
+        toast.success(c.pictureId && !c.pictureCurrent ? "Saved. The picture waits for a new yes (the products changed)." : "Saved.");
+        if (nextStep != null) go(nextStep);
       }
     } catch (e) {
       reportAdminError(e, "Could not save the combo");
@@ -121,241 +178,451 @@ function AdminComboEditPage() {
     }
   }
 
-  async function setStatus(status: "ON" | "OFF") {
-    setStatusError(null);
-    try {
-      const c = await adminComboApi.setStatus(id, status);
-      setCombo(c);
-      await loadExtras(id);
-      toast.success(status === "ON" ? "The combo is ON." : "The combo is OFF.");
-    } catch (e) {
-      // The server says why ON is refused (no approved picture, fewer than two products, dates, percent above the limit).
-      setStatusError(e instanceof Error ? e.message : "Could not change the status.");
-    }
+  async function next() {
+    const p = stepProblems(COMBO_STEPS[step].id, stepInput);
+    if (wizard && p.length > 0) { setProblems(p); return; }
+    if (wizard && (dirty || isNew)) { await save(step + 1); return; }
+    go(step + 1);
   }
 
-  async function tryIt() {
-    setTryError(null);
-    setTryResult(null);
-    try {
-      // The try runs on the form as it is now (unsaved edits included): its contents are sent as the starting lines.
-      const lines = form.items.map((i) => ({ comboItemId: i.id ?? null, productId: i.primary.productId, packQuantity: i.primary.packQuantity, quantity: i.quantity }));
-      setTryResult(await adminComboApi.tryIt(id, {
-        rules: { mode: "FIXED", percentOff: Number(form.percentOff) || 0, keepLevel: null, steps: null, neverDiscountedThis: never.map((n) => n.productId) },
-        lines, startingLines: lines,
-      }));
-    } catch (e) {
-      setTryError(e instanceof Error ? e.message : "Could not try it.");
-    }
-  }
-
-  async function pictureAction(fn: () => Promise<unknown>, ok: string) {
-    setPictureBusy(true);
-    try {
-      await fn();
-      toast.success(ok);
-      setCombo(await adminComboApi.get(id));
-      await loadExtras(id);
-    } catch (e) {
-      reportAdminError(e, "The picture action failed");
-    } finally {
-      setPictureBusy(false);
-    }
-  }
+  const kindName = kinds.find((k) => k.id === form.businessKindId)?.name ?? null;
+  const livePicture = pictures.find((p) => p.id === combo?.pictureId && p.status === "APPROVED") ?? null;
+  const previewCard: ComboCard = {
+    id: combo?.id ?? "preview", slug: combo?.slug ?? "preview", name: form.name || "Combo name", kind: kindName, size: form.size,
+    pictureUrl: livePicture?.url ?? pictures.find((p) => p.status !== "REJECTED")?.url ?? null,
+    percent: Number(form.percentOff) || 0, wholeSetsInStock: null, version: combo?.version ?? 1, inStock: true,
+    headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, bannerStyle: form.bannerStyle,
+  };
+  const previewItems = form.items.map((i) => ({
+    name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,
+    quantity: i.quantity, replacementCount: i.replacements.length,
+  }));
 
   return (
     <AdminLayout title={isNew ? "New combo" : combo?.name ?? "Combo"} onReload={load}>
-      <div className="admin-page-stack" style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0,3fr) minmax(0,2fr)" }}>
-        <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          <p><Link to="/admin/combos" className="underline">All combos</Link></p>
+      <div className="admin-panel" style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 140px)", minHeight: 540, overflow: "hidden" }}>
+        <header style={{ background: "var(--admin-sidebar, var(--forest))", padding: "10px 12px", display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, color: "var(--cream)" }}>
+            <span style={{ fontSize: 12, opacity: 0.85 }}>
+              <Link to="/admin/combos" style={{ textDecoration: "underline", color: "inherit" }}>All combos</Link>
+              {" · "}{wizard ? `New combo, step ${step + 1} of ${COMBO_STEPS.length}` : `Editing · version ${combo?.version ?? ""}`}
+            </span>
+            {combo && <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>{combo.status}</span>}
+          </div>
+          <ComboStepBar current={step} reachable={reachable} mode={wizard ? "steps" : "tabs"} onGo={go} />
+        </header>
 
-          {combo?.hasWarnings && (
-            <div className="admin-panel" role="alert" data-testid="combo-warnings" style={{ padding: 12, borderLeft: "4px solid #b45309" }}>
-              <strong style={{ fontSize: 13 }}>Needs attention</strong>
-              <ul style={{ fontSize: 13, marginTop: 4, paddingLeft: 18, listStyle: "disc" }}>
-                {(combo.warnings ?? []).map((w) => <li key={w}>{w}</li>)}
-              </ul>
+        <div style={{ flex: 1, overflow: "auto", padding: 16 }} role={wizard ? undefined : "tabpanel"}>
+          {combo?.hasWarnings && step !== 4 && (
+            <div role="alert" data-testid="combo-warnings" style={{ ...card, padding: 10, marginBottom: 12, borderLeft: "4px solid #b45309", fontSize: 12.5 }}>
+              <strong>Needs attention:</strong> {(combo.warnings ?? []).join(" ")}
             </div>
           )}
-
-          <div className="admin-panel" style={{ padding: 16, display: "grid", gap: 12 }}>
-            <div><label className="admin-label" htmlFor="c-name">Name</label>
-              <input id="c-name" className="admin-input" value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
-            <div><label className="admin-label" htmlFor="c-desc">Description</label>
-              <textarea id="c-desc" className="admin-textarea" rows={3} value={form.description} onChange={(e) => set("description", e.target.value)} /></div>
-            <div style={{ display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr 1fr" }}>
-              <div><label className="admin-label" htmlFor="c-kind">Kind of business</label>
-                <select id="c-kind" className="admin-select" value={form.businessKindId} onChange={(e) => set("businessKindId", e.target.value)}>
-                  <option value="">None</option>
-                  {kinds.filter((k) => k.active || k.id === form.businessKindId).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-                </select></div>
-              <div><label className="admin-label" htmlFor="c-size">Size</label>
-                <select id="c-size" className="admin-select" value={form.size} onChange={(e) => set("size", e.target.value as ComboSize)}>
-                  {COMBO_SIZES.map((s) => <option key={s} value={s}>{SIZE_LABEL[s]}</option>)}
-                </select></div>
-              <div><label className="admin-label" htmlFor="c-pct">Percent off</label>
-                <input id="c-pct" className="admin-input" type="number" min={0} max={100} step="0.5" value={form.percentOff} onChange={(e) => set("percentOff", e.target.value)} />
-                {combo && <span style={{ fontSize: 11 }}>Largest allowed: {combo.largestPercent}%</span>}</div>
-            </div>
-            <div style={{ display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" }}>
-              <div><label className="admin-label" htmlFor="c-start">Starts</label>
-                <input id="c-start" className="admin-input" type="datetime-local" value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} /></div>
-              <div><label className="admin-label" htmlFor="c-end">Ends</label>
-                <input id="c-end" className="admin-input" type="datetime-local" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} /></div>
-            </div>
-            <label style={{ fontSize: 13 }}><input type="checkbox" checked={form.hidden} onChange={(e) => set("hidden", e.target.checked)} /> Hidden from the shop list (the link still works)</label>
-          </div>
-
-          <div className="admin-panel" style={{ padding: 16, display: "grid", gap: 12 }}>
-            <h3 style={{ fontWeight: 600 }}>Products inside</h3>
-            <p style={{ fontSize: 12 }}>Customers can only swap a product for one of its replacements. They cannot change quantities, add or remove.</p>
-            {form.items.map((it, i) => (
-              <div key={i} style={{ border: "1px solid var(--admin-border)", borderRadius: 10, padding: 12 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <strong style={{ fontSize: 13 }}>{it.primary.productName} · {packLabel(it.primary.packName, it.primary.packQuantity)}</strong>
-                  <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <label style={{ fontSize: 12 }}>Quantity{" "}
-                      <input className="admin-input" style={{ width: 80, display: "inline-block" }} type="number" min={1} value={it.quantity}
-                        onChange={(e) => setItem(i, { quantity: Math.max(1, Number(e.target.value) || 1) })} /></label>
-                    <button type="button" className="admin-btn admin-btn-ghost" onClick={() => set("items", form.items.filter((_, n) => n !== i))}>Remove</button>
-                  </span>
-                </div>
-                {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, marginTop: 6, color: "#b45309" }}>{it.warning}</p>}
-                <div style={{ marginTop: 8 }}>
-                  <span className="admin-label">Replacements ({it.replacements.length} of {MAX_REPLACEMENTS})</span>
-                  <ol style={{ margin: "6px 0", paddingLeft: 18, fontSize: 13 }}>
-                    {it.replacements.map((r, n) => (
-                      <li key={packKey(r)} style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span>{r.productName} · {packLabel(r.packName, r.packQuantity)}
-                          {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ display: "block", fontSize: 12, color: "#b45309" }}>{it.replacementWarnings[packKey(r)]}</span>}
-                        </span>
-                        <button type="button" className="admin-btn admin-btn-ghost" onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>Remove</button>
-                      </li>
-                    ))}
-                  </ol>
-                  {it.replacements.length < MAX_REPLACEMENTS && (
-                    <ProductPicker label="Add a replacement" withPack onPick={(p) => {
-                      const out = addReplacement(it.primary, it.replacements, p);
-                      if (out.error) toast.error(out.error); else setItem(i, { replacements: out.list });
-                    }} />
-                  )}
-                </div>
-              </div>
-            ))}
-            <ProductPicker label="Add a product" withPack onPick={(p) => set("items", [...form.items, { primary: p, quantity: 1, replacements: [], replacementWarnings: {} }])} />
-          </div>
-
-          <div><button type="button" className="admin-btn admin-btn-primary" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save combo"}</button></div>
+          {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={<ComboBanner card={previewCard} items={previewItems} variant="preview" />} />}
+          {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} />}
+          {step === 2 && <OfferStep form={form} set={set} combo={combo} never={never} comboId={isNew ? null : id} reload={() => loadExtras(id)} />}
+          {step === 3 && combo && (
+            <PictureStep comboId={id} combo={combo} pictures={pictures} dirty={dirty} after={async () => { await reloadCombo(); await loadExtras(id); }} />
+          )}
+          {step === 4 && combo && (
+            <CheckStep comboId={id} combo={combo} form={form} never={never} dirty={dirty} changes={changes}
+              after={async () => { await reloadCombo(); await loadExtras(id); }} />
+          )}
+          {(step === 3 || step === 4) && !combo && <p style={muted}>Save the basics first.</p>}
         </div>
 
-        <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
-          {!isNew && combo && (
-            <div className="admin-panel" style={{ padding: 16 }}>
-              <h3 style={{ fontWeight: 600 }}>Status: <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>{combo.status}</span></h3>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button type="button" className="admin-btn admin-btn-primary" disabled={combo.status === "ON"} onClick={() => void setStatus("ON")}>Switch ON</button>
-                <button type="button" className="admin-btn admin-btn-ghost" disabled={combo.status !== "ON"} onClick={() => void setStatus("OFF")}>Switch OFF</button>
-              </div>
-              {statusError && <p role="alert" style={{ marginTop: 8, fontSize: 13, color: "var(--admin-danger, #b91c1c)" }}>Not switched ON: {statusError}</p>}
-              <p style={{ fontSize: 11, marginTop: 6 }}>ON needs an approved picture, at least two products, sensible dates and a percent within the limit. Version {combo.version}.</p>
-            </div>
-          )}
-
-          {!isNew && (
-            <div className="admin-panel" style={{ padding: 16 }} data-testid="never-panel">
-              <h3 style={{ fontWeight: 600 }}>Never discounted in this combo</h3>
-              <p style={{ fontSize: 12, margin: "4px 0 10px" }}>These products can be inside this combo but never get a discount here. (The list for every combo is set by the Super Admin.)</p>
-              <ProductPicker label="Add a product" onPick={async (p) => {
-                try { await adminComboApi.neverAdd(p.productId, id); await loadExtras(id); } catch (e) { reportAdminError(e, "Could not add it"); }
-              }} />
-              <ul style={{ marginTop: 10 }}>
-                {never.length === 0 && <li style={{ fontSize: 13 }}>None.</li>}
-                {never.map((n) => (
-                  <li key={n.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--admin-border)" }}>
-                    <span>{n.productName}</span>
-                    <button type="button" className="admin-btn admin-btn-ghost" onClick={async () => {
-                      try { await adminComboApi.neverRemove(n.id); await loadExtras(id); } catch (e) { reportAdminError(e, "Could not remove it"); }
-                    }}>Remove</button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="admin-panel" style={{ padding: 16 }}>
-            <h3 style={{ fontWeight: 600 }}>Try it</h3>
-            {isNew ? <p style={{ fontSize: 12 }}>Save the combo first, then try the numbers here.</p> : (
-              <>
-                <p style={{ fontSize: 12 }}>Works out the offer on the products and rules as they are in the form now, without saving.</p>
-                <button type="button" className="admin-btn admin-btn-ghost" style={{ marginTop: 8 }} onClick={() => void tryIt()}>Try it</button>
-                {tryError && <p role="alert" style={{ fontSize: 13, marginTop: 8 }}>{tryError}</p>}
-                {tryResult && (
-                  <dl style={{ marginTop: 10, fontSize: 13, display: "grid", gap: 4 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Normal total</dt><dd>{fmtKes(tryResult.result.normalTotal)}</dd></div>
-                    <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Percent applied</dt><dd>{tryResult.result.percent}%{tryResult.result.cappedByLimit ? ` (cut to the limit of ${tryResult.largestPercent}%)` : ""}</dd></div>
-                    <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Discount</dt><dd>{fmtKes(tryResult.result.discount)}</dd></div>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}><dt>Customer pays</dt><dd>{fmtKes(tryResult.result.totalToPay)}</dd></div>
-                    <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Can be sold now</dt><dd>{tryResult.result.sellable ? "Yes" : "No, a product is out of stock"}</dd></div>
-                    {tryResult.result.lines.filter((l) => l.noDiscountReason).map((l) => (
-                      <div key={`${l.comboItemId ?? ""}${l.productId}`} style={{ fontSize: 12 }}>A line gets no discount: {noDiscountText(l.noDiscountReason)}</div>
-                    ))}
-                  </dl>
-                )}
-              </>
-            )}
+        <footer style={{ borderTop: "1px solid var(--admin-border)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 10, background: "var(--admin-bg)" }}>
+          <button type="button" className="admin-btn admin-btn-ghost" disabled={step === 0 || saving} onClick={() => go(step - 1)}>← Back</button>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 12 }} aria-live="polite">
+            {problems.length > 0
+              ? <span role="alert" style={{ color: "var(--admin-clay)", fontWeight: 600 }}>{problems.join(" ")}</span>
+              : dirty ? <span style={{ color: "var(--admin-muted)" }}>Not saved yet.</span> : null}
           </div>
-
-          {!isNew && (
-            <div className="admin-panel" style={{ padding: 16 }}>
-              <h3 style={{ fontWeight: 600 }}>Pictures</h3>
-              <p style={{ fontSize: 12 }}>Made from the products' own photos. A picture only goes live after you approve it. Changing the products sends the picture back to waiting.</p>
-              <button type="button" className="admin-btn admin-btn-ghost" style={{ margin: "8px 0" }} disabled={pictureBusy}
-                onClick={() => void pictureAction(() => adminComboApi.makePicture(id), "A new picture is ready to check.")}>
-                {pictureBusy ? "Working…" : "Make one with AI"}
-              </button>
-              <ul style={{ display: "grid", gap: 10 }}>
-                {pictures.length === 0 && <li style={{ fontSize: 13 }}>No pictures yet.</li>}
-                {pictures.map((p) => (
-                  <li key={p.id} style={{ border: "1px solid var(--admin-border)", borderRadius: 10, padding: 8 }}>
-                    <img src={p.url} alt="Combo picture" style={{ width: "100%", borderRadius: 8 }} />
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, gap: 8, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 12 }}>
-                        <span className={`admin-badge ${p.status === "APPROVED" ? "admin-badge-ok" : "admin-badge-muted"}`}>{p.status}</span>
-                        {combo?.pictureId === p.id && p.status === "APPROVED" && <strong style={{ marginLeft: 6 }}>Live in the shop</strong>}
-                        {!p.current && <span style={{ marginLeft: 6 }}>Made for an older list of products</span>}
-                      </span>
-                      <span style={{ display: "flex", gap: 6 }}>
-                        <button type="button" className="admin-btn admin-btn-primary" disabled={pictureBusy || p.status === "APPROVED" || !p.current}
-                          onClick={() => void pictureAction(() => adminComboApi.approvePicture(id, p.id), "Approved.")}>Approve</button>
-                        <button type="button" className="admin-btn admin-btn-ghost" disabled={pictureBusy || p.status === "REJECTED"}
-                          onClick={() => void pictureAction(() => adminComboApi.rejectPicture(id, p.id), "Rejected.")}>Reject</button>
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          <button type="button" className="admin-btn admin-btn-ghost" disabled={saving || (!dirty && !isNew)} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save"}
+          </button>
+          {step < COMBO_STEPS.length - 1 && (
+            <button type="button" className="admin-btn admin-btn-primary" disabled={saving} onClick={() => void next()}>
+              {wizard && (dirty || isNew) ? "Save and next →" : "Next →"}
+            </button>
           )}
-
-          {!isNew && (
-            <div className="admin-panel" style={{ padding: 16 }}>
-              <h3 style={{ fontWeight: 600 }}>Change record</h3>
-              <ul style={{ fontSize: 12, marginTop: 6 }}>
-                {changes.length === 0 && <li>Nothing yet.</li>}
-                {changes.map((c) => (
-                  <li key={c.id} style={{ padding: "6px 0", borderBottom: "1px solid var(--admin-border)" }}>
-                    <strong>{c.what}</strong> · {new Date(c.at).toLocaleString()}
-                    <details><summary>Before and after</summary>
-                      <pre style={{ whiteSpace: "pre-wrap" }}>{JSON.stringify({ before: c.before, after: c.after }, null, 1)}</pre>
-                    </details>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          {step === COMBO_STEPS.length - 1 && wizard && (
+            <button type="button" className="admin-btn admin-btn-primary" onClick={() => navigate("/admin/combos")}>Done</button>
           )}
-        </div>
+        </footer>
       </div>
     </AdminLayout>
+  );
+}
+
+type SetField = <K extends keyof Form>(k: K, v: Form[K]) => void;
+
+// ------------------------------------------------------------------ step 1
+
+function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; kinds: BusinessKind[]; preview: ReactNode }) {
+  return (
+    <div style={{ display: "grid", gap: 20, gridTemplateColumns: "minmax(0,1.15fr) minmax(280px,1fr)", alignItems: "start" }}>
+      <div style={{ display: "grid", gap: 12 }}>
+        <Field id="c-name" label="Name (for staff and the page title)">
+          <input id="c-name" className="admin-input" value={form.name} onChange={(e) => set("name", e.target.value)} />
+        </Field>
+        <Field id="c-desc" label="Description">
+          <textarea id="c-desc" className="admin-textarea" style={{ minHeight: 56 }} rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} />
+        </Field>
+        <div style={row2}>
+          <Field id="c-kind" label="Kind of business">
+            <select id="c-kind" className="admin-select" value={form.businessKindId} onChange={(e) => set("businessKindId", e.target.value)}>
+              <option value="">None</option>
+              {kinds.filter((k) => k.active || k.id === form.businessKindId).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Size">
+            <div role="radiogroup" aria-label="Size" style={{ display: "flex", gap: 6 }}>
+              {COMBO_SIZES.map((s) => (
+                <button key={s} type="button" role="radio" aria-checked={form.size === s} onClick={() => set("size", s)}
+                  className={`admin-btn ${form.size === s ? "admin-btn-primary" : "admin-btn-ghost"}`} style={{ flex: 1 }}>
+                  {SIZE_LABEL[s]}
+                </button>
+              ))}
+            </div>
+          </Field>
+        </div>
+        <div style={{ borderTop: "1px dashed var(--admin-border)", paddingTop: 10, display: "grid", gap: 10 }}>
+          <strong style={{ fontSize: 13 }}>Words for the banner</strong>
+          <Field id="c-headline" label="Headline" hint={<>Big and bold. Empty: the name is used. <Counter value={form.headline} max={BANNER_LIMITS.headline} /></>}>
+            <input id="c-headline" className="admin-input" maxLength={BANNER_LIMITS.headline} value={form.headline} onChange={(e) => set("headline", e.target.value)} placeholder="Brew more, spend less" />
+          </Field>
+          <Field id="c-tagline" label="Selling line" hint={<Counter value={form.tagline} max={BANNER_LIMITS.tagline} />}>
+            <input id="c-tagline" className="admin-input" maxLength={BANNER_LIMITS.tagline} value={form.tagline} onChange={(e) => set("tagline", e.target.value)} placeholder="Cups, lids and sleeves for a busy week" />
+          </Field>
+          <Field id="c-badge" label="Badge" hint={<>Empty: “Save X%”. <Counter value={form.badgeText} max={BANNER_LIMITS.badgeText} /></>}>
+            <input id="c-badge" className="admin-input" maxLength={BANNER_LIMITS.badgeText} value={form.badgeText} onChange={(e) => set("badgeText", e.target.value)} placeholder="Hot deal" />
+          </Field>
+          <Field label="Banner colours">
+            <div role="radiogroup" aria-label="Banner colours" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 6 }}>
+              {BANNER_STYLES.map((s) => (
+                <button key={s} type="button" role="radio" aria-checked={form.bannerStyle === s} onClick={() => set("bannerStyle", s)}
+                  className={bannerTheme(s).root}
+                  style={{ borderRadius: 10, padding: "10px 6px", fontSize: 11.5, fontWeight: 700, cursor: "pointer",
+                    outline: form.bannerStyle === s ? "3px solid var(--admin-accent)" : "none", outlineOffset: 2, border: 0 }}>
+                  {BANNER_STYLE_LABEL[s]}
+                </button>
+              ))}
+            </div>
+          </Field>
+        </div>
+      </div>
+      <div style={{ position: "sticky", top: 0 }}>
+        <p className="admin-label" style={{ marginBottom: 6 }}>Live preview</p>
+        <div style={{ maxWidth: 380 }}>{preview}</div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ step 2
+
+function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setItem: (i: number, p: Partial<FormItem>) => void }) {
+  const [adding, setAdding] = useState<number | null>(null);
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <p style={muted}>Customers may only swap a product for one of its replacements (up to {MAX_REPLACEMENTS}). They cannot change quantities, add or take out.</p>
+      <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 6 }}>
+        {form.items.length === 0 && <li style={{ ...card, ...muted }}>No products yet. Add at least two below.</li>}
+        {form.items.map((it, i) => (
+          <li key={it.id ?? `${packKey(it.primary)}-${i}`} style={{ ...card, padding: "8px 10px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "24px minmax(0,1fr) auto auto", gap: 10, alignItems: "center" }}>
+              <span style={{ fontWeight: 800, color: "var(--admin-muted)" }}>{i + 1}</span>
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ fontSize: 13 }}>{it.primary.productName}</strong>
+                <span style={{ ...muted, marginLeft: 6 }}>{packLabel(it.primary.packName, it.primary.packQuantity)}</span>
+              </div>
+              <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>Qty
+                <input className="admin-input" style={{ width: 64, padding: "5px 8px" }} type="number" min={1} value={it.quantity}
+                  aria-label={`Quantity of ${it.primary.productName}`}
+                  onChange={(e) => setItem(i, { quantity: Math.max(1, Number(e.target.value) || 1) })} />
+              </label>
+              <button type="button" className="admin-btn admin-btn-ghost" aria-label={`Take out ${it.primary.productName}`}
+                onClick={() => set("items", form.items.filter((_, n) => n !== i))}>✕</button>
+            </div>
+            {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{it.warning}</p>}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 0 34px" }}>
+              <span style={{ ...muted, fontSize: 11 }}>Replacements {it.replacements.length}/{MAX_REPLACEMENTS}:</span>
+              {it.replacements.map((r, n) => (
+                <span key={packKey(r)} title={it.replacementWarnings[packKey(r)] ?? undefined}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, padding: "2px 4px 2px 8px", borderRadius: 999, background: "var(--admin-bg)", border: "1px solid var(--admin-border)" }}>
+                  {r.productName} · {packLabel(r.packName, r.packQuantity)}
+                  {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ color: "#b45309" }}>⚠ {it.replacementWarnings[packKey(r)]}</span>}
+                  <button type="button" aria-label={`Remove replacement ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit" }}
+                    onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>✕</button>
+                </span>
+              ))}
+              {it.replacements.length < MAX_REPLACEMENTS && adding !== i && (
+                <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => setAdding(i)}>+ Replacement</button>
+              )}
+            </div>
+            {adding === i && (
+              <div style={{ margin: "6px 0 0 34px", display: "grid", gap: 4 }}>
+                <ProductPicker label={`Replacement for ${it.primary.productName}`} withPack onPick={(p) => {
+                  const out = addReplacement(it.primary, it.replacements, p);
+                  if (out.error) toast.error(out.error); else { setItem(i, { replacements: out.list }); setAdding(null); }
+                }} />
+                <button type="button" className="admin-btn admin-btn-ghost" style={{ justifySelf: "start", fontSize: 11.5 }} onClick={() => setAdding(null)}>Close</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div style={{ ...card, background: "var(--admin-bg)" }}>
+        <ProductPicker label="Add a product" withPack onPick={(p) => set("items", [...form.items, { primary: p, quantity: 1, replacements: [], replacementWarnings: {} }])} />
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ step 3
+
+function OfferStep({ form, set, combo, never, comboId, reload }: {
+  form: Form; set: SetField; combo: AdminCombo | null; never: NeverDiscounted[]; comboId: string | null; reload: () => Promise<void>;
+}) {
+  const largest = combo?.largestPercent ?? null;
+  const pct = Number(form.percentOff) || 0;
+  const over = largest != null && pct > largest;
+  return (
+    <div style={{ display: "grid", gap: 20, gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", alignItems: "start" }}>
+      <div style={{ display: "grid", gap: 12 }}>
+        <Field id="c-pct" label="Percent off"
+          hint={largest != null ? <span style={{ color: over ? "var(--admin-clay)" : undefined }}>Largest allowed: {largest}% (set by the Super Admin).</span> : "The largest allowed shows once the combo is saved."}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <input id="c-pct" className="admin-input" style={{ width: 96 }} type="number" min={0} max={largest ?? 100} step="0.5" value={form.percentOff}
+              aria-invalid={over || undefined} onChange={(e) => set("percentOff", e.target.value)} />
+            {largest != null && (
+              <input type="range" aria-label="Percent off slider" min={0} max={largest} step={0.5} value={Math.min(pct, largest)} style={{ flex: 1 }}
+                onChange={(e) => set("percentOff", e.target.value)} />
+            )}
+          </div>
+        </Field>
+        <div style={row2}>
+          <Field id="c-start" label="Starts"><input id="c-start" className="admin-input" type="datetime-local" value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} /></Field>
+          <Field id="c-end" label="Ends"><input id="c-end" className="admin-input" type="datetime-local" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} /></Field>
+        </div>
+        <label style={{ fontSize: 13 }}><input type="checkbox" checked={form.hidden} onChange={(e) => set("hidden", e.target.checked)} /> Hidden from the shop list (the link still works)</label>
+      </div>
+      <div style={card} data-testid="never-panel">
+        <h3 style={h3}>Never discounted in this combo</h3>
+        <p style={{ ...muted, marginBottom: 8 }}>Can be inside, never gets the combo discount here. The list for every combo is on the limits page.</p>
+        {comboId ? (
+          <>
+            <ProductPicker label="Add a product" onPick={async (p) => {
+              try { await adminComboApi.neverAdd(p.productId, comboId); await reload(); } catch (e) { reportAdminError(e, "Could not add it"); }
+            }} />
+            <ul style={{ marginTop: 8, maxHeight: 180, overflow: "auto" }}>
+              {never.length === 0 && <li style={muted}>None.</li>}
+              {never.map((n) => (
+                <li key={n.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 0", borderBottom: "1px solid var(--admin-border)", fontSize: 13 }}>
+                  <span>{n.productName}</span>
+                  <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px" }} onClick={async () => {
+                    try { await adminComboApi.neverRemove(n.id); await reload(); } catch (e) { reportAdminError(e, "Could not remove it"); }
+                  }}>Remove</button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : <p style={muted}>Save the combo first.</p>}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ step 4
+
+const PICTURE_STATUS_TEXT: Record<string, string> = { WAITING: "Waiting for a yes", APPROVED: "Approved", REJECTED: "Rejected" };
+
+function PictureStep({ comboId, combo, pictures, dirty, after }: {
+  comboId: string; combo: AdminCombo; pictures: ComboPicture[]; dirty: boolean; after: () => Promise<void>;
+}) {
+  const [prompt, setPrompt] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [fileProblem, setFileProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function act(key: string, fn: () => Promise<unknown>, ok: string) {
+    setBusy(key);
+    try { await fn(); toast.success(ok); await after(); } catch (e) { reportAdminError(e, "The picture action failed"); } finally { setBusy(null); }
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {dirty && <p role="alert" style={{ ...card, padding: 8, fontSize: 12.5, borderLeft: "4px solid #b45309" }}>Save first: a picture belongs to the saved list of products.</p>}
+      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" }}>
+        <section style={card} aria-labelledby="pic-ai">
+          <h3 id="pic-ai" style={h3}>Write a prompt, make it with AI</h3>
+          <p style={{ ...muted, marginBottom: 6 }}>Made from the products' own photos; your words are added. It waits for a yes before it shows.</p>
+          <textarea className="admin-textarea" style={{ minHeight: 70 }} aria-label="Prompt for the picture" maxLength={500}
+            placeholder="For example: on a café counter, morning light" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          <button type="button" className="admin-btn admin-btn-primary" style={{ marginTop: 8 }} disabled={busy != null || dirty}
+            onClick={() => void act("make", () => adminComboApi.makePicture(comboId, prompt), "A new picture is ready to check.")}>
+            {busy === "make" ? "Making it… (can take a minute)" : "Generate"}
+          </button>
+        </section>
+        <section style={card} aria-labelledby="pic-up">
+          <h3 id="pic-up" style={h3}>Upload a picture</h3>
+          <p style={{ ...muted, marginBottom: 6 }}>PNG, JPEG or WebP, up to 8 MB. You chose it, so it is approved straight away.</p>
+          <input type="file" accept={PICTURE_TYPES.join(",")} aria-label="Picture file" style={{ fontSize: 12 }} onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            setFile(f);
+            setFileProblem(f ? pictureFileProblem(f) : null);
+          }} />
+          {fileProblem && <p role="alert" style={{ fontSize: 12, color: "var(--admin-clay)", marginTop: 4 }}>{fileProblem}</p>}
+          <button type="button" className="admin-btn admin-btn-primary" style={{ marginTop: 8, display: "flex" }} disabled={!file || !!fileProblem || busy != null || dirty}
+            onClick={() => file && void act("upload", () => adminComboApi.uploadPicture(comboId, file), "Uploaded and approved.")}>
+            {busy === "upload" ? "Uploading…" : "Upload"}
+          </button>
+        </section>
+      </div>
+      <div>
+        <h3 style={h3}>Pictures ({pictures.length})</h3>
+        {pictures.length === 0 && <p style={muted}>No pictures yet.</p>}
+        <ul style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", margin: 0, padding: 0, listStyle: "none" }}>
+          {pictures.map((p) => {
+            const live = combo.pictureId === p.id && p.status === "APPROVED" && p.current;
+            return (
+              <li key={p.id} style={{ ...card, padding: 6, outline: live ? "2px solid var(--admin-accent)" : undefined }}>
+                <img src={p.url} alt="Combo picture" style={{ width: "100%", aspectRatio: "16/10", objectFit: "cover", borderRadius: 8 }} />
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", marginTop: 4, fontSize: 11 }}>
+                  <span className={`admin-badge ${p.status === "APPROVED" ? "admin-badge-ok" : "admin-badge-muted"}`}>{PICTURE_STATUS_TEXT[p.status] ?? p.status}</span>
+                  {live && <strong>Live</strong>}
+                  {!p.current && <span style={muted}>older products</span>}
+                </div>
+                {p.status !== "REJECTED" && (
+                  <div style={{ display: "flex", gap: 4, marginTop: 4 }}>
+                    {p.status === "WAITING" && (
+                      <button type="button" className="admin-btn admin-btn-primary" style={{ flex: 1, padding: "4px 6px" }} disabled={busy != null || !p.current}
+                        onClick={() => void act(`a${p.id}`, () => adminComboApi.approvePicture(comboId, p.id), "Approved.")}>Approve</button>
+                    )}
+                    <button type="button" className="admin-btn admin-btn-ghost" style={{ flex: 1, padding: "4px 6px" }} disabled={busy != null}
+                      onClick={() => void act(`r${p.id}`, () => adminComboApi.rejectPicture(comboId, p.id), "Rejected.")}>Reject</button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ step 5
+
+function CheckStep({ comboId, combo, form, never, dirty, changes, after }: {
+  comboId: string; combo: AdminCombo; form: Form; never: NeverDiscounted[]; dirty: boolean; changes: ComboChange[]; after: () => Promise<void>;
+}) {
+  const [tryResult, setTryResult] = useState<{ result: ComboPriceResult; largestPercent: number } | null>(null);
+  const [tryError, setTryError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const lines = useMemo(
+    () => form.items.map((i) => ({ comboItemId: i.id ?? null, productId: i.primary.productId, packQuantity: i.primary.packQuantity, quantity: i.quantity })),
+    [form.items],
+  );
+  const neverIds = never.map((n) => n.productId).join(",");
+
+  // The try runs on the form as it is now (unsaved edits included).
+  useEffect(() => {
+    let cancelled = false;
+    setTryError(null);
+    if (lines.length === 0) { setTryResult(null); return; }
+    adminComboApi.tryIt(comboId, {
+      rules: { mode: "FIXED", percentOff: Number(form.percentOff) || 0, keepLevel: null, steps: null, neverDiscountedThis: neverIds ? neverIds.split(",") : [] },
+      lines, startingLines: lines,
+    }).then((r) => { if (!cancelled) setTryResult(r); })
+      .catch((e) => { if (!cancelled) setTryError(e instanceof Error ? e.message : "Could not try it."); });
+    return () => { cancelled = true; };
+  }, [comboId, lines, form.percentOff, neverIds]);
+
+  const checks: Array<{ ok: boolean; text: string }> = [
+    { ok: !!combo.pictureId && combo.pictureCurrent, text: combo.pictureId && !combo.pictureCurrent ? "The picture waits for a yes (the products changed)" : "An approved picture" },
+    { ok: combo.items.length >= 2, text: "At least two products" },
+    { ok: combo.percentOff > 0 && combo.percentOff <= combo.largestPercent, text: `Percent within the limit (${combo.percentOff}% of up to ${combo.largestPercent}%)` },
+    { ok: !(combo.startsAt && combo.endsAt && new Date(combo.endsAt) <= new Date(combo.startsAt)), text: "Dates that make sense" },
+    { ok: !dirty, text: "Everything saved" },
+  ];
+
+  async function setStatus(status: "ON" | "OFF") {
+    setStatusError(null);
+    setBusy(true);
+    try {
+      await adminComboApi.setStatus(comboId, status);
+      toast.success(status === "ON" ? "The combo is ON." : "The combo is OFF.");
+      await after();
+    } catch (e) {
+      // The store says why ON is refused (picture, products, dates, percent).
+      setStatusError(e instanceof Error ? e.message : "Could not change the status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const r = tryResult?.result;
+  return (
+    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", alignItems: "start" }}>
+      <section style={card} aria-labelledby="chk-try">
+        <h3 id="chk-try" style={h3}>Try it {dirty && <span style={{ ...muted, fontWeight: 400 }}>(on the unsaved form)</span>}</h3>
+        {tryError && <p role="alert" style={{ fontSize: 13 }}>{tryError}</p>}
+        {!r && !tryError && <p style={muted}>{lines.length === 0 ? "Add products first." : "Working it out…"}</p>}
+        {r && tryResult && (
+          <dl style={{ fontSize: 13, display: "grid", gap: 4 }}>
+            <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Normal total</dt><dd>{fmtKes(r.normalTotal)}</dd></div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Percent applied</dt><dd>{r.percent}%{r.cappedByLimit ? ` (cut to the limit of ${tryResult.largestPercent}%)` : ""}</dd></div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Discount</dt><dd>{fmtKes(r.discount)}</dd></div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 15 }}><dt>Customer pays</dt><dd>{fmtKes(r.totalToPay)}</dd></div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Can be sold now</dt><dd>{r.sellable ? "Yes" : "No, a product is out of stock"}</dd></div>
+            {r.lines.filter((l) => l.noDiscountReason).map((l) => (
+              <div key={`${l.comboItemId ?? ""}${l.productId}`} style={{ fontSize: 12, color: "#b45309" }}>
+                {form.items.find((i) => i.primary.productId === l.productId)?.primary.productName ?? "A line"} gets no discount: {noDiscountText(l.noDiscountReason)}
+              </div>
+            ))}
+          </dl>
+        )}
+        {(combo.warnings ?? []).length > 0 && (
+          <div role="alert" data-testid="combo-warnings" style={{ marginTop: 10, fontSize: 12.5, borderLeft: "4px solid #b45309", paddingLeft: 8 }}>
+            <strong>Warnings</strong>
+            <ul style={{ paddingLeft: 16, listStyle: "disc" }}>{(combo.warnings ?? []).map((w) => <li key={w}>{w}</li>)}</ul>
+          </div>
+        )}
+      </section>
+
+      <section style={card} aria-labelledby="chk-on">
+        <h3 id="chk-on" style={h3}>Switch on</h3>
+        <ul style={{ margin: "0 0 10px", padding: 0, listStyle: "none", display: "grid", gap: 4, fontSize: 13 }}>
+          {checks.map((c) => (
+            <li key={c.text} style={{ display: "flex", gap: 8 }}>
+              <span aria-hidden="true" style={{ color: c.ok ? "var(--admin-accent)" : "var(--admin-clay)", fontWeight: 800 }}>{c.ok ? "✓" : "✕"}</span>
+              <span>{c.text}<span className="sr-only">{c.ok ? ": done" : ": not yet"}</span></span>
+            </li>
+          ))}
+        </ul>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button type="button" className="admin-btn admin-btn-primary" disabled={busy || combo.status === "ON" || dirty} onClick={() => void setStatus("ON")}>Switch ON</button>
+          <button type="button" className="admin-btn admin-btn-ghost" disabled={busy || combo.status !== "ON"} onClick={() => void setStatus("OFF")}>Switch OFF</button>
+          <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>Now {combo.status}</span>
+        </div>
+        {statusError && <p role="alert" style={{ marginTop: 8, fontSize: 13, color: "var(--admin-clay)" }}>Not switched ON: {statusError}</p>}
+        <details style={{ marginTop: 12, fontSize: 12 }}>
+          <summary style={{ cursor: "pointer" }}>Change record ({changes.length})</summary>
+          <ul style={{ maxHeight: 160, overflow: "auto", marginTop: 4 }}>
+            {changes.length === 0 && <li>Nothing yet.</li>}
+            {changes.map((c) => (
+              <li key={c.id} style={{ padding: "4px 0", borderBottom: "1px solid var(--admin-border)" }}>
+                <strong>{c.what}</strong> · {new Date(c.at).toLocaleString()}
+              </li>
+            ))}
+          </ul>
+        </details>
+      </section>
+    </div>
   );
 }
 
