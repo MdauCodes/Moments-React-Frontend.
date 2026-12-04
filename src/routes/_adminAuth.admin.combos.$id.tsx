@@ -462,7 +462,7 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
             placeholder="For example: on a café counter, morning light" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
           <button type="button" className="admin-btn admin-btn-primary" style={{ marginTop: 8 }} disabled={busy != null || dirty}
             onClick={() => void act("make", () => adminComboApi.makePicture(comboId, prompt), "A new picture is ready to check.")}>
-            {busy === "make" ? "Making it… (can take a minute)" : "Generate"}
+            {busy === "make" ? "Making it… (can take a minute)" : "Make with AI"}
           </button>
         </section>
         <section style={card} aria-labelledby="pic-up">
