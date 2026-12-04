@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bannerBadge, bannerHeadline, bannerStyleOf, bannerTheme, furthestStep, insideView, pictureFileProblem,
+  bannerBadge, bannerHeadline, bannerStyleOf, bannerTheme, furthestStep, insideView, pictureFileProblem, pictureRefusalText,
   previewFromItems, stepProblems, swapsText, type StepInput,
 } from "./combos";
 
@@ -92,5 +92,13 @@ describe("staff steps", () => {
     expect(pictureFileProblem({ type: "image/png", size: 1000 })).toBeNull();
     expect(pictureFileProblem({ type: "image/gif", size: 1000 })).toMatch(/PNG/);
     expect(pictureFileProblem({ type: "image/webp", size: 9 * 1024 * 1024 })).toMatch(/8 MB/);
+  });
+  it("a store refusal of a picture is shown in its own words, without raw JSON", () => {
+    expect(pictureRefusalText(400, "Only PNG, JPEG or WebP pictures can be uploaded.")).toBe("Only PNG, JPEG or WebP pictures can be uploaded.");
+    expect(pictureRefusalText(400, 'The picture could not be made: Gemini rejected the request (HTTP 403): {\n  "error": {}\n}'))
+      .toBe("The picture could not be made: Gemini rejected the request (HTTP 403)");
+    expect(pictureRefusalText(500, "boom")).toBeNull();
+    expect(pictureRefusalText(401, "expired")).toBeNull();
+    expect(pictureRefusalText(undefined, "network")).toBeNull();
   });
 });

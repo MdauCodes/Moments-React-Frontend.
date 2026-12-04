@@ -500,6 +500,21 @@ export function furthestStep(f: StepInput): number {
   return COMBO_STEPS.length - 1;
 }
 
+/**
+ * The words to show staff when the store refuses a picture (a 4xx other than sign-in or permission),
+ * or null when it is not a refusal (then the usual error report is right). The store's own sentence is kept;
+ * anything it passed on from Gemini after the first line or a "{" is cut, so staff never see raw JSON.
+ */
+export function pictureRefusalText(status: number | undefined, message: string): string | null {
+  if (status == null || status < 400 || status >= 500 || status === 401 || status === 403) return null;
+  let m = (message || "").split("\n")[0];
+  const brace = m.indexOf("{");
+  if (brace > 0) m = m.slice(0, brace);
+  m = m.replace(/[\s:(]+$/, "").trim();
+  if (m.length > 200) m = `${m.slice(0, 197)}…`;
+  return m || "The store refused the picture.";
+}
+
 export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 export const PICTURE_MAX_BYTES = 8 * 1024 * 1024;
 

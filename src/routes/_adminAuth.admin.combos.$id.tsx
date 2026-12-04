@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { reportAdminError } from "@/lib/adminErrorToast";
+import { ApiError } from "@/services/adminApi";
 import { ProductPicker } from "@/components/admin/combos/ProductPicker";
 import { ComboStepBar } from "@/components/admin/combos/ComboStepBar";
 import { ComboBanner } from "@/components/combos/ComboBanner";
@@ -11,7 +12,7 @@ import {
 } from "@/services/adminComboApi";
 import {
   BANNER_LIMITS, BANNER_STYLES, BANNER_STYLE_LABEL, COMBO_SIZES, COMBO_STEPS, MAX_REPLACEMENTS, PICTURE_TYPES, SIZE_LABEL,
-  addReplacement, bannerStyleOf, bannerTheme, fmtKes, fromLocalInput, furthestStep, noDiscountText, packLabel, pictureFileProblem,
+  addReplacement, bannerStyleOf, bannerTheme, fmtKes, fromLocalInput, furthestStep, noDiscountText, packLabel, pictureFileProblem, pictureRefusalText,
   stepProblems, toLocalInput,
   type BannerStyle, type ComboCard, type ComboPriceResult, type ComboSize, type PickedProduct, type StepInput,
 } from "@/lib/combos";
@@ -133,10 +134,12 @@ function AdminComboEditPage() {
   }, [id, isNew, loadExtras, reloadCombo]);
   useEffect(() => { void load(); }, [load]);
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
+  // A change to the form answers the last "cannot go on" message, so it is cleared (it stayed on screen before).
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); setProblems([]); };
   const setItem = (i: number, patch: Partial<FormItem>) => {
     setForm((f) => ({ ...f, items: f.items.map((x, n) => (n === i ? { ...x, ...patch } : x)) }));
     setDirty(true);
+    setProblems([]);
   };
 
   const stepInput: StepInput = {
@@ -445,10 +448,18 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
   const [file, setFile] = useState<File | null>(null);
   const [fileProblem, setFileProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // The store's refusal, shown under the button that was pressed (a refused file or no AI set up is not a bug to forward).
+  const [refused, setRefused] = useState<{ key: string; text: string } | null>(null);
 
   async function act(key: string, fn: () => Promise<unknown>, ok: string) {
     setBusy(key);
-    try { await fn(); toast.success(ok); await after(); } catch (e) { reportAdminError(e, "The picture action failed"); } finally { setBusy(null); }
+    setRefused(null);
+    try {
+      await fn(); toast.success(ok); await after();
+    } catch (e) {
+      const text = e instanceof ApiError ? pictureRefusalText(e.status, e.message) : null;
+      if (text) { setRefused({ key, text }); toast.error(text); } else reportAdminError(e, "The picture action failed");
+    } finally { setBusy(null); }
   }
 
   return (
@@ -464,6 +475,7 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
             onClick={() => void act("make", () => adminComboApi.makePicture(comboId, prompt), "A new picture is ready to check.")}>
             {busy === "make" ? "Making it… (can take a minute)" : "Make with AI"}
           </button>
+          {refused?.key === "make" && <p role="alert" style={{ fontSize: 12, color: "var(--admin-clay)", marginTop: 4 }}>Not made: {refused.text}</p>}
         </section>
         <section style={card} aria-labelledby="pic-up">
           <h3 id="pic-up" style={h3}>Upload a picture</h3>
@@ -471,6 +483,7 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
           <input type="file" accept={PICTURE_TYPES.join(",")} aria-label="Picture file" style={{ fontSize: 12 }} onChange={(e) => {
             const f = e.target.files?.[0] ?? null;
             setFile(f);
+            setRefused(null);
             setFileProblem(f ? pictureFileProblem(f) : null);
           }} />
           {fileProblem && <p role="alert" style={{ fontSize: 12, color: "var(--admin-clay)", marginTop: 4 }}>{fileProblem}</p>}
@@ -478,6 +491,7 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
             onClick={() => file && void act("upload", () => adminComboApi.uploadPicture(comboId, file), "Uploaded and approved.")}>
             {busy === "upload" ? "Uploading…" : "Upload"}
           </button>
+          {refused?.key === "upload" && <p role="alert" style={{ fontSize: 12, color: "var(--admin-clay)", marginTop: 4 }}>Not uploaded: {refused.text}</p>}
         </section>
       </div>
       <div>

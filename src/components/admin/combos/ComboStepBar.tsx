@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { COMBO_STEPS } from "@/lib/combos";
 
 interface Props {
@@ -11,19 +12,32 @@ interface Props {
 
 /** The bar across the top of the combo screen. */
 export function ComboStepBar({ current, reachable, mode, onGo }: Props) {
+  // Tabs: the arrow keys, Home and End move between sections (the usual keys for a tab list).
+  function onKeyDown(e: KeyboardEvent<HTMLOListElement>) {
+    if (mode !== "tabs") return;
+    const last = Math.min(reachable, COMBO_STEPS.length - 1);
+    const to = e.key === "ArrowRight" ? (current + 1 > last ? 0 : current + 1)
+      : e.key === "ArrowLeft" ? (current - 1 < 0 ? last : current - 1)
+      : e.key === "Home" ? 0 : e.key === "End" ? last : null;
+    if (to == null) return;
+    e.preventDefault();
+    onGo(to);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")[to]?.focus();
+  }
   return (
     <nav aria-label={mode === "tabs" ? "Combo sections" : "Combo steps"} className="combo-stepbar">
-      <ol role={mode === "tabs" ? "tablist" : undefined} style={{ display: "flex", gap: 6, margin: 0, padding: 0, listStyle: "none", overflowX: "auto" }}>
+      <ol role={mode === "tabs" ? "tablist" : undefined} onKeyDown={onKeyDown} style={{ display: "flex", gap: 6, margin: 0, padding: 0, listStyle: "none", overflowX: "auto" }}>
         {COMBO_STEPS.map((s, i) => {
           const done = mode === "steps" && i < current;
           const active = i === current;
           const locked = i > reachable;
           return (
-            <li key={s.id} style={{ flex: "1 1 0", minWidth: 120 }}>
+            <li key={s.id} role={mode === "tabs" ? "presentation" : undefined} style={{ flex: "1 1 0", minWidth: 120 }}>
               <button
                 type="button"
                 role={mode === "tabs" ? "tab" : undefined}
                 aria-selected={mode === "tabs" ? active : undefined}
+                tabIndex={mode === "tabs" && !active ? -1 : undefined}
                 aria-current={mode === "steps" && active ? "step" : undefined}
                 disabled={locked}
                 onClick={() => onGo(i)}
