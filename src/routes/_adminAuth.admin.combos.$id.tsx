@@ -6,16 +6,18 @@ import { reportAdminError } from "@/lib/adminErrorToast";
 import { ApiError } from "@/services/adminApi";
 import { ProductPicker } from "@/components/admin/combos/ProductPicker";
 import { ComboStepBar } from "@/components/admin/combos/ComboStepBar";
-import { ComboBanner } from "@/components/combos/ComboBanner";
+import { BannerLivePreview } from "@/components/admin/combos/BannerLivePreview";
+import { LookPanel } from "@/components/admin/combos/LookPanel";
 import {
   adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody, type NeverDiscounted,
 } from "@/services/adminComboApi";
 import {
-  BANNER_LIMITS, BANNER_STYLES, BANNER_STYLE_LABEL, COMBO_SIZES, COMBO_STEPS, MAX_REPLACEMENTS, PICTURE_TYPES, SIZE_LABEL,
-  addReplacement, bannerStyleOf, bannerTheme, fmtKes, fromLocalInput, furthestStep, noDiscountText, packLabel, pictureFileProblem, pictureRefusalText,
+  BANNER_LIMITS, COMBO_SIZES, COMBO_STEPS, MAX_REPLACEMENTS, PICTURE_TYPES, SIZE_LABEL,
+  addReplacement, fmtKes, fromLocalInput, furthestStep, noDiscountText, packLabel, pictureFileProblem, pictureRefusalText,
   stepProblems, toLocalInput,
-  type BannerStyle, type ComboCard, type ComboPriceResult, type ComboSize, type PickedProduct, type StepInput,
+  type ComboCard, type ComboPriceResult, type ComboSize, type PickedProduct, type StepInput,
 } from "@/lib/combos";
+import { DEFAULT_BUTTON_TEXT, LEGACY_STYLE, presetLook, resolveLook, type ComboLook } from "@/lib/comboLook";
 
 interface FormItem {
   /** The slot's id once saved: sent back so a re-save keeps the slot. */
@@ -28,12 +30,12 @@ interface FormItem {
 interface Form {
   name: string; description: string; businessKindId: string; size: ComboSize; percentOff: string;
   startsAt: string; endsAt: string; hidden: boolean; items: FormItem[];
-  headline: string; tagline: string; badgeText: string; bannerStyle: BannerStyle;
+  headline: string; tagline: string; badgeText: string; buttonText: string; look: ComboLook;
 }
 
 const EMPTY: Form = {
   name: "", description: "", businessKindId: "", size: "SMALL", percentOff: "10", startsAt: "", endsAt: "", hidden: false, items: [],
-  headline: "", tagline: "", badgeText: "", bannerStyle: "BOLD",
+  headline: "", tagline: "", badgeText: "", buttonText: "", look: presetLook("BOLD"),
 };
 
 const packKey = (r: { productId: string; packQuantity?: number | null }) => `${r.productId}:${r.packQuantity ?? 1}`;
@@ -42,7 +44,8 @@ function fromCombo(c: AdminCombo): Form {
   return {
     name: c.name, description: c.description ?? "", businessKindId: c.businessKindId ?? "", size: c.size, percentOff: String(c.percentOff),
     startsAt: toLocalInput(c.startsAt), endsAt: toLocalInput(c.endsAt), hidden: !!c.hidden,
-    headline: c.headline ?? "", tagline: c.tagline ?? "", badgeText: c.badgeText ?? "", bannerStyle: bannerStyleOf(c.bannerStyle),
+    headline: c.headline ?? "", tagline: c.tagline ?? "", badgeText: c.badgeText ?? "", buttonText: c.buttonText ?? "",
+    look: resolveLook(c),
     items: c.items.map((i) => ({
       id: i.id,
       primary: { productId: i.productId, productName: i.productName ?? i.productId, packQuantity: i.packQuantity ?? 1, packName: i.packName ?? null },
@@ -60,7 +63,8 @@ function toBody(f: Form): ComboSaveBody {
   return {
     name: f.name.trim(), description: f.description, businessKindId: f.businessKindId || null, size: f.size, mode: "FIXED",
     percentOff: Number(f.percentOff) || 0, startsAt: fromLocalInput(f.startsAt), endsAt: fromLocalInput(f.endsAt), hidden: f.hidden,
-    headline: orNull(f.headline), tagline: orNull(f.tagline), badgeText: orNull(f.badgeText), bannerStyle: f.bannerStyle,
+    headline: orNull(f.headline), tagline: orNull(f.tagline), badgeText: orNull(f.badgeText),
+    bannerStyle: LEGACY_STYLE[f.look.preset ?? "BOLD"], bannerLook: f.look, buttonText: orNull(f.buttonText),
     items: f.items.map((i) => ({
       id: i.id, productId: i.primary.productId, packQuantity: i.primary.packQuantity, packName: i.primary.packName, quantity: i.quantity,
       replacements: i.replacements.map((r) => ({ productId: r.productId, packQuantity: r.packQuantity, packName: r.packName })),
@@ -143,10 +147,12 @@ function AdminComboEditPage() {
   };
 
   const stepInput: StepInput = {
-    name: form.name, headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, itemCount: form.items.length,
+    name: form.name, headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, buttonText: form.buttonText, itemCount: form.items.length,
     percentOff: form.percentOff, largestPercent: combo?.largestPercent ?? null, startsAt: form.startsAt, endsAt: form.endsAt,
   };
   const reachable = wizard ? furthestStep(stepInput) : COMBO_STEPS.length - 1;
+  // Ticks: in the wizard the steps already passed; on an existing combo, the sections with nothing left to fix.
+  const done = wizard ? undefined : COMBO_STEPS.map((s, i) => i < COMBO_STEPS.length - 1 && stepProblems(s.id, stepInput).length === 0);
 
   const go = (i: number) => {
     setProblems([]);
@@ -194,7 +200,8 @@ function AdminComboEditPage() {
     id: combo?.id ?? "preview", slug: combo?.slug ?? "preview", name: form.name || "Combo name", kind: kindName, size: form.size,
     pictureUrl: livePicture?.url ?? pictures.find((p) => p.status !== "REJECTED")?.url ?? null,
     percent: Number(form.percentOff) || 0, wholeSetsInStock: null, version: combo?.version ?? 1, inStock: true,
-    headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, bannerStyle: form.bannerStyle,
+    headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, buttonText: form.buttonText,
+    bannerStyle: LEGACY_STYLE[form.look.preset ?? "BOLD"], bannerLook: form.look,
   };
   const previewItems = form.items.map((i) => ({
     name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,
@@ -212,7 +219,7 @@ function AdminComboEditPage() {
             </span>
             {combo && <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>{combo.status}</span>}
           </div>
-          <ComboStepBar current={step} reachable={reachable} mode={wizard ? "steps" : "tabs"} onGo={go} />
+          <ComboStepBar current={step} reachable={reachable} mode={wizard ? "steps" : "tabs"} onGo={go} done={done} />
         </header>
 
         <div style={{ flex: 1, overflow: "auto", padding: 16 }} role={wizard ? undefined : "tabpanel"}>
@@ -221,17 +228,21 @@ function AdminComboEditPage() {
               <strong>Needs attention:</strong> {(combo.warnings ?? []).join(" ")}
             </div>
           )}
-          {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={<ComboBanner card={previewCard} items={previewItems} variant="preview" />} />}
+          {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={<BannerLivePreview card={previewCard} items={previewItems} look={form.look} />} />}
           {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} />}
           {step === 2 && <OfferStep form={form} set={set} combo={combo} never={never} comboId={isNew ? null : id} reload={() => loadExtras(id)} />}
-          {step === 3 && combo && (
-            <PictureStep comboId={id} combo={combo} pictures={pictures} dirty={dirty} after={async () => { await reloadCombo(); await loadExtras(id); }} />
+          {step === 3 && (
+            <LookStep look={form.look} onLook={(l) => set("look", l)} preview={<BannerLivePreview card={previewCard} items={previewItems} look={form.look} />}>
+              {combo
+                ? <PictureStep comboId={id} combo={combo} pictures={pictures} dirty={dirty} after={async () => { await reloadCombo(); await loadExtras(id); }} />
+                : <p style={muted}>Save the basics first, then add a picture here.</p>}
+            </LookStep>
           )}
           {step === 4 && combo && (
             <CheckStep comboId={id} combo={combo} form={form} never={never} dirty={dirty} changes={changes}
               after={async () => { await reloadCombo(); await loadExtras(id); }} />
           )}
-          {(step === 3 || step === 4) && !combo && <p style={muted}>Save the basics first.</p>}
+          {step === 4 && !combo && <p style={muted}>Save the basics first.</p>}
         </div>
 
         <footer style={{ borderTop: "1px solid var(--admin-border)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 10, background: "var(--admin-bg)" }}>
@@ -264,13 +275,14 @@ type SetField = <K extends keyof Form>(k: K, v: Form[K]) => void;
 
 function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; kinds: BusinessKind[]; preview: ReactNode }) {
   return (
-    <div style={{ display: "grid", gap: 20, gridTemplateColumns: "minmax(0,1.15fr) minmax(280px,1fr)", alignItems: "start" }}>
+    <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start" }}>
       <div style={{ display: "grid", gap: 12 }}>
-        <Field id="c-name" label="Name (for staff and the page title)">
-          <input id="c-name" className="admin-input" value={form.name} onChange={(e) => set("name", e.target.value)} />
+        <Field id="c-name" label="Name" hint="Staff and customers see this. Say who it is for.">
+          <input id="c-name" className="admin-input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Coffee shop starter pack" />
         </Field>
-        <Field id="c-desc" label="Description">
-          <textarea id="c-desc" className="admin-textarea" style={{ minHeight: 56 }} rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} />
+        <Field id="c-desc" label="Description" hint="Shown on the combo's own page, under the banner.">
+          <textarea id="c-desc" className="admin-textarea" style={{ minHeight: 56 }} rows={2} value={form.description} onChange={(e) => set("description", e.target.value)}
+            placeholder="e.g. Everything a small café needs for its first busy week." />
         </Field>
         <div style={row2}>
           <Field id="c-kind" label="Kind of business">
@@ -292,33 +304,48 @@ function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; 
         </div>
         <div style={{ borderTop: "1px dashed var(--admin-border)", paddingTop: 10, display: "grid", gap: 10 }}>
           <strong style={{ fontSize: 13 }}>Words for the banner</strong>
-          <Field id="c-headline" label="Headline" hint={<>Big and bold. Empty: the name is used. <Counter value={form.headline} max={BANNER_LIMITS.headline} /></>}>
-            <input id="c-headline" className="admin-input" maxLength={BANNER_LIMITS.headline} value={form.headline} onChange={(e) => set("headline", e.target.value)} placeholder="Brew more, spend less" />
+          <Field id="c-headline" label="Headline" hint={<>Empty: the name is used. <Counter value={form.headline} max={BANNER_LIMITS.headline} /></>}>
+            <input id="c-headline" className="admin-input" maxLength={BANNER_LIMITS.headline} value={form.headline} onChange={(e) => set("headline", e.target.value)}
+              placeholder="e.g. Open your café with everything in one box" />
           </Field>
+          <p data-testid="headline-tips" style={{ ...muted, fontSize: 11.5, margin: "-6px 0 0", padding: "6px 8px", borderRadius: 8, background: "var(--admin-bg)" }}>
+            <strong>Tips:</strong> Short beats long: 4 to 7 words. Say the benefit, not the product list.
+          </p>
           <Field id="c-tagline" label="Selling line" hint={<Counter value={form.tagline} max={BANNER_LIMITS.tagline} />}>
-            <input id="c-tagline" className="admin-input" maxLength={BANNER_LIMITS.tagline} value={form.tagline} onChange={(e) => set("tagline", e.target.value)} placeholder="Cups, lids and sleeves for a busy week" />
+            <input id="c-tagline" className="admin-input" maxLength={BANNER_LIMITS.tagline} value={form.tagline} onChange={(e) => set("tagline", e.target.value)}
+              placeholder="e.g. 100 cups, lids, sleeves and napkins. Swap any item for one you prefer." />
           </Field>
-          <Field id="c-badge" label="Badge" hint={<>Empty: “Save X%”. <Counter value={form.badgeText} max={BANNER_LIMITS.badgeText} /></>}>
-            <input id="c-badge" className="admin-input" maxLength={BANNER_LIMITS.badgeText} value={form.badgeText} onChange={(e) => set("badgeText", e.target.value)} placeholder="Hot deal" />
-          </Field>
-          <Field label="Banner colours">
-            <div role="radiogroup" aria-label="Banner colours" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 6 }}>
-              {BANNER_STYLES.map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={form.bannerStyle === s} onClick={() => set("bannerStyle", s)}
-                  className={bannerTheme(s).root}
-                  style={{ borderRadius: 10, padding: "10px 6px", fontSize: 11.5, fontWeight: 700, cursor: "pointer",
-                    outline: form.bannerStyle === s ? "3px solid var(--admin-accent)" : "none", outlineOffset: 2, border: 0 }}>
-                  {BANNER_STYLE_LABEL[s]}
-                </button>
-              ))}
-            </div>
-          </Field>
+          <div style={row2}>
+            <Field id="c-badge" label="Badge" hint={<>Empty: “Save X%”. <Counter value={form.badgeText} max={BANNER_LIMITS.badgeText} /></>}>
+              <input id="c-badge" className="admin-input" maxLength={BANNER_LIMITS.badgeText} value={form.badgeText} onChange={(e) => set("badgeText", e.target.value)}
+                placeholder="e.g. Best for new cafés" />
+            </Field>
+            <Field id="c-button" label="Button" hint={<>Empty: “{DEFAULT_BUTTON_TEXT}”. <Counter value={form.buttonText} max={BANNER_LIMITS.buttonText} /></>}>
+              <input id="c-button" className="admin-input" maxLength={BANNER_LIMITS.buttonText} value={form.buttonText} onChange={(e) => set("buttonText", e.target.value)}
+                placeholder="e.g. Get this combo" />
+            </Field>
+          </div>
+          <p style={{ ...muted, fontSize: 11.5 }}>Colours, fonts and sizes are in step 4, Look.</p>
         </div>
       </div>
-      <div style={{ position: "sticky", top: 0 }}>
-        <p className="admin-label" style={{ marginBottom: 6 }}>Live preview</p>
-        <div style={{ maxWidth: 380 }}>{preview}</div>
+      <div style={{ position: "sticky", top: 0 }}>{preview}</div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ step 4: look
+
+function LookStep({ look, onLook, preview, children }: { look: ComboLook; onLook: (l: ComboLook) => void; preview: ReactNode; children: ReactNode }) {
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+      <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", alignItems: "start" }}>
+        <LookPanel look={look} onChange={onLook} />
+        <div style={{ position: "sticky", top: 0 }}>{preview}</div>
       </div>
+      <section aria-labelledby="look-picture" style={{ borderTop: "1px dashed var(--admin-border)", paddingTop: 14 }}>
+        <h3 id="look-picture" style={{ ...h3, fontSize: 15 }}>Picture</h3>
+        {children}
+      </section>
     </div>
   );
 }
@@ -437,7 +464,14 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
   );
 }
 
-// ------------------------------------------------------------------ step 4
+// ------------------------------------------------------------------ step 4: picture
+
+const PROMPT_EXAMPLES = [
+  "Flat lay of the items on a kraft paper table, soft daylight",
+  "On a busy café counter in the morning, warm light",
+  "Neatly stacked on a clean white shelf, bright and simple",
+  "Packed in a delivery bag on a market stall at dusk",
+];
 
 const PICTURE_STATUS_TEXT: Record<string, string> = { WAITING: "Waiting for a yes", APPROVED: "Approved", REJECTED: "Rejected" };
 
@@ -465,12 +499,21 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
   return (
     <div style={{ display: "grid", gap: 14 }}>
       {dirty && <p role="alert" style={{ ...card, padding: 8, fontSize: 12.5, borderLeft: "4px solid #b45309" }}>Save first: a picture belongs to the saved list of products.</p>}
-      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" }}>
+      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
         <section style={card} aria-labelledby="pic-ai">
           <h3 id="pic-ai" style={h3}>Write a prompt, make it with AI</h3>
           <p style={{ ...muted, marginBottom: 6 }}>Made from the products' own photos; your words are added. It waits for a yes before it shows.</p>
           <textarea className="admin-textarea" style={{ minHeight: 70 }} aria-label="Prompt for the picture" maxLength={500}
-            placeholder="For example: on a café counter, morning light" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+            placeholder="e.g. Flat lay of the items on a kraft paper table, soft daylight" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6 }} aria-label="Example prompts">
+            <span style={{ ...muted, fontSize: 11 }}>Try one:</span>
+            {PROMPT_EXAMPLES.map((ex) => (
+              <button key={ex} type="button" onClick={() => setPrompt(ex)}
+                style={{ fontSize: 11, padding: "2px 8px", borderRadius: 999, border: "1px solid var(--admin-border)", background: "var(--admin-bg)", cursor: "pointer", textAlign: "left" }}>
+                {ex}
+              </button>
+            ))}
+          </div>
           <button type="button" className="admin-btn admin-btn-primary" style={{ marginTop: 8 }} disabled={busy != null || dirty}
             onClick={() => void act("make", () => adminComboApi.makePicture(comboId, prompt), "A new picture is ready to check.")}>
             {busy === "make" ? "Making it… (can take a minute)" : "Make with AI"}

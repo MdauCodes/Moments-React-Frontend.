@@ -2,6 +2,7 @@
 // so a change in the store's API is a change in these two files.
 import { adminJson } from "@/services/adminApi";
 import type { BannerStyle, ComboPriceResult, ComboSize } from "@/lib/combos";
+import type { ComboLook } from "@/lib/comboLook";
 
 export type ComboStatus = "DRAFT" | "ON" | "OFF";
 export type PictureStatus = "WAITING" | "APPROVED" | "REJECTED";
@@ -18,6 +19,8 @@ export interface AdminCombo {
   hasWarnings?: boolean; warnings?: string[];
   /** Banner words (store V87); may be missing from an older store. */
   headline?: string | null; tagline?: string | null; badgeText?: string | null; bannerStyle?: BannerStyle | string | null;
+  /** Full banner look (JSON) and button words; missing until the store has them. */
+  bannerLook?: ComboLook | string | null; buttonText?: string | null;
 }
 export interface ComboSaveItem {
   /** The slot's id from an earlier read: keeps the slot (and the carts that hold it) when saving again. */
@@ -29,6 +32,8 @@ export interface ComboSaveBody {
   name: string; description: string; businessKindId: string | null; size: ComboSize;
   mode: "FIXED"; percentOff: number; startsAt: string | null; endsAt: string | null; hidden: boolean;
   headline: string | null; tagline: string | null; badgeText: string | null; bannerStyle: BannerStyle;
+  /** The look as an object (the store keeps it as JSON); bannerStyle stays the nearest old preset. */
+  bannerLook: ComboLook; buttonText: string | null;
   items: ComboSaveItem[];
 }
 export interface TryLineBody { comboItemId?: string | null; productId: string; packQuantity: number; quantity: number }

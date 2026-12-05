@@ -11,6 +11,10 @@ import { STAFF_ADDRESSES } from "@/config/staff";
 import { AdminEmbeddedContext } from "@/layouts/AdminLayout";
 import { adminJson } from "@/services/adminApi";
 import { COMBO_SAVED_EVENT } from "@/services/adminComboApi";
+import {
+  DEVICES, PANE_LABEL, ZOOMS, bezelFor, canRotate, deviceById, deviceView, hidePane, isFolded, layoutForKey, readDeviceChoice, readLayout,
+  saveDeviceChoice, saveLayout, widenPane, type DeviceChoice, type PaneId, type PaneLayout,
+} from "@/lib/comboTestView";
 
 const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos.index"));
 const AdminComboEditPage = lazy(() => import("@/routes/_adminAuth.admin.combos.$id"));
@@ -66,6 +70,67 @@ function StaffSide() {
   );
 }
 
+function useBoxSize(ref: React.RefObject<HTMLElement | null>): { width: number; height: number } {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setBox({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return box;
+}
+
+const STAGE_PAD = 16;
+
+/** The customer page at a device's true size, scaled to fit the pane, inside a device frame. */
+function DeviceStage({ src, frameKey, choice }: { src: string; frameKey: number; choice: DeviceChoice }) {
+  const stage = useRef<HTMLDivElement>(null);
+  const box = useBoxSize(stage);
+  const device = deviceById(choice.device);
+  const fit = device.kind === "fit";
+  const view = deviceView(device, choice.rotated, choice.zoom, {
+    width: Math.max(0, box.width - (fit ? 0 : STAGE_PAD * 2)),
+    height: Math.max(0, box.height - (fit ? 0 : STAGE_PAD * 2 + 22)),
+  });
+  const bezel = bezelFor(device.kind);
+  const radius = device.kind === "phone" ? 44 : device.kind === "tablet" ? 30 : 12;
+  return (
+    <div ref={stage} className="relative min-h-0 flex-1 overflow-auto bg-[#ece6da]" data-testid="device-stage">
+      {fit ? (
+        <iframe key={frameKey} title="Customer side" src={src} className="block h-full w-full border-0 bg-white" />
+      ) : (
+        <div className="flex min-h-full min-w-full flex-col items-center" style={{ padding: STAGE_PAD, width: "max-content" }}>
+          <div style={{ margin: "0 auto", width: view.outerWidth, height: view.outerHeight }}>
+            <div
+              data-testid="device-frame"
+              style={{
+                width: view.width + bezel * 2, height: view.height + bezel * 2, padding: bezel, borderRadius: radius,
+                background: "#15171a", boxShadow: "0 18px 40px -14px rgba(0,0,0,.45), inset 0 0 0 2px #3a3d42",
+                transform: `scale(${view.scale})`, transformOrigin: "top left",
+              }}
+            >
+              <iframe
+                key={frameKey}
+                title="Customer side"
+                src={src}
+                width={view.width}
+                height={view.height}
+                style={{ display: "block", border: 0, background: "white", borderRadius: Math.max(0, radius - bezel), width: view.width, height: view.height }}
+              />
+            </div>
+          </div>
+          <p className="mt-2 text-center text-[12px] font-medium text-[#4a5249]" data-testid="device-caption">{device.label}: {view.caption}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CustomerSide({ path, onGo, frameKey, src, onReload }: {
   path: string;
   onGo: (p: string) => void;
@@ -74,11 +139,14 @@ function CustomerSide({ path, onGo, frameKey, src, onReload }: {
   onReload: () => void;
 }) {
   const [typed, setTyped] = useState(path);
+  const [choice, setChoice] = useState<DeviceChoice>(() => readDeviceChoice());
   useEffect(() => setTyped(path), [path]);
+  useEffect(() => saveDeviceChoice(choice), [choice]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     onGo(customerPath(typed));
   };
+  const device = deviceById(choice.device);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <form onSubmit={submit} className="flex flex-wrap items-center gap-1.5 border-b border-[#e6e0d4] bg-white p-2 text-[13px]">
@@ -95,8 +163,46 @@ function CustomerSide({ path, onGo, frameKey, src, onReload }: {
         <button type="submit" className="rounded-[4px] border px-2 py-1">Go</button>
         <button type="button" className="rounded-[4px] border bg-[#1f6b45] px-2 py-1 text-white" onClick={onReload}>Reload</button>
       </form>
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e6e0d4] bg-[#fbf9f4] px-2 py-1.5 text-[12.5px]">
+        <label htmlFor="ct-device" className="sr-only">Device</label>
+        <select
+          id="ct-device"
+          value={choice.device}
+          onChange={(e) => setChoice((c) => ({ ...c, device: deviceById(e.target.value).id }))}
+          className="h-7 rounded-[4px] border bg-white px-1"
+        >
+          {DEVICES.map((d) => (
+            <option key={d.id} value={d.id}>{d.kind === "fit" ? d.label : `${d.label} (${d.width} x ${d.height})`}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="rounded-[4px] border bg-white px-2 py-0.5 disabled:opacity-40"
+          disabled={!canRotate(device)}
+          aria-pressed={choice.rotated}
+          onClick={() => setChoice((c) => ({ ...c, rotated: !c.rotated }))}
+          title="Turn the device"
+        >
+          Rotate
+        </button>
+        <span className="ml-1 text-[#5b6259]">Zoom</span>
+        <div role="group" aria-label="Zoom" className="flex gap-0.5">
+          {ZOOMS.map((z) => (
+            <button
+              key={String(z)}
+              type="button"
+              aria-pressed={choice.zoom === z}
+              disabled={device.kind === "fit"}
+              onClick={() => setChoice((c) => ({ ...c, zoom: z }))}
+              className={`rounded-[4px] border px-1.5 py-0.5 disabled:opacity-40 ${choice.zoom === z ? "bg-[#1f6b45] text-white" : "bg-white"}`}
+            >
+              {z === "fit" ? "Fit" : `${z}%`}
+            </button>
+          ))}
+        </div>
+      </div>
       {src ? (
-        <iframe key={frameKey} title="Customer side" src={src} className="min-h-0 w-full flex-1 border-0 bg-white" />
+        <DeviceStage src={src} frameKey={frameKey} choice={choice} />
       ) : (
         <p role="status" className="p-3 text-[13px]">Opening the test shop…</p>
       )}
@@ -104,14 +210,61 @@ function CustomerSide({ path, onGo, frameKey, src, onReload }: {
   );
 }
 
-/** /combos-test (test staff site): customer side and staff side of combos, side by side. */
+function PaneHeader({ id, layout, setLayout }: { id: PaneId; layout: PaneLayout; setLayout: (l: PaneLayout) => void }) {
+  const name = PANE_LABEL[id];
+  const key = id === "customer" ? "1" : "2";
+  const btn = "rounded-[4px] border bg-white px-2 py-0.5 text-[12px] hover:bg-[#f3efe6]";
+  return (
+    <div className="hidden items-center gap-1.5 border-b border-[#e6e0d4] bg-[#f6f2e9] px-2 py-1 md:flex">
+      <h2 className="mr-auto text-[13px] font-semibold">{name}</h2>
+      {layout !== id && (
+        <button type="button" className={btn} onClick={() => setLayout(widenPane(id))} aria-label={`Widen ${name.toLowerCase()}`} title={`Widen (Ctrl+${key})`}>
+          Widen
+        </button>
+      )}
+      <button type="button" className={btn} onClick={() => setLayout(hidePane(id))} aria-label={`Hide ${name.toLowerCase()}`} title={`Hide (Ctrl+${key === "1" ? "2" : "1"})`}>
+        Hide
+      </button>
+      {layout !== "both" && (
+        <button type="button" className={btn} onClick={() => setLayout("both")} title="Side by side (Ctrl+0)">
+          Side by side
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A folded pane: a slim bar with its name; pressing it brings both panes back side by side. */
+function FoldedBar({ id, onOpen }: { id: PaneId; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Show ${PANE_LABEL[id].toLowerCase()}`}
+      title={`Show ${PANE_LABEL[id].toLowerCase()} (Ctrl+0)`}
+      className="hidden h-full w-full flex-col items-center gap-2 bg-[#f6f2e9] py-3 text-[12.5px] font-semibold text-[#17241c] hover:bg-[#efe8da] md:flex"
+      data-testid={`folded-${id}`}
+    >
+      <span aria-hidden="true">{id === "customer" ? "›" : "‹"}</span>
+      <span style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>{PANE_LABEL[id]}</span>
+    </button>
+  );
+}
+
+/** /combos-test (test staff site): customer side and staff side of combos, half each, either can be widened. */
 export default function CombosTestPage() {
   const [path, setPath] = useState("/deals");
   const [frameKey, setFrameKey] = useState(0);
   const [src, setSrc] = useState<string | null>(null);
   const [side, setSide] = useState<"customer" | "staff">("staff");
+  const [layout, setLayoutState] = useState<PaneLayout>(() => readLayout());
   const pathRef = useRef(path);
   pathRef.current = path;
+
+  const setLayout = useCallback((l: PaneLayout) => {
+    setLayoutState(l);
+    saveLayout(l);
+  }, []);
 
   const load = useCallback(async (p: string) => {
     const url = await frameUrl(p);
@@ -131,9 +284,27 @@ export default function CombosTestPage() {
     return () => window.removeEventListener(COMBO_SAVED_EVENT, onSaved);
   }, [load]);
 
+  // Ctrl+1, Ctrl+2, Ctrl+0 (or Alt with the same numbers).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const l = layoutForKey(e);
+      if (!l) return;
+      e.preventDefault();
+      setLayout(l);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setLayout]);
+
   const go = (p: string) => {
     setPath(p);
     void load(p);
+  };
+
+  const paneClass = (id: PaneId) => {
+    const folded = isFolded(layout, id);
+    const width = folded ? "md:w-10 md:flex-none" : layout === "both" ? "md:w-1/2 md:flex-none" : "md:min-w-0 md:flex-1";
+    return `${side === id ? "flex" : "hidden"} min-h-0 flex-1 flex-col md:flex ${width}`;
   };
 
   return (
@@ -154,13 +325,29 @@ export default function CombosTestPage() {
           </button>
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <section aria-label="Customer side" className={`${side === "customer" ? "flex" : "hidden"} min-h-0 flex-1 flex-col md:flex md:w-1/2 md:border-r md:border-[#e6e0d4]`}>
-          <CustomerSide path={path} onGo={go} frameKey={frameKey} src={src} onReload={() => void load(path)} />
-        </section>
-        <section aria-label="Staff side" className={`${side === "staff" ? "block" : "hidden"} min-h-0 flex-1 overflow-y-auto md:block md:w-1/2`}>
-          <StaffSide />
-        </section>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row" data-layout={layout}>
+        {(["customer", "staff"] as const).map((id) => {
+          const folded = isFolded(layout, id);
+          return (
+            <section
+              key={id}
+              aria-label={PANE_LABEL[id]}
+              data-folded={folded || undefined}
+              className={`${paneClass(id)} ${id === "customer" ? "md:border-r md:border-[#e6e0d4]" : ""}`}
+            >
+              {folded && <FoldedBar id={id} onOpen={() => setLayout("both")} />}
+              {/* Folded panes stay mounted (hidden), so unsaved staff edits and the customer page survive. */}
+              <div className={`flex min-h-0 flex-1 flex-col ${folded ? "md:hidden" : ""}`}>
+                <PaneHeader id={id} layout={layout} setLayout={setLayout} />
+                {id === "customer" ? (
+                  <CustomerSide path={path} onGo={go} frameKey={frameKey} src={src} onReload={() => void load(path)} />
+                ) : (
+                  <div className="min-h-0 flex-1 overflow-y-auto"><StaffSide /></div>
+                )}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </div>
   );

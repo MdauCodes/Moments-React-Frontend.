@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMBO_STEPS, PICTURE_MAX_BYTES, furthestStep, pictureFileProblem, stepProblems, type StepInput } from "@/lib/combos";
+import { COMBO_STEPS, PICTURE_MAX_BYTES, furthestStep, pictureFileProblem, stepLabelMode, stepProblems, type StepInput } from "@/lib/combos";
 
 const ok: StepInput = {
   name: "Cafe starter", headline: "", tagline: "", badgeText: "", itemCount: 2,
@@ -8,7 +8,7 @@ const ok: StepInput = {
 
 describe("combo steps", () => {
   it("has the five steps in order", () => {
-    expect(COMBO_STEPS.map((s) => s.id)).toEqual(["basics", "products", "offer", "picture", "check"]);
+    expect(COMBO_STEPS.map((s) => s.id)).toEqual(["basics", "products", "offer", "look", "check"]);
   });
 
   it("basics needs a name and keeps banner words within their limits", () => {
@@ -34,8 +34,8 @@ describe("combo steps", () => {
     expect(stepProblems("offer", { ...ok, startsAt: "2026-12-10T10:00", endsAt: "2026-12-11T10:00" })).toEqual([]);
   });
 
-  it("picture and check have no required fields", () => {
-    expect(stepProblems("picture", { ...ok, name: "" })).toEqual([]);
+  it("look and check have no required fields", () => {
+    expect(stepProblems("look", { ...ok, name: "" })).toEqual([]);
     expect(stepProblems("check", { ...ok, name: "" })).toEqual([]);
   });
 
@@ -57,5 +57,23 @@ describe("picture upload checks", () => {
     expect(pictureFileProblem({ type: "application/pdf", size: 1000 })).not.toBeNull();
     expect(pictureFileProblem({ type: "image/png", size: PICTURE_MAX_BYTES + 1 })).toMatch(/8 MB/);
     expect(pictureFileProblem({ type: "image/jpeg", size: 0 })).toMatch(/empty/);
+  });
+});
+
+describe("step bar fits its width", () => {
+  it("whole names when wide, short names in the middle, numbers when narrow", () => {
+    expect(stepLabelMode(1200, 5)).toBe("full");
+    expect(stepLabelMode(700, 5)).toBe("short");
+    expect(stepLabelMode(380, 5)).toBe("numbers");
+  });
+  it("not measured yet: whole names", () => {
+    expect(stepLabelMode(0, 5)).toBe("full");
+  });
+  it("every step has a short name no longer than its whole name", () => {
+    for (const s of COMBO_STEPS) expect(s.short.length).toBeLessThanOrEqual(s.label.length);
+  });
+  it("button words longer than 24 stop the first step", () => {
+    expect(stepProblems("basics", { ...ok, buttonText: "x".repeat(24) })).toEqual([]);
+    expect(stepProblems("basics", { ...ok, buttonText: "x".repeat(25) })).toHaveLength(1);
   });
 });

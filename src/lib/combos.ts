@@ -1,3 +1,5 @@
+import type { ComboLook } from "@/lib/comboLook";
+
 // Combos: shapes the store sends, and small pure helpers. The browser never works out a price:
 // every money figure shown comes from the server's answer. These helpers only group, filter,
 // swap a line and read an answer.
@@ -28,6 +30,10 @@ export interface ComboCard {
   tagline?: string | null;
   badgeText?: string | null;
   bannerStyle?: BannerStyle | string | null;
+  /** The full banner look (store V87, JSON). Missing on an older store: the banner falls back to bannerStyle. */
+  bannerLook?: ComboLook | string | null;
+  /** The button's words, at most 24; empty means "Get this combo". */
+  buttonText?: string | null;
   /** Every slot, so the list shows without opening the combo. */
   itemsPreview?: ComboItemPreview[] | null;
 }
@@ -449,22 +455,38 @@ export function previewFromItems(items: ReadonlyArray<Pick<ComboItemView, "produ
 
 // ---------------------------------------------------------------- staff steps
 
-export const BANNER_LIMITS = { headline: 60, tagline: 140, badgeText: 24 } as const;
+export const BANNER_LIMITS = { headline: 60, tagline: 140, badgeText: 24, buttonText: 24 } as const;
 
-export type ComboStepId = "basics" | "products" | "offer" | "picture" | "check";
-export const COMBO_STEPS: ReadonlyArray<{ id: ComboStepId; label: string }> = [
-  { id: "basics", label: "Basics" },
-  { id: "products", label: "Products" },
-  { id: "offer", label: "Offer and dates" },
-  { id: "picture", label: "Picture" },
-  { id: "check", label: "Check and switch on" },
+export type ComboStepId = "basics" | "products" | "offer" | "look" | "check";
+export const COMBO_STEPS: ReadonlyArray<{ id: ComboStepId; label: string; short: string }> = [
+  { id: "basics", label: "Basics", short: "Basics" },
+  { id: "products", label: "Products and replacements", short: "Products" },
+  { id: "offer", label: "Offer and dates", short: "Offer" },
+  { id: "look", label: "Look", short: "Look" },
+  { id: "check", label: "Check and switch on", short: "Check" },
 ];
+
+export type StepLabelMode = "full" | "short" | "numbers";
+
+/**
+ * How much of each step's name fits a bar `width` px wide with `count` steps, so the bar never needs a scrollbar:
+ * whole names, short names, or only the numbers. A bar not measured yet (0) shows whole names.
+ */
+export function stepLabelMode(width: number, count: number = COMBO_STEPS.length): StepLabelMode {
+  if (!(width > 0) || count <= 0) return "full";
+  const each = width / count;
+  if (each >= 190) return "full";
+  if (each >= 92) return "short";
+  return "numbers";
+}
 
 export interface StepInput {
   name: string;
   headline: string;
   tagline: string;
   badgeText: string;
+  /** The button's words; optional so older callers still type check. */
+  buttonText?: string;
   itemCount: number;
   percentOff: string | number;
   /** Null until the store has said (a combo not saved yet). */
@@ -481,6 +503,7 @@ export function stepProblems(step: ComboStepId, f: StepInput): string[] {
     if (f.headline.length > BANNER_LIMITS.headline) out.push(`The headline is longer than ${BANNER_LIMITS.headline} letters.`);
     if (f.tagline.length > BANNER_LIMITS.tagline) out.push(`The selling line is longer than ${BANNER_LIMITS.tagline} letters.`);
     if (f.badgeText.length > BANNER_LIMITS.badgeText) out.push(`The badge is longer than ${BANNER_LIMITS.badgeText} letters.`);
+    if ((f.buttonText ?? "").length > BANNER_LIMITS.buttonText) out.push(`The button words are longer than ${BANNER_LIMITS.buttonText} letters.`);
   } else if (step === "products") {
     if (f.itemCount < 2) out.push("A combo needs at least two products.");
   } else if (step === "offer") {
