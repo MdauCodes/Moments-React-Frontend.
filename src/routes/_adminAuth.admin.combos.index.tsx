@@ -4,6 +4,7 @@ import { AdminLayout } from "@/layouts/AdminLayout";
 import { reportAdminError } from "@/lib/adminErrorToast";
 import { adminComboApi, type AdminCombo } from "@/services/adminComboApi";
 import { SIZE_LABEL } from "@/lib/combos";
+import { ComboHostTools } from "@/components/admin/combos/ComboHostTools";
 
 function dateText(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" }) : "none";
@@ -34,6 +35,7 @@ function AdminCombosIndexPage() {
   return (
     <AdminLayout title="Combos" actionLabel="New combo" onAction={() => navigate("/admin/combos/new")} onReload={load}>
       <div className="admin-page-stack">
+        <ComboHostTools onChanged={() => void load()} />
         <div className="admin-panel" data-admin-table-scroll>
           <table className="admin-table">
             <thead>

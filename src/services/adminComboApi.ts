@@ -50,6 +50,11 @@ export interface BusinessKindBody { name: string; industryId?: string | null; po
 export interface ComboLimits { largestPercent: number; updatedBy: string | null; updatedAt: string | null }
 export interface NeverDiscounted { id: string; comboId: string | null; productId: string; productName: string; addedBy: string | null; addedAt: string }
 export interface ProductTier { id: string; collectionName: string; quantity: number }
+/** A combo on the test store, as the live store sees it. liveComboId is set once it has been brought. */
+export type FromTestStatus = "READY" | "MISSING" | "ALREADY_MOVED";
+export interface FromTestCombo { testId: string; name: string; pictureUrl: string | null; status: FromTestStatus; missing: string[]; liveComboId: string | null }
+export interface FromTestResult { testId: string; ok: boolean; liveComboId: string | null; message: string | null }
+export interface TestCatalogueRefresh { created: number; updated: number; skipped: number; skippedReasons: string[] }
 
 const j = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const put = (body: unknown): RequestInit => ({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -93,6 +98,12 @@ export const adminComboApi = {
   neverList: (comboId?: string) => adminJson<NeverDiscounted[]>(`/api/v1/admin/combo-never-discounted${comboId ? `?comboId=${comboId}` : ""}`),
   neverAdd: (productId: string, comboId?: string | null) => saved(adminJson<NeverDiscounted>("/api/v1/admin/combo-never-discounted", j({ productId, comboId: comboId ?? null }))),
   neverRemove: (id: string) => saved(adminJson<void>(`/api/v1/admin/combo-never-discounted/${id}`, { method: "DELETE" })),
+  /** Live store only: combos on the test store and whether each can be brought here. */
+  fromTestList: () => adminJson<FromTestCombo[]>("/api/v1/admin/combos/from-test"),
+  /** Live store only: copies the chosen test combos here; they arrive switched off. */
+  fromTestBring: (testIds: string[]) => saved(adminJson<FromTestResult[]>("/api/v1/admin/combos/from-test", j({ testIds }))),
+  /** Test store only: copies the live products into the test store again. */
+  refreshTestCatalogue: () => adminJson<TestCatalogueRefresh>("/api/v1/admin/test-catalogue/refresh", { method: "POST" }),
   /** Pack sizes a product is sold in (for picking a pack). */
   async productTiers(productId: string): Promise<ProductTier[]> {
     const p = await adminJson<{ pricingTiers?: ProductTier[] }>(`/api/v1/admin/products/${productId}`);
