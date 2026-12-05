@@ -17,18 +17,19 @@
 // no frontend release. The auth cookie is still SameSite=None (app.auth.cookie-samesite on the
 // production backend); now that this host is same-site with the storefront, Lax is enough, so flip
 // it back once the move has settled — None is the weaker setting.
-const PROD_API_BASE = "https://store-api.momentspackaging.com";
-const STAGING_API_BASE = "https://api-staging.momentspackaging.com";
+//
+// Test hosts (5 Dec 2026): shop-test.momentspackaging.com, staff-test.momentspackaging.com and any other
+// momentspackaging.com host whose first label ends in "-test" use the TEST store
+// (store-test.momentspackaging.com). Every other momentspackaging.com host keeps the live store exactly
+// as before. The rule lives in src/lib/apiHost.ts (unit-tested there).
+import { apiBaseFor } from "@/lib/apiHost";
 
-function isProductionHost(): boolean {
-  if (typeof window === "undefined") return false;
-  const host = window.location.hostname;
-  return host === "momentspackaging.com" || host.endsWith(".momentspackaging.com");
-}
+export { isProductionHost, isTestHost, PROD_API_BASE, TEST_API_BASE } from "@/lib/apiHost";
 
-export const API_BASE = isProductionHost()
-  ? PROD_API_BASE
-  : import.meta.env.VITE_API_BASE || STAGING_API_BASE;
+export const API_BASE = apiBaseFor(
+  typeof window === "undefined" ? undefined : window.location.hostname,
+  import.meta.env.VITE_API_BASE as string | undefined,
+);
 
 // Backwards-compatible aliases — existing modules import these.
 export const API_BASE_URL = API_BASE;

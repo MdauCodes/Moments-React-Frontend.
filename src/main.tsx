@@ -2,7 +2,7 @@ import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import App from "./App";
-import { inStaffMode } from "./config/staff";
+import { inStaffMode, testStaffShowsApp } from "./config/staff";
 import { startMustReload } from "./lib/mustReload";
 
 // Must reload (owner, 20 Nov 2026): before anything calls the store, so every call says which build it is.
@@ -25,12 +25,13 @@ window.addEventListener("vite:preloadError", (event) => {
   window.location.reload();
 });
 
-// Staff site (staff.* host, or VITE_APP_MODE=staff): only the small StaffApp, loaded on demand.
+// Staff site (staff.* host, or VITE_APP_MODE=staff): only the small StaffApp, loaded on demand. The test staff site
+// (staff-test.*) serves its /admin pages with the full app, against the test store; the live staff site never does.
 const StaffApp = lazy(() => import("./staff/StaffApp"));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {inStaffMode() ? (
+    {inStaffMode() && !testStaffShowsApp(window.location.hostname, window.location.pathname) ? (
       <Suspense fallback={null}>
         <StaffApp />
       </Suspense>
