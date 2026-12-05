@@ -73,7 +73,6 @@ describe("combos test page", () => {
       </BrowserRouter>,
     );
     expect(screen.getByText("Combos test: customer side | staff side")).toBeTruthy();
-    expect(screen.getByText(/made-up data/)).toBeTruthy();
     await waitFor(() =>
       expect(frame().src).toMatch(
         /^https:\/\/shop-test\.momentspackaging\.com\/auth\/test-pass#code=K\w+&next=%2Fdeals$/,
@@ -181,12 +180,12 @@ describe("combos test page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Type a name" }));
     expect(layout()).toBe("both");
     expect(await screen.findByTestId("draft-preview")).toBeTruthy();
-    expect(screen.getByTestId("banner-live-preview")).toBeTruthy();
+    expect(screen.getByTestId("draft-card")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show the card" }).getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: "Show the phone page" }));
     expect(screen.getByTestId("draft-phone-page")).toBeTruthy();
-    expect(screen.queryByTestId("banner-live-preview")).toBeNull();
+    expect(screen.queryByTestId("draft-card")).toBeNull();
     expect(window.localStorage.getItem("mpk_combos_test_draft_view")).toBe("phone");
 
     // The real test shop sits behind a button, and the way back is one too.

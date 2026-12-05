@@ -272,8 +272,8 @@ export const AdminEmbeddedContext = createContext(false);
 function EmbeddedAdminLayout({ title, actionLabel, onAction, onReload, children }: AdminLayoutProps) {
   return (
     <div className="admin-shell" style={{ display: "flex", flexDirection: "column", minHeight: "100%" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderBottom: "1px solid var(--admin-border, rgba(0,0,0,0.08))" }}>
-        <h2 style={{ fontSize: 15, fontWeight: 650, margin: 0, flex: 1 }}>{title}</h2>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 10px", borderBottom: "1px solid var(--admin-border, rgba(0,0,0,0.08))" }}>
+        <h2 style={{ fontSize: 13.5, fontWeight: 650, margin: 0, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</h2>
         {onReload && (
           <button type="button" className="admin-btn admin-btn-ghost" onClick={() => void onReload()}>
             Reload

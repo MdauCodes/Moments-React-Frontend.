@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Suspense, lazy, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   MemoryRouter,
   Navigate,
@@ -10,7 +10,7 @@ import {
 import { STAFF_ADDRESSES } from "@/config/staff";
 import { AdminEmbeddedContext } from "@/layouts/AdminLayout";
 import { adminJson } from "@/services/adminApi";
-import { ComboDraftPreview } from "@/components/admin/combos/ComboDraftPreview";
+import { ComboDraftPreview, DraftToolbar } from "@/components/admin/combos/ComboDraftPreview";
 import { ComboDraftPreviewProvider, type ComboDraft } from "@/lib/comboDraftPreview";
 import { COMBO_SAVED_EVENT } from "@/services/adminComboApi";
 import {
@@ -137,14 +137,12 @@ function DeviceStage({ src, frameKey, choice }: { src: string; frameKey: number;
   );
 }
 
-function CustomerSide({ path, onGo, frameKey, src, onReload, onBackToPreview }: {
+function CustomerSide({ path, onGo, frameKey, src, onReload }: {
   path: string;
   onGo: (p: string) => void;
   frameKey: number;
   src: string | null;
   onReload: () => void;
-  /** Given while a combo is open: the way back to the live preview. */
-  onBackToPreview?: () => void;
 }) {
   const [typed, setTyped] = useState(path);
   const [choice, setChoice] = useState<DeviceChoice>(() => readDeviceChoice());
@@ -157,11 +155,6 @@ function CustomerSide({ path, onGo, frameKey, src, onReload, onBackToPreview }: 
   const device = deviceById(choice.device);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {onBackToPreview && (
-        <div className="border-b border-[#e6e0d4] bg-white p-2">
-          <button type="button" className="rounded-[4px] border bg-white px-2 py-1 text-[13px]" onClick={onBackToPreview}>Back to the live preview</button>
-        </div>
-      )}
       <form onSubmit={submit} className="flex flex-wrap items-center gap-1.5 border-b border-[#e6e0d4] bg-white p-2 text-[13px]">
         <button type="button" className="rounded-[4px] border px-2 py-1" onClick={() => onGo("/deals")}>/deals</button>
         <button type="button" className="rounded-[4px] border px-2 py-1" onClick={() => onGo("/combos")}>/combos</button>
@@ -223,13 +216,14 @@ function CustomerSide({ path, onGo, frameKey, src, onReload, onBackToPreview }: 
   );
 }
 
-function PaneHeader({ id, layout, setLayout }: { id: PaneId; layout: PaneLayout; setLayout: (l: PaneLayout) => void }) {
+function PaneHeader({ id, layout, setLayout, children }: { id: PaneId; layout: PaneLayout; setLayout: (l: PaneLayout) => void; children?: ReactNode }) {
   const name = PANE_LABEL[id];
   const key = id === "customer" ? "1" : "2";
-  const btn = "rounded-[4px] border bg-white px-2 py-0.5 text-[12px] hover:bg-[#f3efe6]";
+  const btn = "hidden rounded-[4px] border bg-white px-2 py-0.5 text-[12px] hover:bg-[#f3efe6] md:inline-block";
   return (
-    <div className="hidden items-center gap-1.5 border-b border-[#e6e0d4] bg-[#f6f2e9] px-2 py-1 md:flex">
-      <h2 className="mr-auto text-[13px] font-semibold">{name}</h2>
+    <div className={`${children ? "flex" : "hidden md:flex"} flex-wrap items-center gap-1.5 border-b border-[#e6e0d4] bg-[#f6f2e9] px-2 py-0.5`}>
+      <h2 className="mr-1 text-[13px] font-semibold md:mr-2">{name}</h2>
+      <div className="mr-auto flex flex-wrap items-center gap-1.5">{children}</div>
       {layout !== id && (
         <button type="button" className={btn} onClick={() => setLayout(widenPane(id))} aria-label={`Widen ${name.toLowerCase()}`} title={`Widen (Ctrl+${key})`}>
           Widen
@@ -336,22 +330,17 @@ export default function CombosTestPage() {
 
   return (
     <div className="flex h-dvh flex-col bg-[#faf7f0] text-[#17241c]">
-      <header className="border-b border-[#e6e0d4] bg-white px-3 py-2">
-        <h1 className="text-[15px] font-semibold">Combos test: customer side | staff side</h1>
-        <p className="mt-1 rounded-[4px] border border-yellow-300 bg-yellow-50 px-2 py-1 text-[12.5px] text-yellow-900">
-          Test platform: made-up data, nothing here touches real customers
-        </p>
-        <div className="mt-2 flex gap-1.5 md:hidden" role="group" aria-label="Show side">
-          <button type="button" aria-pressed={side === "customer"} onClick={() => setSide("customer")}
-            className={`flex-1 rounded-[4px] border px-2 py-1 text-[13px] ${side === "customer" ? "bg-[#1f6b45] text-white" : "bg-white"}`}>
-            Customer side
-          </button>
-          <button type="button" aria-pressed={side === "staff"} onClick={() => setSide("staff")}
-            className={`flex-1 rounded-[4px] border px-2 py-1 text-[13px] ${side === "staff" ? "bg-[#1f6b45] text-white" : "bg-white"}`}>
-            Staff side
-          </button>
-        </div>
-      </header>
+      <h1 className="sr-only">Combos test: customer side | staff side</h1>
+      <div className="flex gap-1.5 border-b border-[#e6e0d4] bg-white p-1.5 md:hidden" role="group" aria-label="Show side">
+        <button type="button" aria-pressed={side === "customer"} onClick={() => setSide("customer")}
+          className={`flex-1 rounded-[4px] border px-2 py-1 text-[13px] ${side === "customer" ? "bg-[#1f6b45] text-white" : "bg-white"}`}>
+          Customer side
+        </button>
+        <button type="button" aria-pressed={side === "staff"} onClick={() => setSide("staff")}
+          className={`flex-1 rounded-[4px] border px-2 py-1 text-[13px] ${side === "staff" ? "bg-[#1f6b45] text-white" : "bg-white"}`}>
+          Staff side
+        </button>
+      </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row" data-layout={shown}>
         {(["customer", "staff"] as const).map((id) => {
           const folded = isFolded(shown, id);
@@ -365,13 +354,16 @@ export default function CombosTestPage() {
               {folded && <FoldedBar id={id} onOpen={() => setLayout("both")} />}
               {/* Folded panes stay mounted (hidden), so unsaved staff edits and the customer page survive. */}
               <div className={`flex min-h-0 flex-1 flex-col ${folded ? "md:hidden" : ""}`}>
-                <PaneHeader id={id} layout={shown} setLayout={setLayout} />
+                <PaneHeader id={id} layout={shown} setLayout={setLayout}>
+                  {id === "customer" && hasPreview && (realShop
+                    ? <button type="button" className="rounded-[4px] border bg-white px-2 py-0.5 text-[12px]" onClick={() => setRealShop(false)}>Back to the live preview</button>
+                    : <DraftToolbar view={draftView} onView={setDraftView} onRealShop={() => setRealShop(true)} />)}
+                </PaneHeader>
                 {id === "customer" ? (
                   draft && hasPreview && !realShop ? (
-                    <ComboDraftPreview draft={draft} view={draftView} onView={setDraftView} onRealShop={() => setRealShop(true)} />
+                    <ComboDraftPreview draft={draft} view={draftView} />
                   ) : (
-                    <CustomerSide path={path} onGo={go} frameKey={frameKey} src={src} onReload={() => void load(path)}
-                      onBackToPreview={hasPreview ? () => setRealShop(false) : undefined} />
+                    <CustomerSide path={path} onGo={go} frameKey={frameKey} src={src} onReload={() => void load(path)} />
                   )
                 ) : (
                   <div className="min-h-0 flex-1 overflow-y-auto [&>.admin-shell]:h-full"><StaffSide onDraft={setDraft} /></div>

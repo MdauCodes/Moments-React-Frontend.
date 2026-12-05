@@ -232,18 +232,22 @@ function AdminComboEditPage() {
   const pad = embedded ? 10 : 16;
 
   return (
-    <AdminLayout title={isNew ? "New combo" : combo?.name ?? "Combo"} onReload={load}>
+    <AdminLayout
+      title={embedded ? `${isNew ? "New combo" : combo?.name ?? "Combo"} · ${wizard ? `step ${step + 1} of ${COMBO_STEPS.length}` : `version ${combo?.version ?? ""}`}${combo ? ` · ${combo.status}` : ""}` : isNew ? "New combo" : combo?.name ?? "Combo"}
+      onReload={load}
+      actionLabel={embedded ? "All combos" : undefined}
+      onAction={embedded ? () => navigate("/admin/combos") : undefined}>
       <div className="admin-panel" style={embedded
         ? { display: "flex", flexDirection: "column" }
         : { display: "flex", flexDirection: "column", height: "calc(100dvh - 140px)", minHeight: 540, overflow: "hidden" }}>
         <header style={{ background: "var(--admin-sidebar, var(--forest))", padding: embedded ? "6px 10px" : "10px 12px", display: "grid", gap: embedded ? 4 : 8 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, color: "var(--cream)" }}>
+          {!embedded && <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, color: "var(--cream)" }}>
             <span style={{ fontSize: 12, opacity: 0.85 }}>
               <Link to="/admin/combos" style={{ textDecoration: "underline", color: "inherit" }}>All combos</Link>
               {" · "}{wizard ? `New combo, step ${step + 1} of ${COMBO_STEPS.length}` : `Editing · version ${combo?.version ?? ""}`}
             </span>
             {combo && <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>{combo.status}</span>}
-          </div>
+          </div>}
           <ComboStepBar current={step} reachable={reachable} mode={wizard ? "steps" : "tabs"} onGo={go} done={done} />
         </header>
 

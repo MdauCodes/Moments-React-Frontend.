@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ComboBanner } from "@/components/combos/ComboBanner";
 import { ComboInsideList } from "@/components/combos/ComboInsideList";
-import { BannerLivePreview, Scaled } from "@/components/admin/combos/BannerLivePreview";
 import { adminComboApi } from "@/services/adminComboApi";
 import { fmtKes, fmtPercent, noDiscountText, type ComboPriceResult } from "@/lib/combos";
 import { lookParts } from "@/lib/comboLook";
@@ -9,6 +8,42 @@ import type { ComboDraft } from "@/lib/comboDraftPreview";
 import type { DraftView } from "@/lib/comboTestView";
 
 const PHONE_WIDTH = 390;
+
+/**
+ * Draws its children at their own width and shrinks them (never grows them) until they fit the box this sits in, both
+ * across and down, so the whole thing shows without scrolling. Only a picture: nothing in it can be pressed.
+ */
+function FitBox({ width, children }: { width: number; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ scale: 1, w: width, h: 0 });
+  useEffect(() => {
+    const b = box.current;
+    const n = inner.current;
+    if (!b || !n) return;
+    const measure = () => {
+      const h = n.offsetHeight;
+      const s = Math.min(1, b.clientWidth / width, h > 0 && b.clientHeight > 0 ? b.clientHeight / h : 1);
+      const scale = Number.isFinite(s) && s > 0 ? Math.max(0.3, s) : 1;
+      setSize({ scale, w: width * scale, h: h * scale });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(b);
+    ro.observe(n);
+    return () => ro.disconnect();
+  }, [width]);
+  return (
+    <div ref={box} className="flex h-full w-full items-start justify-center overflow-auto p-2">
+      <div style={{ width: size.w, height: size.h || undefined, flex: "none" }}>
+        <div ref={inner} aria-hidden="true" style={{ width, transform: `scale(${size.scale})`, transformOrigin: "top left", pointerEvents: "none", userSelect: "none" }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** What the price check says about the draft (saved combos only), worked out a moment after the last change. */
 function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: string | null } {
@@ -36,7 +71,7 @@ function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: 
   return { result, note };
 }
 
-/** The combo's own customer page, drawn from the draft in a phone frame. Only a picture: nothing in it can be pressed. */
+/** The combo's own customer page, drawn from the draft in a phone frame. */
 function PhonePage({ draft }: { draft: ComboDraft }) {
   const { result, note } = useDraftPrice(draft);
   const parts = lookParts(draft.look);
@@ -44,10 +79,10 @@ function PhonePage({ draft }: { draft: ComboDraft }) {
     ? { ...draft.card, price: result.totalToPay, saving: result.saving, percent: result.percent, startingNormalTotal: result.normalTotal }
     : draft.card;
   return (
-    <div className="flex justify-center" data-testid="draft-phone-page">
-      <div style={{ width: "100%", maxWidth: PHONE_WIDTH + 24, padding: 12, borderRadius: 44, background: "#15171a", boxShadow: "0 18px 40px -14px rgba(0,0,0,.45), inset 0 0 0 2px #3a3d42" }}>
-        <div style={{ borderRadius: 32, overflow: "hidden", background: "#faf7f0" }}>
-          <Scaled width={PHONE_WIDTH}>
+    <div data-testid="draft-phone-page" className="h-full">
+      <FitBox width={PHONE_WIDTH + 24}>
+        <div style={{ width: PHONE_WIDTH + 24, padding: 12, borderRadius: 44, background: "#15171a", boxShadow: "0 18px 40px -14px rgba(0,0,0,.45), inset 0 0 0 2px #3a3d42" }}>
+          <div style={{ borderRadius: 32, overflow: "hidden", background: "#faf7f0" }}>
             <div style={{ padding: 20, background: "#faf7f0", color: "#17241c", display: "grid", gap: 14 }}>
               <p style={{ fontSize: 13, color: "#2f6f4e" }}>← All deals</p>
               <ComboBanner card={card} items={draft.items} variant="header" look={draft.look} device="phone" />
@@ -79,35 +114,46 @@ function PhonePage({ draft }: { draft: ComboDraft }) {
                 <div style={{ marginTop: 14, borderRadius: 999, background: "#1f6b45", color: "white", textAlign: "center", padding: "12px 0", fontSize: 14, fontWeight: 600 }}>Add to cart</div>
               </div>
             </div>
-          </Scaled>
+          </div>
         </div>
-      </div>
+      </FitBox>
     </div>
   );
 }
 
-/** The left pane while a combo is open on the staff side: the draft, drawn live, as the card or as its own phone page. */
-export function ComboDraftPreview({ draft, view, onView, onRealShop }: {
-  draft: ComboDraft; view: DraftView; onView: (v: DraftView) => void; onRealShop: () => void;
-}) {
-  const btn = (on: boolean) => `rounded-[4px] border px-2 py-1 text-[13px] ${on ? "bg-[#1f6b45] text-white" : "bg-white"}`;
+/** The combo's card as the shop list shows it, whole in the pane. */
+function CardView({ draft }: { draft: ComboDraft }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="draft-preview">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e6e0d4] bg-white p-2">
-        <div role="group" aria-label="Preview view" className="flex gap-1">
-          <button type="button" aria-pressed={view === "card"} className={btn(view === "card")} onClick={() => onView("card")}>Show the card</button>
-          <button type="button" aria-pressed={view === "phone"} className={btn(view === "phone")} onClick={() => onView("phone")}>Show the phone page</button>
+    <div data-testid="draft-card" className="h-full">
+      <FitBox width={PHONE_WIDTH}>
+        <div style={{ width: PHONE_WIDTH, padding: 12, background: "#faf7f0", borderRadius: 14 }}>
+          <ComboBanner card={draft.card} items={draft.items} variant="preview" look={draft.look} device="phone" />
         </div>
-        <button type="button" className="ml-auto rounded-[4px] border bg-white px-2 py-1 text-[13px]" onClick={onRealShop}>Open the real test shop</button>
+      </FitBox>
+    </div>
+  );
+}
+
+/** The buttons for the customer pane's toolbar while a combo is open: switch the view, or open the real test shop. */
+export function DraftToolbar({ view, onView, onRealShop }: { view: DraftView; onView: (v: DraftView) => void; onRealShop: () => void }) {
+  const btn = (on: boolean) => `rounded-[4px] border px-2 py-0.5 text-[12px] ${on ? "bg-[#1f6b45] text-white" : "bg-white"}`;
+  const tip = "Live preview of this combo, as you type. Nothing is saved until you press Save.";
+  return (
+    <>
+      <div role="group" aria-label="Preview view" className="flex gap-1">
+        <button type="button" title={tip} aria-pressed={view === "card"} className={btn(view === "card")} onClick={() => onView("card")}>Show the card</button>
+        <button type="button" title={tip} aria-pressed={view === "phone"} className={btn(view === "phone")} onClick={() => onView("phone")}>Show the phone page</button>
       </div>
-      <p className="border-b border-[#e6e0d4] bg-[#fbf9f4] px-2 py-1 text-[12.5px] text-[#5b6259]">
-        Live preview of this combo, as you type. Nothing is saved until you press Save.
-      </p>
-      <div className="min-h-0 flex-1 overflow-auto bg-[#ece6da] p-3">
-        {view === "card"
-          ? <BannerLivePreview card={draft.card} items={draft.items} look={draft.look} />
-          : <PhonePage draft={draft} />}
-      </div>
+      <button type="button" className="rounded-[4px] border bg-white px-2 py-0.5 text-[12px]" onClick={onRealShop}>Open the real test shop</button>
+    </>
+  );
+}
+
+/** The left pane while a combo is open on the staff side: the draft, drawn live and whole, as the card or as its own phone page. */
+export function ComboDraftPreview({ draft, view }: { draft: ComboDraft; view: DraftView }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-hidden bg-[#ece6da]" data-testid="draft-preview">
+      {view === "card" ? <CardView draft={draft} /> : <PhonePage draft={draft} />}
     </div>
   );
 }
