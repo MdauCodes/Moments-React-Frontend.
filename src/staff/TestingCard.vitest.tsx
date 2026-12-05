@@ -67,11 +67,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Testing card", () => {
-  it("is hidden without permission", async () => {
+  it("is shown for every role, even without the test permission", async () => {
     signIn({ permissions: ["PERM_ORDERS_VIEW"], staffRoleName: "SALES" });
     render(<StaffApp />);
     await screen.findByText("Where to?");
-    expect(screen.queryByText("Testing")).toBeNull();
+    expect(await screen.findByText("Testing")).toBeTruthy();
   });
 
   it("is shown for SUPER_ADMIN", async () => {
@@ -171,12 +171,11 @@ describe("?go= deep link to a test page", () => {
   }
 
   // (jsdom's location is a fixed copy here, so the move to /choose itself cannot be seen: check nothing was handed over.)
-  it("signed in without test permission: no hand-over (goes to the chooser)", async () => {
+  it("signed in with any role: the hand-over still happens", async () => {
     signIn({ permissions: ["PERM_ORDERS_VIEW"] }, undefined, "/?go=test-shop");
     render(<StaffApp />);
     await new Promise((r) => setTimeout(r, 50));
-    expect(api.handoffWithRefresh).not.toHaveBeenCalled();
-    expect(assign).not.toHaveBeenCalled();
+    expect(api.handoffWithRefresh).toHaveBeenCalled();
   });
 
   it("an unknown target is ignored (chooser as now)", async () => {

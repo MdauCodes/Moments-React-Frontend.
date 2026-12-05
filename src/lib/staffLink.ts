@@ -306,19 +306,11 @@ function normPerm(p: string): string {
 }
 
 /**
- * Show the Testing card? Only for PERM_TEST_PLATFORM or SUPER_ADMIN (permission list, role names
- * on the user, or the staff role name, whichever the sign-in answer carries).
+ * Show the Testing card? Yes for every signed-in staff member, whatever their role (owner, 05 Dec 2026).
+ * The store hands out test codes to all staff too. The arguments stay so callers need no change.
  */
-export function testingCardOpen(
-  permissions: readonly string[] | undefined | null,
-  roles?: readonly string[] | null,
-  staffRoleName?: string | null,
-): boolean {
-  const all = [...(permissions ?? []), ...(roles ?? []), ...(staffRoleName ? [staffRoleName] : [])];
-  return all.some((p) => {
-    const n = normPerm(String(p));
-    return n === "TEST_PLATFORM" || n === "SUPER_ADMIN";
-  });
+export function testingCardOpen(..._signInDetails: unknown[]): boolean {
+  return true;
 }
 
 /** CRM tile: Core's /auth/me answer. 401/403, a missing role or role NONE means faded. */
