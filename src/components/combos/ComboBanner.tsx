@@ -132,7 +132,9 @@ export function ComboBanner({ card: c, items, variant = "card", listOpen, classN
     lineHeight: hFont.lineHeight,
     color: look.colors.headline,
     overflowWrap: "anywhere",
-    ...(look.headlineCaps ? { textTransform: "uppercase", letterSpacing: "0.02em" } : {}),
+    // Serif faces read best a touch tight; the sans and poster faces keep their own spacing.
+    letterSpacing: look.headlineCaps ? "0.02em" : look.fonts.headline === "fraunces" || look.fonts.headline === "playfair" ? "-0.01em" : undefined,
+    ...(look.headlineCaps ? { textTransform: "uppercase" } : {}),
   };
   const priceStyle: CSSProperties = { ...parts.price, fontFamily: hFont.family, fontWeight: fontWeightFor(look.fonts.headline, 800), fontSize: sizePx(look, "price", device, big), lineHeight: 1.1 };
   const buttonStyle: CSSProperties = { ...parts.button, fontFamily: bodyFamily, fontSize: sizePx(look, "button", device), fontWeight: 700 };
@@ -181,7 +183,7 @@ export function ComboBanner({ card: c, items, variant = "card", listOpen, classN
           {c.kind && <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={parts.chip}>{c.kind}</span>}
           <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={parts.chip}>{SIZE_LABEL[c.size] ?? c.size}</span>
         </div>
-        <Title ref={titleRef} className="w-full tracking-tight" style={headlineStyle} data-testid="banner-headline">
+        <Title ref={titleRef} className="w-full" style={headlineStyle} data-testid="banner-headline">
           {header || preview ? headline : <Link to={href} className="hover:underline focus-visible:underline">{headline}</Link>}
         </Title>
         {headline !== c.name && <p className="-mt-2 text-xs font-semibold uppercase tracking-[0.14em]" style={parts.sub}>{c.name}</p>}
