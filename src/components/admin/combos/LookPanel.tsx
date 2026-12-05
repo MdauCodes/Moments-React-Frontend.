@@ -1,4 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { AdvancedFold } from "@/components/admin/combos/AdvancedFold";
 import { ColorField } from "@/components/admin/combos/ColorField";
 import {
   FONTS, FONT_KEYS, GRADIENT_DIRS, GRADIENT_DIR_LABEL, PRESETS, PRESET_KEYS, PRESET_LABEL, SIZE_GROUPS, SIZE_GROUP_LABEL, SIZE_STEPS,
@@ -107,6 +108,16 @@ export function LookPanel({ look, onChange }: Props) {
         </div>
       </section>
 
+      <section style={section} aria-labelledby="look-words">
+        <h4 id="look-words" style={h4}>Words and picture</h4>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12, fontWeight: 600, minWidth: 74 }}>Alignment</span>
+          <Segmented<LookAlign> label="Alignment" value={look.align} options={["left", "center"]} render={(a) => (a === "left" ? "Left" : "Centre")}
+            onChange={(a) => update((l) => { l.align = a; })} />
+        </div>
+      </section>
+
+      <AdvancedFold>
       <section style={section} aria-labelledby="look-fonts">
         <h4 id="look-fonts" style={h4}>Fonts</h4>
         <p style={{ ...hint, fontWeight: 600, color: "var(--admin-text)" }}>Headline</p>
@@ -187,12 +198,7 @@ export function LookPanel({ look, onChange }: Props) {
       </section>
 
       <section style={section} aria-labelledby="look-place">
-        <h4 id="look-place" style={h4}>Words and picture</h4>
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, fontWeight: 600, minWidth: 74 }}>Alignment</span>
-          <Segmented<LookAlign> label="Alignment" value={look.align} options={["left", "center"]} render={(a) => (a === "left" ? "Left" : "Centre")}
-            onChange={(a) => update((l) => { l.align = a; })} />
-        </div>
+        <h4 id="look-place" style={h4}>Shade</h4>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontSize: 12, fontWeight: 600, minWidth: 74 }}>Shade</span>
           <Segmented<LookShade> label="Shade behind words" value={look.shade} options={["none", "light", "strong"]}
@@ -227,6 +233,7 @@ export function LookPanel({ look, onChange }: Props) {
           </div>
         )}
       </section>
+      </AdvancedFold>
     </div>
   );
 }

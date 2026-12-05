@@ -19,15 +19,28 @@ vi.mock("@/routes/_adminAuth.admin.combos.index", () => ({
 }));
 vi.mock("@/routes/_adminAuth.admin.combos.$id", async () => {
   const { COMBO_SAVED_EVENT } = await import("@/services/adminComboApi");
+  const { ComboDraftPreviewContext } = await import("@/lib/comboDraftPreview");
+  const { presetLook } = await import("@/lib/comboLook");
+  const { useContext } = await import("react");
   return {
-    default: () => (
+    default: () => {
+      const sink = useContext(ComboDraftPreviewContext);
+      const draft = (name: string) => ({
+        comboId: null, description: "A starter box", look: presetLook("BOLD"), percentOff: 10, neverIds: [], lines: [],
+        items: name ? [{ name: "Paper cup", packName: null, quantity: 2, replacementCount: 1 }] : [],
+        card: { id: "p", slug: "p", name, kind: null, size: "SMALL" as const, pictureUrl: null, wholeSetsInStock: null, version: 1, inStock: true, percent: 10 },
+      });
+      return (
       <div>
         <p>STAFF EDITOR</p>
+        <button type="button" onClick={() => sink?.publish(draft("Cafe pack"))}>Type a name</button>
+        <button type="button" onClick={() => sink?.publish(draft(""))}>Clear the name</button>
         <button type="button" onClick={() => window.dispatchEvent(new Event(COMBO_SAVED_EVENT))}>
           Save
         </button>
       </div>
-    ),
+      );
+    },
   };
 });
 
@@ -104,6 +117,10 @@ describe("combos test page", () => {
     );
     const panes = () => view.container.querySelector("[data-layout]") as HTMLElement;
     const pane = (name: string) => screen.getByRole("region", { name });
+    // Nothing to preview: the customer side folds by itself, the staff side has the width.
+    expect(panes().dataset.layout).toBe("staff");
+    fireEvent.click(await screen.findByText("Open c1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Type a name" }));
     expect(panes().dataset.layout).toBe("both");
     expect(pane("Customer side").className).toContain("md:w-1/2");
     expect(pane("Staff side").className).toContain("md:w-1/2");
@@ -113,7 +130,10 @@ describe("combos test page", () => {
     expect(pane("Staff side").dataset.folded).toBe("true");
     expect(window.localStorage.getItem("mpk_combos_test_layout")).toBe("customer");
     // The staff side stays mounted while folded (unsaved edits survive).
-    expect(await screen.findByText("STAFF COMBOS LIST")).toBeTruthy();
+    expect(await screen.findByText("STAFF EDITOR")).toBeTruthy();
+
+    // A layout picked by hand is not changed when the preview goes away.
+    expect(panes().dataset.layout).toBe("customer");
 
     fireEvent.click(screen.getByRole("button", { name: "Show staff side" }));
     expect(panes().dataset.layout).toBe("both");
@@ -129,6 +149,8 @@ describe("combos test page", () => {
     fireEvent.keyDown(window, { key: "0", ctrlKey: true });
     expect(panes().dataset.layout).toBe("both");
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Clear the name" }));
+    expect(panes().dataset.layout).toBe("customer");
     view.unmount();
 
     // Opened again: the last layout is back.
@@ -138,6 +160,54 @@ describe("combos test page", () => {
       </BrowserRouter>,
     );
     expect((document.querySelector("[data-layout]") as HTMLElement).dataset.layout).toBe("customer");
+  });
+
+  it("live preview: card and phone page switch (remembered), auto fold, real shop behind a button", async () => {
+    window.history.replaceState(null, "", "/combos-test");
+    const view = render(
+      <BrowserRouter>
+        <CombosTestPage />
+      </BrowserRouter>,
+    );
+    const layout = () => (view.container.querySelector("[data-layout]") as HTMLElement).dataset.layout;
+    // Combos list: nothing to preview, customer side folded, staff has the width.
+    expect(layout()).toBe("staff");
+    expect(screen.queryByTestId("draft-preview")).toBeNull();
+    fireEvent.click(await screen.findByText("Open c1"));
+    expect(await screen.findByText("STAFF EDITOR")).toBeTruthy();
+    expect(layout()).toBe("staff");
+
+    // Something to show: the pane opens by itself, with the card first.
+    fireEvent.click(screen.getByRole("button", { name: "Type a name" }));
+    expect(layout()).toBe("both");
+    expect(await screen.findByTestId("draft-preview")).toBeTruthy();
+    expect(screen.getByTestId("banner-live-preview")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show the card" }).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the phone page" }));
+    expect(screen.getByTestId("draft-phone-page")).toBeTruthy();
+    expect(screen.queryByTestId("banner-live-preview")).toBeNull();
+    expect(window.localStorage.getItem("mpk_combos_test_draft_view")).toBe("phone");
+
+    // The real test shop sits behind a button, and the way back is one too.
+    fireEvent.click(screen.getByRole("button", { name: "Open the real test shop" }));
+    expect(screen.queryByTestId("draft-preview")).toBeNull();
+    await waitFor(() => expect(frame().src).toMatch(/test-pass/));
+    fireEvent.click(screen.getByRole("button", { name: "Back to the live preview" }));
+    expect(screen.getByTestId("draft-phone-page")).toBeTruthy();
+
+    // No name and no products: it folds again by itself.
+    fireEvent.click(screen.getByRole("button", { name: "Clear the name" }));
+    expect(layout()).toBe("staff");
+    view.unmount();
+    render(
+      <BrowserRouter>
+        <CombosTestPage />
+      </BrowserRouter>,
+    );
+    fireEvent.click(await screen.findByText("Open c1"));
+    fireEvent.click(await screen.findByRole("button", { name: "Type a name" }));
+    expect(screen.getByRole("button", { name: "Show the phone page" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("customer side: device picker with true sizes, rotate, zoom and a caption; the choice is kept", async () => {

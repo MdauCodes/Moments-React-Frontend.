@@ -64,7 +64,7 @@ export function ProductPicker({ label, withPack, onPick }: Props) {
         </div>
       ) : (
         <>
-          <input className="admin-input" style={{ marginTop: 6 }} placeholder="Type at least 2 letters of the product name" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="admin-input" style={{ marginTop: 6 }} placeholder="Type 2 letters of a product" value={q} onChange={(e) => setQ(e.target.value)} />
           {results.length > 0 && (
             <ul className="admin-panel" style={{ marginTop: 4, maxHeight: 220, overflow: "auto" }}>
               {results.map((p) => (

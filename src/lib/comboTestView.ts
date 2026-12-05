@@ -156,3 +156,38 @@ export function saveDeviceChoice(c: DeviceChoice): void {
     /* storage blocked */
   }
 }
+
+// ---------------------------------------------------------------- the left pane: live preview or the real shop
+
+/** "card": the combo's banner as in the shop list. "phone": the combo's own page in a phone. */
+export type DraftView = "card" | "phone";
+const DRAFT_VIEW_KEY = "mpk_combos_test_draft_view";
+
+export function readDraftView(): DraftView {
+  try {
+    return window.localStorage.getItem(DRAFT_VIEW_KEY) === "phone" ? "phone" : "card";
+  } catch {
+    return "card";
+  }
+}
+
+export function saveDraftView(v: DraftView): void {
+  try {
+    window.localStorage.setItem(DRAFT_VIEW_KEY, v);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Something to preview: a name or at least one product. */
+export function hasSomethingToShow(d: { card: { name: string }; items: readonly unknown[] } | null): boolean {
+  return !!d && (d.card.name.trim() !== "" || d.items.length > 0);
+}
+
+/**
+ * The layout actually drawn. Only the default "both" folds by itself (the customer side folds while there is nothing
+ * to preview, unless the person opened it); a layout picked by hand is never changed.
+ */
+export function effectiveLayout(layout: PaneLayout, hasPreview: boolean, openedByHand: boolean): PaneLayout {
+  return layout === "both" && !hasPreview && !openedByHand ? "staff" : layout;
+}

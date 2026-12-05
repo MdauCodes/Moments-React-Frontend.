@@ -13,7 +13,18 @@ function Harness() {
   return <LookPanel look={look} onChange={setLook} />;
 }
 
+const openAdvanced = () => fireEvent.click(screen.getByRole("button", { name: "Show advanced options" }));
+
 describe("Look step", () => {
+  it("fonts, sizes and colours are under a closed fold that the button opens", () => {
+    render(<Harness />);
+    expect(screen.queryByRole("radiogroup", { name: "Headline font" })).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: "Quick styles" })).toBeTruthy();
+    openAdvanced();
+    expect(screen.getByRole("radiogroup", { name: "Headline font" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hide advanced options" }));
+    expect(screen.queryByRole("radiogroup", { name: "Headline font" })).toBeNull();
+  });
   it("8 quick styles; a change shows Custom and Back to preset", () => {
     render(<Harness />);
     const styles = screen.getByRole("radiogroup", { name: "Quick styles" });
@@ -30,6 +41,7 @@ describe("Look step", () => {
   });
   it("separate fonts for the headline and other words, from the eight", () => {
     render(<Harness />);
+    openAdvanced();
     const head = screen.getByRole("radiogroup", { name: "Headline font" });
     expect(head.querySelectorAll("[role=radio]")).toHaveLength(8);
     fireEvent.click(head.querySelector("[role=radio]:nth-child(7)") as HTMLElement);
@@ -40,6 +52,7 @@ describe("Look step", () => {
   });
   it("sizes, fine size, weight and caps", () => {
     render(<Harness />);
+    openAdvanced();
     fireEvent.click(screen.getByRole("radiogroup", { name: "Price size" }).querySelector("[aria-checked=false]:last-child") as HTMLElement);
     expect(last?.sizes.price).toBe("XL");
     fireEvent.change(screen.getByLabelText("Selling line fine size"), { target: { value: "120" } });
@@ -53,6 +66,7 @@ describe("Look step", () => {
   });
   it("solid, 2 or 3 colour background; hex typed in any form; contrast warning in words", () => {
     render(<Harness />);
+    openAdvanced();
     fireEvent.click(screen.getByRole("radio", { name: "One colour" }));
     expect(last?.colors.bg2).toBeUndefined();
     fireEvent.click(screen.getByRole("radio", { name: "3 colour blend" }));
@@ -70,6 +84,7 @@ describe("Look step", () => {
   });
   it("Same on phone off keeps a phone headline size and alignment", () => {
     render(<Harness />);
+    openAdvanced();
     fireEvent.click(screen.getByLabelText("Same on phone"));
     expect(last?.phone).toEqual({ headlineSize: "L", align: "left" });
     fireEvent.click(screen.getByRole("radiogroup", { name: "Headline size on phones" }).querySelector("[role=radio]") as HTMLElement);

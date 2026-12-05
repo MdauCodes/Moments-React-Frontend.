@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   MemoryRouter,
   Navigate,
@@ -10,10 +10,13 @@ import {
 import { STAFF_ADDRESSES } from "@/config/staff";
 import { AdminEmbeddedContext } from "@/layouts/AdminLayout";
 import { adminJson } from "@/services/adminApi";
+import { ComboDraftPreview } from "@/components/admin/combos/ComboDraftPreview";
+import { ComboDraftPreviewProvider, type ComboDraft } from "@/lib/comboDraftPreview";
 import { COMBO_SAVED_EVENT } from "@/services/adminComboApi";
 import {
-  DEVICES, PANE_LABEL, ZOOMS, bezelFor, canRotate, deviceById, deviceView, hidePane, isFolded, layoutForKey, readDeviceChoice, readLayout,
-  saveDeviceChoice, saveLayout, widenPane, type DeviceChoice, type PaneId, type PaneLayout,
+  DEVICES, PANE_LABEL, ZOOMS, bezelFor, canRotate, deviceById, deviceView, effectiveLayout, hasSomethingToShow, hidePane, isFolded, layoutForKey,
+  readDeviceChoice, readDraftView, readLayout, saveDeviceChoice, saveDraftView, saveLayout, widenPane,
+  type DeviceChoice, type DraftView, type PaneId, type PaneLayout,
 } from "@/lib/comboTestView";
 
 const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos.index"));
@@ -50,8 +53,10 @@ async function frameUrl(path: string): Promise<string> {
  * The staff combo screens, shown in the page (not a frame). They link to /admin/combos/..., so they get their own
  * in-memory router: the page's own address stays /combos-test.
  */
-function StaffSide() {
+const StaffSide = memo(function StaffSide({ onDraft }: { onDraft: (d: ComboDraft | null) => void }) {
+  const sink = useMemo(() => ({ publish: onDraft }), [onDraft]);
   return (
+    <ComboDraftPreviewProvider sink={sink}>
     <UNSAFE_LocationContext.Provider value={null as never}>
       <UNSAFE_RouteContext.Provider value={{ outlet: null, matches: [], isDataRoute: false }}>
         <MemoryRouter initialEntries={["/admin/combos"]}>
@@ -67,8 +72,9 @@ function StaffSide() {
         </MemoryRouter>
       </UNSAFE_RouteContext.Provider>
     </UNSAFE_LocationContext.Provider>
+    </ComboDraftPreviewProvider>
   );
-}
+});
 
 function useBoxSize(ref: React.RefObject<HTMLElement | null>): { width: number; height: number } {
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -131,12 +137,14 @@ function DeviceStage({ src, frameKey, choice }: { src: string; frameKey: number;
   );
 }
 
-function CustomerSide({ path, onGo, frameKey, src, onReload }: {
+function CustomerSide({ path, onGo, frameKey, src, onReload, onBackToPreview }: {
   path: string;
   onGo: (p: string) => void;
   frameKey: number;
   src: string | null;
   onReload: () => void;
+  /** Given while a combo is open: the way back to the live preview. */
+  onBackToPreview?: () => void;
 }) {
   const [typed, setTyped] = useState(path);
   const [choice, setChoice] = useState<DeviceChoice>(() => readDeviceChoice());
@@ -149,6 +157,11 @@ function CustomerSide({ path, onGo, frameKey, src, onReload }: {
   const device = deviceById(choice.device);
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {onBackToPreview && (
+        <div className="border-b border-[#e6e0d4] bg-white p-2">
+          <button type="button" className="rounded-[4px] border bg-white px-2 py-1 text-[13px]" onClick={onBackToPreview}>Back to the live preview</button>
+        </div>
+      )}
       <form onSubmit={submit} className="flex flex-wrap items-center gap-1.5 border-b border-[#e6e0d4] bg-white p-2 text-[13px]">
         <button type="button" className="rounded-[4px] border px-2 py-1" onClick={() => onGo("/deals")}>/deals</button>
         <button type="button" className="rounded-[4px] border px-2 py-1" onClick={() => onGo("/combos")}>/combos</button>
@@ -258,13 +271,27 @@ export default function CombosTestPage() {
   const [src, setSrc] = useState<string | null>(null);
   const [side, setSide] = useState<"customer" | "staff">("staff");
   const [layout, setLayoutState] = useState<PaneLayout>(() => readLayout());
+  const [draft, setDraft] = useState<ComboDraft | null>(null);
+  const [draftView, setDraftViewState] = useState<DraftView>(() => readDraftView());
+  const [realShop, setRealShop] = useState(false);
+  const [openedByHand, setOpenedByHand] = useState(false);
   const pathRef = useRef(path);
   pathRef.current = path;
 
   const setLayout = useCallback((l: PaneLayout) => {
     setLayoutState(l);
     saveLayout(l);
+    setOpenedByHand(l === "both");
   }, []);
+  const setDraftView = useCallback((v: DraftView) => {
+    setDraftViewState(v);
+    saveDraftView(v);
+  }, []);
+
+  // The customer side folds by itself while there is nothing to preview, and opens again when there is.
+  const hasPreview = hasSomethingToShow(draft);
+  useEffect(() => setOpenedByHand(false), [hasPreview]);
+  const shown = effectiveLayout(layout, hasPreview, openedByHand);
 
   const load = useCallback(async (p: string) => {
     const url = await frameUrl(p);
@@ -302,8 +329,8 @@ export default function CombosTestPage() {
   };
 
   const paneClass = (id: PaneId) => {
-    const folded = isFolded(layout, id);
-    const width = folded ? "md:w-10 md:flex-none" : layout === "both" ? "md:w-1/2 md:flex-none" : "md:min-w-0 md:flex-1";
+    const folded = isFolded(shown, id);
+    const width = folded ? "md:w-10 md:flex-none" : shown === "both" ? "md:w-1/2 md:flex-none" : "md:min-w-0 md:flex-1";
     return `${side === id ? "flex" : "hidden"} min-h-0 flex-1 flex-col md:flex ${width}`;
   };
 
@@ -325,9 +352,9 @@ export default function CombosTestPage() {
           </button>
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row" data-layout={layout}>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row" data-layout={shown}>
         {(["customer", "staff"] as const).map((id) => {
-          const folded = isFolded(layout, id);
+          const folded = isFolded(shown, id);
           return (
             <section
               key={id}
@@ -338,11 +365,16 @@ export default function CombosTestPage() {
               {folded && <FoldedBar id={id} onOpen={() => setLayout("both")} />}
               {/* Folded panes stay mounted (hidden), so unsaved staff edits and the customer page survive. */}
               <div className={`flex min-h-0 flex-1 flex-col ${folded ? "md:hidden" : ""}`}>
-                <PaneHeader id={id} layout={layout} setLayout={setLayout} />
+                <PaneHeader id={id} layout={shown} setLayout={setLayout} />
                 {id === "customer" ? (
-                  <CustomerSide path={path} onGo={go} frameKey={frameKey} src={src} onReload={() => void load(path)} />
+                  draft && hasPreview && !realShop ? (
+                    <ComboDraftPreview draft={draft} view={draftView} onView={setDraftView} onRealShop={() => setRealShop(true)} />
+                  ) : (
+                    <CustomerSide path={path} onGo={go} frameKey={frameKey} src={src} onReload={() => void load(path)}
+                      onBackToPreview={hasPreview ? () => setRealShop(false) : undefined} />
+                  )
                 ) : (
-                  <div className="min-h-0 flex-1 overflow-y-auto"><StaffSide /></div>
+                  <div className="min-h-0 flex-1 overflow-y-auto [&>.admin-shell]:h-full"><StaffSide onDraft={setDraft} /></div>
                 )}
               </div>
             </section>

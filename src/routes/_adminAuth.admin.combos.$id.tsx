@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AdminLayout } from "@/layouts/AdminLayout";
+import { AdminEmbeddedContext, AdminLayout } from "@/layouts/AdminLayout";
 import { reportAdminError } from "@/lib/adminErrorToast";
 import { ApiError } from "@/services/adminApi";
 import { ProductPicker } from "@/components/admin/combos/ProductPicker";
 import { ComboStepBar } from "@/components/admin/combos/ComboStepBar";
 import { BannerLivePreview } from "@/components/admin/combos/BannerLivePreview";
 import { LookPanel } from "@/components/admin/combos/LookPanel";
+import { AdvancedFold } from "@/components/admin/combos/AdvancedFold";
+import { usePublishComboDraft, type ComboDraft } from "@/lib/comboDraftPreview";
 import {
   adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody, type NeverDiscounted,
 } from "@/services/adminComboApi";
@@ -73,7 +75,9 @@ function toBody(f: Form): ComboSaveBody {
 }
 
 const muted: CSSProperties = { fontSize: 12, color: "var(--admin-muted)" };
-const row2: CSSProperties = { display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" };
+// Widths follow the room the editor has (not the screen): columns drop below each other when they would be squeezed.
+const row2: CSSProperties = { display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))" };
+const twoCols = (min: number): CSSProperties => ({ display: "grid", gap: 16, gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${min}px), 1fr))`, alignItems: "start" });
 const card: CSSProperties = { border: "1px solid var(--admin-border)", borderRadius: 12, padding: 14, background: "var(--admin-surface)" };
 const h3: CSSProperties = { fontWeight: 700, fontSize: 14, marginBottom: 6 };
 
@@ -208,10 +212,31 @@ function AdminComboEditPage() {
     quantity: i.quantity, replacementCount: i.replacements.length,
   }));
 
+  // Inside the test page the preview lives on its left pane: hand it the draft, and do not draw it here too.
+  const embedded = useContext(AdminEmbeddedContext);
+  const neverIdList = never.map((n) => n.productId).join(",");
+  const draft: ComboDraft = useMemo(() => ({
+    comboId: isNew ? null : id,
+    card: previewCard, items: previewItems, look: form.look, description: form.description,
+    lines: form.items.map((i) => ({
+      comboItemId: i.id ?? null, productId: i.primary.productId, packQuantity: i.primary.packQuantity, quantity: i.quantity,
+      name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,
+    })),
+    percentOff: Number(form.percentOff) || 0,
+    neverIds: neverIdList ? neverIdList.split(",") : [],
+    // previewCard and previewItems are rebuilt from exactly these values on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [form, combo, pictures, kindName, isNew, id, neverIdList]);
+  usePublishComboDraft(draft);
+  const bannerPreview = embedded ? null : <BannerLivePreview card={previewCard} items={previewItems} look={form.look} />;
+  const pad = embedded ? 10 : 16;
+
   return (
     <AdminLayout title={isNew ? "New combo" : combo?.name ?? "Combo"} onReload={load}>
-      <div className="admin-panel" style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 140px)", minHeight: 540, overflow: "hidden" }}>
-        <header style={{ background: "var(--admin-sidebar, var(--forest))", padding: "10px 12px", display: "grid", gap: 8 }}>
+      <div className="admin-panel" style={embedded
+        ? { display: "flex", flexDirection: "column" }
+        : { display: "flex", flexDirection: "column", height: "calc(100dvh - 140px)", minHeight: 540, overflow: "hidden" }}>
+        <header style={{ background: "var(--admin-sidebar, var(--forest))", padding: embedded ? "6px 10px" : "10px 12px", display: "grid", gap: embedded ? 4 : 8 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, color: "var(--cream)" }}>
             <span style={{ fontSize: 12, opacity: 0.85 }}>
               <Link to="/admin/combos" style={{ textDecoration: "underline", color: "inherit" }}>All combos</Link>
@@ -222,17 +247,17 @@ function AdminComboEditPage() {
           <ComboStepBar current={step} reachable={reachable} mode={wizard ? "steps" : "tabs"} onGo={go} done={done} />
         </header>
 
-        <div style={{ flex: 1, overflow: "auto", padding: 16 }} role={wizard ? undefined : "tabpanel"}>
+        <div style={embedded ? { flex: 1, padding: pad } : { flex: 1, overflow: "auto", padding: pad }} role={wizard ? undefined : "tabpanel"}>
           {combo?.hasWarnings && step !== 4 && (
             <div role="alert" data-testid="combo-warnings" style={{ ...card, padding: 10, marginBottom: 12, borderLeft: "4px solid #b45309", fontSize: 12.5 }}>
               <strong>Needs attention:</strong> {(combo.warnings ?? []).join(" ")}
             </div>
           )}
-          {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={<BannerLivePreview card={previewCard} items={previewItems} look={form.look} />} />}
+          {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={bannerPreview} />}
           {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} />}
           {step === 2 && <OfferStep form={form} set={set} combo={combo} never={never} comboId={isNew ? null : id} reload={() => loadExtras(id)} />}
           {step === 3 && (
-            <LookStep look={form.look} onLook={(l) => set("look", l)} preview={<BannerLivePreview card={previewCard} items={previewItems} look={form.look} />}>
+            <LookStep look={form.look} onLook={(l) => set("look", l)} preview={bannerPreview}>
               {combo
                 ? <PictureStep comboId={id} combo={combo} pictures={pictures} dirty={dirty} after={async () => { await reloadCombo(); await loadExtras(id); }} />
                 : <p style={muted}>Save the basics first, then add a picture here.</p>}
@@ -245,7 +270,10 @@ function AdminComboEditPage() {
           {step === 4 && !combo && <p style={muted}>Save the basics first.</p>}
         </div>
 
-        <footer style={{ borderTop: "1px solid var(--admin-border)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 10, background: "var(--admin-bg)" }}>
+        <footer data-testid="combo-footer" style={{
+          borderTop: "1px solid var(--admin-border)", padding: embedded ? "8px 10px" : "10px 14px", display: "flex", alignItems: "center", gap: 10, background: "var(--admin-bg)",
+          ...(embedded ? { position: "sticky", bottom: -12, zIndex: 5 } : {}),
+        }}>
           <button type="button" className="admin-btn admin-btn-ghost" disabled={step === 0 || saving} onClick={() => go(step - 1)}>← Back</button>
           <div style={{ flex: 1, minWidth: 0, fontSize: 12 }} aria-live="polite">
             {problems.length > 0
@@ -273,9 +301,9 @@ type SetField = <K extends keyof Form>(k: K, v: Form[K]) => void;
 
 // ------------------------------------------------------------------ step 1
 
-function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; kinds: BusinessKind[]; preview: ReactNode }) {
+function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; kinds: BusinessKind[]; preview: ReactNode | null }) {
   return (
-    <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "start" }}>
+    <div style={twoCols(300)}>
       <div style={{ display: "grid", gap: 12 }}>
         <Field id="c-name" label="Name" hint="Staff and customers see this. Say who it is for.">
           <input id="c-name" className="admin-input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Coffee shop starter pack" />
@@ -302,7 +330,8 @@ function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; 
             </div>
           </Field>
         </div>
-        <div style={{ borderTop: "1px dashed var(--admin-border)", paddingTop: 10, display: "grid", gap: 10 }}>
+        <AdvancedFold>
+        <div style={{ display: "grid", gap: 10 }}>
           <strong style={{ fontSize: 13 }}>Words for the banner</strong>
           <Field id="c-headline" label="Headline" hint={<>Empty: the name is used. <Counter value={form.headline} max={BANNER_LIMITS.headline} /></>}>
             <input id="c-headline" className="admin-input" maxLength={BANNER_LIMITS.headline} value={form.headline} onChange={(e) => set("headline", e.target.value)}
@@ -327,20 +356,21 @@ function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; 
           </div>
           <p style={{ ...muted, fontSize: 11.5 }}>Colours, fonts and sizes are in step 4, Look.</p>
         </div>
+        </AdvancedFold>
       </div>
-      <div style={{ position: "sticky", top: 0 }}>{preview}</div>
+      {preview && <div style={{ position: "sticky", top: 0 }}>{preview}</div>}
     </div>
   );
 }
 
 // ------------------------------------------------------------------ step 4: look
 
-function LookStep({ look, onLook, preview, children }: { look: ComboLook; onLook: (l: ComboLook) => void; preview: ReactNode; children: ReactNode }) {
+function LookStep({ look, onLook, preview, children }: { look: ComboLook; onLook: (l: ComboLook) => void; preview: ReactNode | null; children: ReactNode }) {
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", alignItems: "start" }}>
+      <div style={twoCols(320)}>
         <LookPanel look={look} onChange={onLook} />
-        <div style={{ position: "sticky", top: 0 }}>{preview}</div>
+        {preview && <div style={{ position: "sticky", top: 0 }}>{preview}</div>}
       </div>
       <section aria-labelledby="look-picture" style={{ borderTop: "1px dashed var(--admin-border)", paddingTop: 14 }}>
         <h3 id="look-picture" style={{ ...h3, fontSize: 15 }}>Picture</h3>
@@ -354,6 +384,7 @@ function LookStep({ look, onLook, preview, children }: { look: ComboLook; onLook
 
 function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setItem: (i: number, p: Partial<FormItem>) => void }) {
   const [adding, setAdding] = useState<number | null>(null);
+  const [changing, setChanging] = useState<number | null>(null);
   return (
     <div style={{ display: "grid", gap: 10 }}>
       <p style={muted}>Customers may only swap a product for one of its replacements (up to {MAX_REPLACEMENTS}). They cannot change quantities, add or take out.</p>
@@ -376,21 +407,31 @@ function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setIt
                 onClick={() => set("items", form.items.filter((_, n) => n !== i))}>✕</button>
             </div>
             {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{it.warning}</p>}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 0 34px" }}>
-              <span style={{ ...muted, fontSize: 11 }}>Replacements {it.replacements.length}/{MAX_REPLACEMENTS}:</span>
-              {it.replacements.map((r, n) => (
-                <span key={packKey(r)} title={it.replacementWarnings[packKey(r)] ?? undefined}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, padding: "2px 4px 2px 8px", borderRadius: 999, background: "var(--admin-bg)", border: "1px solid var(--admin-border)" }}>
-                  {r.productName} · {packLabel(r.packName, r.packQuantity)}
-                  {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ color: "#b45309" }}>⚠ {it.replacementWarnings[packKey(r)]}</span>}
-                  <button type="button" aria-label={`Remove replacement ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit" }}
-                    onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>✕</button>
-                </span>
-              ))}
-              {it.replacements.length < MAX_REPLACEMENTS && adding !== i && (
-                <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => setAdding(i)}>+ Replacement</button>
-              )}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0 0 34px" }}>
+              <span style={{ ...muted, fontSize: 11.5 }}>Replacements: {it.replacements.length}</span>
+              <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "2px 8px", fontSize: 11.5, minHeight: 0 }}
+                aria-expanded={changing === i} aria-label={`Change replacements for ${it.primary.productName}`}
+                onClick={() => { setChanging(changing === i ? null : i); setAdding(null); }}>
+                {changing === i ? "Close replacements" : "Change replacements"}
+              </button>
             </div>
+            {changing === i && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 0 34px" }}>
+                {it.replacements.length === 0 && <span style={{ ...muted, fontSize: 11 }}>None yet (up to {MAX_REPLACEMENTS}).</span>}
+                {it.replacements.map((r, n) => (
+                  <span key={packKey(r)} title={it.replacementWarnings[packKey(r)] ?? undefined}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, padding: "2px 4px 2px 8px", borderRadius: 999, background: "var(--admin-bg)", border: "1px solid var(--admin-border)" }}>
+                    {r.productName} · {packLabel(r.packName, r.packQuantity)}
+                    {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ color: "#b45309" }}>⚠ {it.replacementWarnings[packKey(r)]}</span>}
+                    <button type="button" aria-label={`Remove replacement ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit" }}
+                      onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>✕</button>
+                  </span>
+                ))}
+                {it.replacements.length < MAX_REPLACEMENTS && adding !== i && (
+                  <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => setAdding(i)}>+ Replacement</button>
+                )}
+              </div>
+            )}
             {adding === i && (
               <div style={{ margin: "6px 0 0 34px", display: "grid", gap: 4 }}>
                 <ProductPicker label={`Replacement for ${it.primary.productName}`} withPack onPick={(p) => {
@@ -419,8 +460,8 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
   const pct = Number(form.percentOff) || 0;
   const over = largest != null && pct > largest;
   return (
-    <div style={{ display: "grid", gap: 20, gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", alignItems: "start" }}>
-      <div style={{ display: "grid", gap: 12 }}>
+    <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
         <Field id="c-pct" label="Percent off"
           hint={largest != null ? <span style={{ color: over ? "var(--admin-clay)" : undefined }}>Largest allowed: {largest}% (set by the Super Admin).</span> : "The largest allowed shows once the combo is saved."}>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
@@ -436,9 +477,10 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
           <Field id="c-start" label="Starts"><input id="c-start" className="admin-input" type="datetime-local" value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} /></Field>
           <Field id="c-end" label="Ends"><input id="c-end" className="admin-input" type="datetime-local" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} /></Field>
         </div>
-        <label style={{ fontSize: 13 }}><input type="checkbox" checked={form.hidden} onChange={(e) => set("hidden", e.target.checked)} /> Hidden from the shop list (the link still works)</label>
       </div>
-      <div style={card} data-testid="never-panel">
+      <AdvancedFold>
+      <label style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "flex-start" }}><input type="checkbox" style={{ marginTop: 3 }} checked={form.hidden} onChange={(e) => set("hidden", e.target.checked)} /> Hidden from the shop list (the link still works)</label>
+      <div style={{ ...card, minWidth: 0 }} data-testid="never-panel">
         <h3 style={h3}>Never discounted in this combo</h3>
         <p style={{ ...muted, marginBottom: 8 }}>Can be inside, never gets the combo discount here. The list for every combo is on the limits page.</p>
         {comboId ? (
@@ -460,6 +502,7 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
           </>
         ) : <p style={muted}>Save the combo first.</p>}
       </div>
+      </AdvancedFold>
     </div>
   );
 }
@@ -624,7 +667,7 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, after }: {
 
   const r = tryResult?.result;
   return (
-    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", alignItems: "start" }}>
+    <div style={twoCols(340)}>
       <section style={card} aria-labelledby="chk-try">
         <h3 id="chk-try" style={h3}>Try it {dirty && <span style={{ ...muted, fontWeight: 400 }}>(on the unsaved form)</span>}</h3>
         {tryError && <p role="alert" style={{ fontSize: 13 }}>{tryError}</p>}
