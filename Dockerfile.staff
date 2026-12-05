@@ -2,7 +2,7 @@
 #
 # The staff site (staff.momentspackaging.com): this app built in staff mode, served by nginx on the VPS through Coolify.
 # Staff mode comes from .env.staff (VITE_APP_MODE=staff) via --mode staff, and also from the staff.* hostname at run time.
-# The API address is chosen in the code (src/config/api.ts: any *.momentspackaging.com host uses the production store API).
+# The API address is chosen in the code (src/config/api.ts: *.momentspackaging.com hosts use the production store API, "-test" hosts such as staff-test. the test store).
 # No sitemap or prerender steps: the staff site is not for search engines.
 
 FROM node:22-alpine AS build

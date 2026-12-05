@@ -5,15 +5,21 @@ import logo from "@/assets/moments_logo_without_background.png";
 import { PasswordInput } from "@/components/PasswordInput";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { STAFF_ADDRESSES, TEST_PHONE_URL } from "@/config/staff";
+import { isTestHost } from "@/lib/apiHost";
 import {
   callbackUrl,
   hasSignedOutFlag,
+  isLocalHost,
+  parseTestGo,
   resolveNext,
+  testGoUrl,
   storeAdminTileOpen,
   testingCardOpen,
   withoutSignedOut,
   type HandoffTarget,
+  type TestGoRequest,
 } from "@/lib/staffLink";
+import TestCallback from "./TestCallback";
 import {
   checkCrmAccess,
   clearSession,
@@ -98,6 +104,25 @@ async function handOver(
   return "redirected";
 }
 
+/** Hand over to a test page: a TEST_CRM code (as the test CRM button), then that test page's callback. */
+async function handOverTest(
+  session: StaffSession,
+  req: TestGoRequest,
+): Promise<"redirected" | "signed-out"> {
+  const code = await handoffWithRefresh(session, "TEST_CRM");
+  if (!code) return "signed-out";
+  window.location.assign(testGoUrl(req, code, STAFF_ADDRESSES));
+  return "redirected";
+}
+
+function canUseTesting(session: StaffSession): boolean {
+  return testingCardOpen(
+    session.staff?.permissions,
+    session.user?.roles,
+    session.staff?.staffRoleName,
+  );
+}
+
 function describeError(e: unknown): string {
   if (e instanceof StaffApiError) {
     if (e.status === 0 || e.status >= 500)
@@ -118,6 +143,9 @@ function SignIn() {
   const nextTarget = resolved?.target;
   const nextOrigin = resolved?.origin;
   const nextPath = resolved?.path;
+  // ?go=<test target>&path=<path>: straight into a test page after sign-in (kept through the email-code step).
+  const goSearch = location.search;
+  const goKey = parseTestGo(goSearch) ? goSearch : "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -138,13 +166,21 @@ function SignIn() {
   /** Goes on after sign-in: straight to the wanted app, or to the chooser. */
   const proceed = useCallback(
     async (session: StaffSession): Promise<boolean> => {
+      const go = goKey ? parseTestGo(goKey) : null;
+      if (go) {
+        if (!canUseTesting(session)) {
+          navigate("/choose", { replace: true });
+          return true;
+        }
+        return (await handOverTest(session, go)) === "redirected";
+      }
       if (!nextTarget || !nextOrigin) {
         navigate("/choose", { replace: true });
         return true;
       }
       return (await handOver(session, nextTarget, nextOrigin, nextPath)) === "redirected";
     },
-    [navigate, nextTarget, nextOrigin, nextPath],
+    [navigate, nextTarget, nextOrigin, nextPath, goKey],
   );
 
   // Already signed in on this browser: carry on straight away.
@@ -463,11 +499,23 @@ function Chooser() {
     }
   }
 
-  const canTest = testingCardOpen(
-    session.staff?.permissions,
-    session.user?.roles,
-    session.staff?.staffRoleName,
-  );
+  async function openTest(req: TestGoRequest) {
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await handOverTest(session, req);
+      if (r === "signed-out") {
+        clearSession();
+        setSession(null);
+      }
+    } catch (e) {
+      setError(describeError(e));
+      setBusy(false);
+    }
+  }
+
+  const canTest = canUseTesting(session);
 
   const name =
     [session.user?.firstName, session.user?.lastName].filter(Boolean).join(" ") ||
@@ -526,8 +574,24 @@ function Chooser() {
             <a href={TEST_PHONE_URL} className={`${btnOutlineCls} w-full`}>
               Talk to Mimi
             </a>
-            <button type="button" className={`${btnOutlineCls} w-full`} disabled>
-              Open the test shop admin (Coming soon)
+            <a href={STAFF_ADDRESSES.testShopUrl} className={`${btnOutlineCls} w-full`}>
+              Open the test shop
+            </a>
+            <button
+              type="button"
+              className={`${btnOutlineCls} w-full`}
+              disabled={busy}
+              onClick={() => openTest({ go: "test-shop-admin" })}
+            >
+              Open the test shop admin
+            </button>
+            <button
+              type="button"
+              className={`${btnOutlineCls} w-full`}
+              disabled={busy}
+              onClick={() => openTest({ go: "combos-test" })}
+            >
+              Combos test: customer and staff side by side
             </button>
             <button
               type="button"
@@ -559,11 +623,15 @@ function Chooser() {
 }
 
 export default function StaffApp() {
+  // The test callback exists only on the test staff site (and locally): the live staff site is unchanged.
+  const host = window.location.hostname;
+  const testPagesHere = isTestHost(host) || isLocalHost(host);
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<SignIn />} />
         <Route path="/choose" element={<Chooser />} />
+        {testPagesHere && <Route path="/auth/test-callback" element={<TestCallback />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -229,3 +229,22 @@ export async function checkCrmAccess(session: StaffSession): Promise<boolean> {
   }
   return r ? crmTileOpen(r.status, r.body) : false;
 }
+
+/**
+ * Test staff site only: swap the staff site's hand-over code for a session on this site's store (the test
+ * store on staff-test). The answer has the same shape as the normal staff sign-in.
+ */
+export async function redeemTestHandoff(
+  code: string,
+): Promise<{ session: StaffSession; raw: Record<string, unknown> }> {
+  const a = await post<Partial<StaffSession> & { kind?: string; token?: string }>(
+    "/api/v1/auth/test-handoff",
+    { code },
+  );
+  const accessToken = a.accessToken ?? a.token;
+  if (!accessToken) throw new StaffApiError(500, "NO_SESSION", "The test store sent no session");
+  return {
+    session: { accessToken, refreshToken: a.refreshToken, user: a.user, staff: a.staff },
+    raw: a as Record<string, unknown>,
+  };
+}

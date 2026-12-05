@@ -7,6 +7,10 @@ export interface StaffAddresses {
   staffUrl: string;
   /** The test CRM (the Testing card on the staff site). */
   testCrmUrl: string;
+  /** The test staff site (test shop admin and the combos test, against the test store). */
+  testStaffUrl: string;
+  /** The test shop (customer side, against the test store). */
+  testShopUrl: string;
 }
 
 export const DEFAULT_ADDRESSES: StaffAddresses = {
@@ -14,6 +18,8 @@ export const DEFAULT_ADDRESSES: StaffAddresses = {
   shopUrl: "https://momentspackaging.com",
   staffUrl: "https://staff.momentspackaging.com",
   testCrmUrl: "https://crm-test.momentspackaging.com",
+  testStaffUrl: "https://staff-test.momentspackaging.com",
+  testShopUrl: "https://shop-test.momentspackaging.com",
 };
 
 export type HandoffTarget = "CRM" | "STORE_ADMIN" | "TEST_CRM";
@@ -24,7 +30,9 @@ export const STAFF_LINK_USED_KEY = "moments_staff_link_used";
 export const STAFF_REDIRECT_TEXT = "Taking you to the staff sign-in…";
 
 export function isStaffMode(hostname: string, appMode?: string): boolean {
-  return appMode === "staff" || hostname.toLowerCase().startsWith("staff.");
+  const h = hostname.toLowerCase();
+  // staff-test. is the test staff site (test store); shop-test. stays the shop.
+  return appMode === "staff" || h.startsWith("staff.") || h.startsWith("staff-test.");
 }
 
 export function isLocalHost(hostname: string): boolean {
@@ -99,6 +107,61 @@ export function callbackUrl(
   const params = new URLSearchParams({ code });
   if (nextPath && nextPath !== "/") params.set("next", nextPath);
   return `${base}${callback}#${params.toString()}`;
+}
+
+/** The test staff site's callback: `/auth/test-callback#code=...&next=/admin`. */
+export function testCallbackUrl(testStaffUrl: string, code: string, nextPath: string): string {
+  const params = new URLSearchParams({ code, next: nextPath });
+  return `${testStaffUrl.replace(/\/+$/, "")}/auth/test-callback#${params.toString()}`;
+}
+
+// ── Test pages deep link: https://staff.momentspackaging.com/?go=<target>&path=<path> ──────────
+
+export const TEST_GO_TARGETS = ["test-crm", "test-shop", "test-shop-admin", "combos-test"] as const;
+export type TestGo = (typeof TEST_GO_TARGETS)[number];
+
+export interface TestGoRequest {
+  go: TestGo;
+  /** A path on the target site ("/..."), when given and valid. */
+  path?: string;
+}
+
+/** `?go=` (one of the four targets) and an optional `&path=` that must start with "/" (not "//"). */
+export function parseTestGo(search: string): TestGoRequest | null {
+  const params = new URLSearchParams(search);
+  const go = params.get("go");
+  if (!go || !(TEST_GO_TARGETS as readonly string[]).includes(go)) return null;
+  const rawPath = params.get("path");
+  const path = rawPath && safeLocalNext(rawPath) === rawPath && rawPath !== "/" ? rawPath : undefined;
+  return path ? { go: go as TestGo, path } : { go: go as TestGo };
+}
+
+/** Where a test-page hand-over lands, given the TEST_CRM code from the store. */
+export function testGoUrl(req: TestGoRequest, code: string, addr: StaffAddresses): string {
+  switch (req.go) {
+    case "test-crm":
+      return callbackUrl(addr.testCrmUrl, "TEST_CRM", code, req.path);
+    case "test-shop-admin":
+      return testCallbackUrl(addr.testStaffUrl, code, req.path ?? "/admin");
+    case "combos-test":
+      return testCallbackUrl(addr.testStaffUrl, code, "/combos-test");
+    case "test-shop":
+      return testCallbackUrl(addr.testShopUrl, code, req.path ?? "/deals");
+  }
+}
+
+/** The staff site deep link that signs in (if needed) and goes straight to a test page. */
+export function staffGoUrl(staffUrl: string, go: TestGo, path?: string): string {
+  const params = new URLSearchParams({ go });
+  if (path && path !== "/") params.set("path", path);
+  return `${staffUrl.replace(/\/+$/, "")}/?${params.toString()}`;
+}
+
+/** Where the test callback may go: a path on this site ("/..." but not "//..."), else "/". */
+export function safeLocalNext(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/";
+  if (next.includes("\\") || hasControlChar(next)) return "/";
+  return next;
 }
 
 /** Parse `#code=...&next=...` from the callback address. */
