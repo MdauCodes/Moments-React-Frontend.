@@ -138,7 +138,7 @@ export function ComboBanner({ card: c, items, variant = "card", listOpen, classN
   };
   const priceStyle: CSSProperties = { ...parts.price, fontFamily: hFont.family, fontWeight: fontWeightFor(look.fonts.headline, 800), fontSize: sizePx(look, "price", device, big), lineHeight: 1.1 };
   const buttonStyle: CSSProperties = { ...parts.button, fontFamily: bodyFamily, fontSize: sizePx(look, "button", device), fontWeight: 700 };
-  const pictureClass = header ? "aspect-[4/3] lg:h-full lg:aspect-auto" : "aspect-[16/10]";
+  const pictureClass = big ? "aspect-[4/3] lg:h-full lg:aspect-auto" : header ? "aspect-[4/3]" : "aspect-[16/10]";
   // With a shade, the picture fades into the background and the words tuck up over its foot.
   const shaded = !!c.pictureUrl && look.shade !== "none" && !(header && device === "wide");
   const overlap = shaded ? (look.shade === "strong" ? -40 : -18) : 0;
@@ -147,13 +147,13 @@ export function ComboBanner({ card: c, items, variant = "card", listOpen, classN
   return (
     <article
       ref={rootRef}
-      className={`relative flex flex-col overflow-hidden rounded-3xl shadow-[0_18px_40px_-18px_oklch(0.2_0.03_60/0.55)] ${header ? "lg:flex-row" : ""} ${className}`}
+      className={`relative flex flex-col overflow-hidden rounded-3xl shadow-[0_18px_40px_-18px_oklch(0.2_0.03_60/0.55)] ${big ? "lg:flex-row" : ""} ${className}`}
       style={{ ...parts.root, fontFamily: bodyFamily }}
       aria-label={headline}
       data-banner-style={look.preset ?? "CUSTOM"}
       data-device={device}
     >
-      <div className={`relative ${header ? "lg:w-1/2" : ""}`}>
+      <div className={`relative ${big ? "lg:w-1/2" : ""}`}>
         {c.pictureUrl ? (
           <img src={c.pictureUrl} alt={c.name} loading={header ? "eager" : "lazy"} className={`w-full object-cover ${pictureClass}`} />
         ) : (
@@ -178,7 +178,7 @@ export function ComboBanner({ card: c, items, variant = "card", listOpen, classN
         )}
       </div>
 
-      <div className={`relative flex flex-1 flex-col gap-3 p-5 ${header ? "lg:w-1/2 lg:p-8" : ""} ${centre ? "items-center text-center" : ""}`} style={{ marginTop: overlap }}>
+      <div className={`relative flex flex-1 flex-col gap-3 p-5 ${big ? "lg:w-1/2 lg:p-8" : ""} ${centre ? "items-center text-center" : ""}`} style={{ marginTop: overlap }}>
         <div className={`flex flex-wrap gap-1.5 ${centre ? "justify-center" : ""}`}>
           {c.kind && <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={parts.chip}>{c.kind}</span>}
           <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={parts.chip}>{SIZE_LABEL[c.size] ?? c.size}</span>
