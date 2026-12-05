@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { StaffBounceStop } from "@/components/StaffBounceStop";
 import { STAFF_ADDRESSES } from "@/config/staff";
 import { isTestHost } from "@/lib/apiHost";
 import {
@@ -8,6 +9,7 @@ import {
   staffGoUrl,
   staffLinkUrl,
 } from "@/lib/staffLink";
+import { allowStaffBounce } from "@/lib/staffBounce";
 import { staffTestGoFor } from "@/lib/testPlatform";
 
 export function hasUsedStaffLink(): boolean {
@@ -30,16 +32,23 @@ export function staffLinkFor(wantedPath: string = "/admin"): string {
   return staffLinkUrl(STAFF_ADDRESSES.staffUrl, window.location.origin, wantedPath);
 }
 
-/** Send the browser to the staff sign-in straight away. */
-export function redirectToStaffSignIn(wantedPath?: string): void {
+/**
+ * Send the browser to the staff sign-in straight away. On a test host the bounce guard may refuse (sign-in keeps
+ * coming back): then nothing happens and this returns false, so the caller shows StaffBounceStop.
+ */
+export function redirectToStaffSignIn(wantedPath?: string): boolean {
+  if (!allowStaffBounce()) return false;
   window.location.replace(staffLinkFor(wantedPath));
+  return true;
 }
 
 /** /login and /admin/login: no form, no overlay; an immediate redirect to the staff sign-in. */
 export function StaffLinkGate({ wantedPath }: { wantedPath?: string }) {
+  const [stopped, setStopped] = useState(false);
   useEffect(() => {
-    redirectToStaffSignIn(wantedPath);
+    if (!redirectToStaffSignIn(wantedPath)) setStopped(true);
   }, [wantedPath]);
+  if (stopped) return <StaffBounceStop onRetry={() => setStopped(!redirectToStaffSignIn(wantedPath))} />;
   return (
     <p role="status" className="p-6 text-sm">
       {STAFF_REDIRECT_TEXT}

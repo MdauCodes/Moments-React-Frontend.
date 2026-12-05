@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { TestPlatformGate } from "./TestPlatformGate";
+import { FRESH_PASS_KEY, TestPlatformGate } from "./TestPlatformGate";
 import { TEST_PASS_KEY } from "@/lib/testPlatform";
 import { staffLinkFor } from "@/components/StaffLinkGate";
 
@@ -32,6 +32,7 @@ const GOOD_PASS = { pass: "P1", expiresAt: new Date(Date.now() + 3600_000).toISO
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   replace.mockReset();
 });
 afterEach(() => {
@@ -101,6 +102,21 @@ describe("shop-test gate", () => {
     expect(window.localStorage.getItem(TEST_PASS_KEY)).toBeNull();
   });
 
+  it("a pass the store just gave and then refuses: a plain message, no trip to the staff site", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    window.localStorage.setItem(TEST_PASS_KEY, JSON.stringify(GOOD_PASS));
+    window.sessionStorage.setItem(FRESH_PASS_KEY, "1");
+    at("shop-test.momentspackaging.com", "/deals");
+    render(<TestPlatformGate><p>THE APP</p></TestPlatformGate>);
+    expect(await screen.findByText("The test shop refused the pass it just gave you")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Switch app" })[0].getAttribute("href")).toBe(
+      "https://staff.momentspackaging.com/",
+    );
+    expect(replace).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(TEST_PASS_KEY)).toBeNull();
+    expect(screen.queryByText("THE APP")).toBeNull();
+  });
+
   it("/auth/test-callback swaps the code for a pass ({code, as: pass}) and goes to next", async () => {
     const fetchMock = vi.fn(async () => okJson({ pass: "NEW", expiresAt: "2099-01-01T00:00:00Z" }));
     vi.stubGlobal("fetch", fetchMock);
@@ -111,6 +127,7 @@ describe("shop-test gate", () => {
     expect(url).toMatch(/\/api\/v1\/auth\/test-handoff$/);
     expect(JSON.parse(String(init.body))).toEqual({ code: "C1", as: "pass" });
     expect(JSON.parse(window.localStorage.getItem(TEST_PASS_KEY) ?? "{}").pass).toBe("NEW");
+    expect(window.sessionStorage.getItem(FRESH_PASS_KEY)).toBe("1");
   });
 
   it("/auth/test-pass redeems the combos test code", async () => {
