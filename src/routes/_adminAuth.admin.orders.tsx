@@ -35,11 +35,13 @@ import { downloadOrdersListPdf } from "@/lib/pdf";
 import { Download, FileText, LayoutGrid, Rows3 } from "lucide-react";
 import { FULFILLMENT_MODE_KEYS, FULFILLMENT_MODES, stageSortIndex } from "@/lib/fulfillmentModes";
 import { AllOrdersBoard } from "@/components/admin/AllOrdersBoard";
-import { nairobiDateStamp } from "@/lib/serverTime";
+import { nairobiDateStamp, nairobiMidnight, nairobiParts } from "@/lib/serverTime";
+import { monthTotals } from "@/lib/orderTotals";
 
 
 
 const PAGE_SIZE = 20;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 type Scope = "ALL" | "MINE" | "UNASSIGNED";
 type DeliveryTab = "ALL" | "HAND_DELIVERY" | "COMPLETED" | "FAILED_DROPPED" | (typeof FULFILLMENT_MODE_KEYS)[number];
 
@@ -307,20 +309,12 @@ function AdminOrdersPage() {
 
   useEffect(() => { if (page > 0 && page >= totalPages) setPage(0); }, [page, totalPages]);
 
-  const totals = useMemo(
-    () => ({
-      // Only money actually received counts as revenue (owner, 22 Oct 2026: this tile used to add up every listed
-      // order, unpaid, cancelled and failed included, so it disagreed with the Dashboard's paid-only figures).
-      revenue: filteredRows
-        .filter((o) => o.paymentStatus === "PAID")
-        .reduce((s, o) => s + Number(o.total ?? 0), 0),
-      awaitingPayment: filteredRows
-        .filter((o) => o.paymentStatus === "PENDING" && o.status !== "CANCELLED" && o.status !== "REFUNDED")
-        .reduce((s, o) => s + Number(o.total ?? 0), 0),
-      orders: filteredRows.length,
-    }),
-    [filteredRows],
-  );
+  // The tiles cover this month only (owner, 5 Dec 2026). The board and table below still list every order, so an unfinished
+  // order from last month never drops out of sight.
+  const { year, month } = nairobiParts();
+  const monthStartMs = nairobiMidnight(year, month, 1).getTime();
+  const monthLabel = `${MONTHS[month]} ${year}`;
+  const totals = useMemo(() => monthTotals(filteredRows, monthStartMs), [filteredRows, monthStartMs]);
 
   // Selection is scoped to the current page's rows — clear it whenever the page or any filter
   // changes underneath it, so a stale selection can never silently apply to a different set of
@@ -388,12 +382,12 @@ function AdminOrdersPage() {
         <div className="admin-page-stack">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }} data-admin-stats>
             <div className="admin-panel" style={{ padding: "10px 14px", display: "flex", alignItems: "baseline", gap: 8 }}>
-              <div className="admin-label" style={{ marginBottom: 0 }}>Total orders</div>
+              <div className="admin-label" style={{ marginBottom: 0 }} title={`Orders placed in ${monthLabel}. The list below shows every month.`}>Orders in {monthLabel}</div>
               <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 600 }}>{initialLoading || searching ? "—" : totals.orders}</div>
             </div>
             <div className="admin-panel" style={{ padding: "10px 14px", display: "flex", alignItems: "baseline", gap: 8 }}>
-              <div className="admin-label" style={{ marginBottom: 0 }} title="Paid orders in this view. Unpaid, cancelled and failed orders are not counted.">Paid revenue</div>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 600 }}>{initialLoading || searching ? "—" : formatKes(totals.revenue)}</div>
+              <div className="admin-label" style={{ marginBottom: 0 }} title={`Paid orders placed in ${monthLabel}. Unpaid, cancelled, failed and test orders are not counted.`}>Paid revenue in {monthLabel}</div>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 600, whiteSpace: "nowrap" }}>{initialLoading || searching ? "—" : formatKes(totals.revenue)}</div>
               {!initialLoading && !searching && totals.awaitingPayment > 0 && (
                 <div style={{ fontSize: 12, color: "var(--admin-muted, #6b6b6b)" }}>+ {formatKes(totals.awaitingPayment)} awaiting payment</div>
               )}
@@ -832,7 +826,7 @@ function helpContent(role: ReturnType<typeof resolveStaffRole>) {
   }
   return (
     <div>
-      <p style={{ marginTop: 0 }}>The Orders page lists every order in the system.</p>
+      <p style={{ marginTop: 0 }}>The Orders page lists every order in the system. The figures at the top are for this month only; for other dates use Analytics.</p>
       <ul style={{ paddingLeft: 18, margin: "4px 0" }}>
         <li>Filter by status, search by reference / customer</li>
         <li>Assign orders to staff (Assigned column)</li>
