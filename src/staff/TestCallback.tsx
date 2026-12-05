@@ -10,7 +10,8 @@ const LIVE_STAFF_URL = "https://staff.momentspackaging.com/";
  * on the test store, stores it as the normal staff sign-in does, then goes to `next` (paths on this site only).
  */
 export default function TestCallback() {
-  const [failed, setFailed] = useState(false);
+  // "link": the code was missing or refused; "no-admin": the code worked but the test shop gave no admin session.
+  const [failed, setFailed] = useState<false | "link" | "no-admin">(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -19,13 +20,15 @@ export default function TestCallback() {
     const { code, next } = parseCallbackHash(window.location.hash);
     window.history.replaceState(null, "", window.location.pathname);
     if (!code) {
-      setFailed(true);
+      setFailed("link");
       return;
     }
     redeemTestHandoff(code)
       .then(({ session, raw }) => {
         writeSession(session);
         // The admin pages read their own session record: sign them in from the same answer.
+        // If that fails, stay here: going on to /admin would send the browser back to the live staff site,
+        // which is already signed in and hands over again, forever.
         try {
           writeAdminSession(
             normalizeAdminSession({
@@ -35,11 +38,12 @@ export default function TestCallback() {
           );
           window.localStorage.setItem(STAFF_LINK_USED_KEY, "1");
         } catch {
-          /* not an admin account, or storage blocked: the staff session is still stored */
+          setFailed("no-admin");
+          return;
         }
         window.location.replace(safeLocalNext(next));
       })
-      .catch(() => setFailed(true));
+      .catch(() => setFailed("link"));
   }, []);
 
   return (
@@ -48,14 +52,18 @@ export default function TestCallback() {
         {failed ? (
           <>
             <h1 role="alert" className="text-[17px] font-semibold">
-              This test sign-in link did not work
+              {failed === "no-admin" ? "No admin role on the test shop" : "This test sign-in link did not work"}
             </h1>
-            <p className="mt-2 text-[13px] text-[#56615a]">It may have expired. Start again from the staff site.</p>
+            <p className="mt-2 text-[13px] text-[#56615a]">
+              {failed === "no-admin"
+                ? "Your account can open the test platform but has no admin role on the test shop. Ask an administrator."
+                : "It may have expired. Start again from the staff site."}
+            </p>
             <a
               href={LIVE_STAFF_URL}
               className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-[4px] bg-[#1f6b45] px-4 text-[13px] font-medium text-white"
             >
-              Go to staff.momentspackaging.com
+              Switch app
             </a>
           </>
         ) : (

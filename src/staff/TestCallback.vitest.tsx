@@ -65,10 +65,28 @@ describe("/auth/test-callback", () => {
     at("#code=BAD&next=%2Fadmin");
     render(<TestCallback />);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Go to staff.momentspackaging.com" });
+    const link = screen.getByRole("link", { name: "Switch app" });
     expect(link.getAttribute("href")).toBe("https://staff.momentspackaging.com/");
     expect(replace).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(STAFF_SESSION_KEY)).toBeNull();
+  });
+
+  it("an account with no admin role on the test shop: a plain message, no redirect", async () => {
+    const noAdmin = { accessToken: "a.b.c", refreshToken: "r1", user: { email: "x@y.z", roles: ["ROLE_CUSTOMER"] }, staff: {} };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(noAdmin), { status: 200 })));
+    at("#code=C1&next=%2Fadmin");
+    render(<TestCallback />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Your account can open the test platform but has no admin role on the test shop. Ask an administrator.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Switch app" }).getAttribute("href")).toBe(
+      "https://staff.momentspackaging.com/",
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("no code: the error at once, no call", async () => {
