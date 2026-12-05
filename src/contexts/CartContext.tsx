@@ -633,3 +633,8 @@ export function useCart() {
   if (!ctx) throw new Error("useCart must be used within CartProvider");
   return ctx;
 }
+
+/** Like useCart, but null outside the cart provider (staff previews). */
+export function useOptionalCart() {
+  return useContext(CartContext) ?? null;
+}

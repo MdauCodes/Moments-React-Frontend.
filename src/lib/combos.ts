@@ -36,6 +36,8 @@ export interface ComboCard {
   buttonText?: string | null;
   /** Every slot, so the list shows without opening the combo. */
   itemsPreview?: ComboItemPreview[] | null;
+  /** When the offer ends, if the store sends it. */
+  endsAt?: string | null;
 }
 
 export interface ComboItemPreview {
@@ -43,6 +45,13 @@ export interface ComboItemPreview {
   packName: string | null;
   quantity: number;
   replacementCount: number;
+  /** Optional, added by the store: older answers leave them out and the banner copes. */
+  productId?: string | null;
+  productSlug?: string | null;
+  imageUrl?: string | null;
+  unitPrice?: number | null;
+  lineTotal?: number | null;
+  inStock?: boolean | null;
 }
 
 export interface ComboSwap {
@@ -547,4 +556,56 @@ export function pictureFileProblem(f: { type: string; size: number }): string | 
   if (f.size > PICTURE_MAX_BYTES) return "The picture is larger than 8 MB.";
   if (f.size <= 0) return "The file is empty.";
   return null;
+}
+
+// ---------------------------------------------------------------- new banner and list helpers
+
+export interface PhotoTile {
+  url: string | null;
+  initial: string;
+}
+
+/** The combo's own picture when it has one; else a collage of its products' photos (1: full, 2: side by side, 3 or 4: grid, more: the first 4). */
+export type ComboPictureSpec =
+  | { kind: "picture"; url: string }
+  | { kind: "collage"; layout: "full" | "pair" | "grid" | "empty"; tiles: PhotoTile[] };
+
+export function pictureSpec(c: Pick<ComboCard, "pictureUrl">, items: ReadonlyArray<Pick<ComboItemPreview, "name" | "imageUrl">>): ComboPictureSpec {
+  const own = c.pictureUrl && c.pictureUrl.trim();
+  if (own) return { kind: "picture", url: own };
+  const tiles = items.slice(0, 4).map((i) => ({ url: i.imageUrl && i.imageUrl.trim() ? i.imageUrl.trim() : null, initial: (i.name.trim()[0] ?? "?").toUpperCase() }));
+  const layout = tiles.length === 0 ? "empty" : tiles.length === 1 ? "full" : tiles.length === 2 ? "pair" : "grid";
+  return { kind: "collage", layout, tiles };
+}
+
+/** The banner decides phone or wide by its own width, so it also fits inside a preview frame. */
+export const WIDE_BANNER_MIN_PX = 720;
+export function layoutForWidth(width: number): "phone" | "wide" {
+  return width >= WIDE_BANNER_MIN_PX ? "wide" : "phone";
+}
+
+export interface KindCount {
+  kind: string;
+  count: number;
+}
+
+export function kindCounts(cards: ComboCard[]): KindCount[] {
+  return groupByKind(cards).map((g) => ({ kind: g.kind, count: g.cards.length }));
+}
+
+export function filterByKind(cards: ComboCard[], kind: string | "ALL"): ComboCard[] {
+  return kind === "ALL" ? cards : groupByKind(cards).find((g) => g.kind === kind)?.cards ?? [];
+}
+
+/** "For Cafés": the line under a combo's picture; null when it has no kind. */
+export function forKindText(kind: string | null | undefined): string | null {
+  return kind && kind.trim() ? `For ${kind.trim()}` : null;
+}
+
+/** "Ends 24 Dec" or null. */
+export function endsText(endsAt: string | null | undefined): string | null {
+  if (!endsAt) return null;
+  const d = new Date(endsAt);
+  if (Number.isNaN(d.getTime())) return null;
+  return `Ends ${d.toLocaleDateString("en-KE", { day: "numeric", month: "short" })}`;
 }
