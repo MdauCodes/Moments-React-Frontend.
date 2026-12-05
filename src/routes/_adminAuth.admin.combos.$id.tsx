@@ -428,7 +428,7 @@ function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setIt
                   </span>
                 ))}
                 {it.replacements.length < MAX_REPLACEMENTS && adding !== i && (
-                  <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => setAdding(i)}>+ Replacement</button>
+                  <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => setAdding(i)}>Add a replacement</button>
                 )}
               </div>
             )}
