@@ -511,6 +511,9 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
   );
 }
 
+/** Making pictures with AI is off for now (owner, 05 Dec 2026): staff upload a picture instead. */
+const AI_PICTURES_ON = false;
+
 // ------------------------------------------------------------------ step 4: picture
 
 const PROMPT_EXAMPLES = [
@@ -547,6 +550,7 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
     <div style={{ display: "grid", gap: 14 }}>
       {dirty && <p role="alert" style={{ ...card, padding: 8, fontSize: 12.5, borderLeft: "4px solid #b45309" }}>Save first: a picture belongs to the saved list of products.</p>}
       <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+        {AI_PICTURES_ON && (
         <section style={card} aria-labelledby="pic-ai">
           <h3 id="pic-ai" style={h3}>Write a prompt, make it with AI</h3>
           <p style={{ ...muted, marginBottom: 6 }}>Made from the products' own photos; your words are added. It waits for a yes before it shows.</p>
@@ -567,6 +571,7 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
           </button>
           {refused?.key === "make" && <p role="alert" style={{ fontSize: 12, color: "var(--admin-clay)", marginTop: 4 }}>Not made: {refused.text}</p>}
         </section>
+        )}
         <section style={card} aria-labelledby="pic-up">
           <h3 id="pic-up" style={h3}>Upload a picture</h3>
           <p style={{ ...muted, marginBottom: 6 }}>PNG, JPEG or WebP, up to 8 MB. You chose it, so it is approved straight away.</p>
