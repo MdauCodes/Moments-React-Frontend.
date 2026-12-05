@@ -1,6 +1,14 @@
 import { useEffect } from "react";
 import { STAFF_ADDRESSES } from "@/config/staff";
-import { STAFF_LINK_USED_KEY, STAFF_REDIRECT_TEXT, staffLinkUrl } from "@/lib/staffLink";
+import { isTestHost } from "@/lib/apiHost";
+import {
+  STAFF_LINK_USED_KEY,
+  STAFF_REDIRECT_TEXT,
+  safeAdminNext,
+  staffGoUrl,
+  staffLinkUrl,
+} from "@/lib/staffLink";
+import { staffTestGoFor } from "@/lib/testPlatform";
 
 export function hasUsedStaffLink(): boolean {
   try {
@@ -12,6 +20,13 @@ export function hasUsedStaffLink(): boolean {
 
 /** Where a staff person goes: the staff sign-in, carrying the page they wanted (default /admin). */
 export function staffLinkFor(wantedPath: string = "/admin"): string {
+  // Test staff site: the live staff site's deep link straight back into this test page (after sign-in).
+  if (isTestHost(window.location.hostname)) {
+    if (staffTestGoFor(wantedPath.split("?")[0]) === "combos-test")
+      return staffGoUrl(STAFF_ADDRESSES.staffUrl, "combos-test");
+    // Never back to /admin/login or the callback (that would loop): those become /admin.
+    return staffGoUrl(STAFF_ADDRESSES.staffUrl, "test-shop-admin", safeAdminNext(wantedPath, "/admin"));
+  }
   return staffLinkUrl(STAFF_ADDRESSES.staffUrl, window.location.origin, wantedPath);
 }
 

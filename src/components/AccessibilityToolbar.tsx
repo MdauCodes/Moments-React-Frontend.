@@ -61,7 +61,7 @@ export function AccessibilityToolbar() {
     if (open) closeButtonRef.current?.focus();
   }, [open]);
 
-  if (pathname.startsWith("/admin")) return null;
+  if (pathname.startsWith("/admin") || pathname.startsWith("/combos-test")) return null;
 
   // Sized generously on purpose — this panel is itself an accessibility
   // control, so its own text and touch targets shouldn't require the

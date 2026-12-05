@@ -12,6 +12,7 @@ import {
   isLocalHost,
   parseTestGo,
   resolveNext,
+  staffGoUrl,
   testGoUrl,
   storeAdminTileOpen,
   testingCardOpen,
@@ -622,10 +623,32 @@ function Chooser() {
   );
 }
 
+/**
+ * Test staff site, any page other than the callback: there is no chooser or sign-in here. With a test session go to
+ * the test shop admin; without one, to the live staff site's deep link (it signs in and comes straight back).
+ */
+function TestStaffHome() {
+  useEffect(() => {
+    if (readSession()) window.location.replace("/admin");
+    else window.location.replace(staffGoUrl(STAFF_ADDRESSES.staffUrl, "test-shop-admin"));
+  }, []);
+  return null;
+}
+
 export default function StaffApp() {
   // The test callback exists only on the test staff site (and locally): the live staff site is unchanged.
   const host = window.location.hostname;
   const testPagesHere = isTestHost(host) || isLocalHost(host);
+  if (isTestHost(host)) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="/auth/test-callback" element={<TestCallback />} />
+          <Route path="*" element={<TestStaffHome />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
   return (
     <BrowserRouter>
       <Routes>

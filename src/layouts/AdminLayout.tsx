@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { CRM_URL } from "@/config/crm";
 import { STAFF_ADDRESSES, staffChooseUrl } from "@/config/staff";
 import { hasUsedStaffLink } from "@/components/StaffLinkGate";
@@ -263,7 +263,39 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export function AdminLayout({ title, actionLabel, onAction, onReload, children }: AdminLayoutProps) {
+/**
+ * Set by the combos test page: admin screens shown inside another page render without the sidebar, top bar,
+ * alerts or tours, just a small title row and the page itself.
+ */
+export const AdminEmbeddedContext = createContext(false);
+
+function EmbeddedAdminLayout({ title, actionLabel, onAction, onReload, children }: AdminLayoutProps) {
+  return (
+    <div className="admin-shell" style={{ display: "flex", flexDirection: "column", minHeight: "100%" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderBottom: "1px solid var(--admin-border, rgba(0,0,0,0.08))" }}>
+        <h2 style={{ fontSize: 15, fontWeight: 650, margin: 0, flex: 1 }}>{title}</h2>
+        {onReload && (
+          <button type="button" className="admin-btn admin-btn-ghost" onClick={() => void onReload()}>
+            Reload
+          </button>
+        )}
+        {actionLabel && (
+          <button type="button" className="admin-btn admin-btn-primary" onClick={onAction}>
+            {actionLabel}
+          </button>
+        )}
+      </div>
+      <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>{children}</div>
+    </div>
+  );
+}
+
+export function AdminLayout(props: AdminLayoutProps) {
+  const embedded = useContext(AdminEmbeddedContext);
+  return embedded ? <EmbeddedAdminLayout {...props} /> : <FullAdminLayout {...props} />;
+}
+
+function FullAdminLayout({ title, actionLabel, onAction, onReload, children }: AdminLayoutProps) {
   const { user, logout, permissions } = useAdminAuth();
   const location = useLocation();
   const navigate = useNavigate();

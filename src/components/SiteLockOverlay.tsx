@@ -23,7 +23,7 @@ export function SiteLockOverlay() {
   const location = useLocation();
   const remaining = useLaunchCountdown();
 
-  if (location.pathname.startsWith("/admin") || location.pathname === "/launch" || !remaining) {
+  if (location.pathname.startsWith("/admin") || location.pathname.startsWith("/combos-test") || location.pathname === "/launch" || !remaining) {
     return null;
   }
 

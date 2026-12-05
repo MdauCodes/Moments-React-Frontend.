@@ -26,8 +26,8 @@ export function inStaffMode(): boolean {
   return isStaffMode(window.location.hostname, env.VITE_APP_MODE as string | undefined);
 }
 
-/** Paths the test staff site serves with the shop app (store admin pages against the test store). */
-export const TEST_STAFF_APP_PATHS = ["/admin"];
+/** Paths the test staff site serves with the shop app (store admin pages and the combos test, test store). */
+export const TEST_STAFF_APP_PATHS = ["/admin", "/combos-test"];
 
 /** True on the test staff site (or locally) for the store admin paths; never on the live staff site. */
 export function testStaffShowsApp(hostname: string, pathname: string): boolean {

@@ -15,6 +15,8 @@ import { AdminAuthProvider } from "@/contexts/AdminAuthContext";
 import { PersonaProvider } from "@/contexts/PersonaContext";
 import { EnquiryProvider } from "@/contexts/EnquiryContext";
 import { AdminProtectedRoute } from "@/components/admin/AdminProtectedRoute";
+import { isTestHost } from "@/lib/apiHost";
+import { isLocalHost } from "@/lib/staffLink";
 import { SiteLockOverlay } from "@/components/SiteLockOverlay";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { MetaPixel } from "@/components/MetaPixel";
@@ -182,6 +184,10 @@ const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos
 const AdminComboEditPage = lazy(() => import("@/routes/_adminAuth.admin.combos.$id"));
 const AdminComboKindsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.kinds"));
 const AdminComboLimitsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.limits"));
+const CombosTestPage = lazy(() => import("@/routes/_adminAuth.combos-test"));
+// The combos test page exists only on the test hosts (staff-test) and locally, never on a live host.
+const COMBOS_TEST_HERE =
+  typeof window !== "undefined" && (isTestHost(window.location.hostname) || isLocalHost(window.location.hostname));
 const AdminProductsIndexPage = lazy(() => import("@/routes/_adminAuth.admin.products.index"));
 const AdminDeletedProductsPage = lazy(() => import("@/routes/_adminAuth.admin.products.deleted"));
 const AdminProductEditPage = lazy(() => import("@/routes/_adminAuth.admin.products.$id"));
@@ -415,6 +421,7 @@ export default function App() {
                       <Route path="/admin/combos/kinds" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboKindsPage /></Suspense>} />
                       <Route path="/admin/combos/limits" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboLimitsPage /></Suspense>} />
                       <Route path="/admin/combos/:id" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboEditPage /></Suspense>} />
+                      {COMBOS_TEST_HERE && <Route path="/combos-test" element={<Suspense fallback={<AdminRouteFallback />}><CombosTestPage /></Suspense>} />}
                       <Route path="/admin/products" element={<Suspense fallback={<AdminRouteFallback />}><AdminProductsIndexPage /></Suspense>} />
                       <Route path="/admin/products/new" element={<Suspense fallback={<AdminRouteFallback />}><AdminProductNewPage /></Suspense>} />
                       <Route path="/admin/products/deleted" element={<Suspense fallback={<AdminRouteFallback />}><AdminDeletedProductsPage /></Suspense>} />

@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import App from "./App";
+import { TestPlatformGate } from "./testPlatform/TestPlatformGate";
 import { inStaffMode, testStaffShowsApp } from "./config/staff";
 import { startMustReload } from "./lib/mustReload";
 
@@ -36,7 +37,9 @@ createRoot(document.getElementById("root")!).render(
         <StaffApp />
       </Suspense>
     ) : (
-      <App />
+      <TestPlatformGate>
+        <App />
+      </TestPlatformGate>
     )}
   </StrictMode>
 );

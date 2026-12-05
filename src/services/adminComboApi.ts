@@ -49,34 +49,45 @@ export interface ProductTier { id: string; collectionName: string; quantity: num
 const j = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const put = (body: unknown): RequestInit => ({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+/** Sent on window after any combo save on the staff side (the combos test page reloads the customer side). */
+export const COMBO_SAVED_EVENT = "moments-admin-combo-saved";
+
+/** A write: on success, tell the page something was saved. */
+function saved<T>(p: Promise<T>): Promise<T> {
+  return p.then((v) => {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(COMBO_SAVED_EVENT));
+    return v;
+  });
+}
+
 export const adminComboApi = {
   list: () => adminJson<AdminCombo[]>("/api/v1/admin/combos"),
   get: (id: string) => adminJson<AdminCombo>(`/api/v1/admin/combos/${id}`),
-  create: (b: ComboSaveBody) => adminJson<AdminCombo>("/api/v1/admin/combos", j(b)),
-  update: (id: string, b: ComboSaveBody) => adminJson<AdminCombo>(`/api/v1/admin/combos/${id}`, put(b)),
-  setStatus: (id: string, status: ComboStatus) => adminJson<AdminCombo>(`/api/v1/admin/combos/${id}/status`, j({ status })),
+  create: (b: ComboSaveBody) => saved(adminJson<AdminCombo>("/api/v1/admin/combos", j(b))),
+  update: (id: string, b: ComboSaveBody) => saved(adminJson<AdminCombo>(`/api/v1/admin/combos/${id}`, put(b))),
+  setStatus: (id: string, status: ComboStatus) => saved(adminJson<AdminCombo>(`/api/v1/admin/combos/${id}/status`, j({ status }))),
   tryIt: (id: string, b: TryBody) => adminJson<{ result: ComboPriceResult; largestPercent: number }>(`/api/v1/admin/combos/${id}/try`, j(b)),
   changes: (id: string) => adminJson<ComboChange[]>(`/api/v1/admin/combos/${id}/changes`),
   pictures: (id: string) => adminJson<ComboPicture[]>(`/api/v1/admin/combos/${id}/pictures`),
   /** Makes one with AI; the prompt (optional) is added to the store's own built prompt. Waits for a staff yes. */
   makePicture: (id: string, prompt?: string) =>
-    adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures`, prompt && prompt.trim() ? j({ prompt: prompt.trim() }) : { method: "POST" }),
+    saved(adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures`, prompt && prompt.trim() ? j({ prompt: prompt.trim() }) : { method: "POST" })),
   /** A picture from elsewhere (png, jpeg, webp, up to 8 MB). Saved approved: the person uploading chose it. */
   uploadPicture: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    return adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/upload`, { method: "POST", body: fd });
+    return saved(adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/upload`, { method: "POST", body: fd }));
   },
-  approvePicture: (id: string, pid: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/approve`, { method: "POST" }),
-  rejectPicture: (id: string, pid: string) => adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/reject`, { method: "POST" }),
+  approvePicture: (id: string, pid: string) => saved(adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/approve`, { method: "POST" })),
+  rejectPicture: (id: string, pid: string) => saved(adminJson<ComboPicture>(`/api/v1/admin/combos/${id}/pictures/${pid}/reject`, { method: "POST" })),
   kinds: () => adminJson<BusinessKind[]>("/api/v1/admin/business-kinds"),
-  createKind: (b: BusinessKindBody) => adminJson<BusinessKind>("/api/v1/admin/business-kinds", j(b)),
-  updateKind: (id: string, b: BusinessKindBody) => adminJson<BusinessKind>(`/api/v1/admin/business-kinds/${id}`, put(b)),
+  createKind: (b: BusinessKindBody) => saved(adminJson<BusinessKind>("/api/v1/admin/business-kinds", j(b))),
+  updateKind: (id: string, b: BusinessKindBody) => saved(adminJson<BusinessKind>(`/api/v1/admin/business-kinds/${id}`, put(b))),
   limits: () => adminJson<ComboLimits>("/api/v1/admin/combo-limits"),
-  setLimits: (largestPercent: number) => adminJson<ComboLimits>("/api/v1/admin/combo-limits", put({ largestPercent })),
+  setLimits: (largestPercent: number) => saved(adminJson<ComboLimits>("/api/v1/admin/combo-limits", put({ largestPercent }))),
   neverList: (comboId?: string) => adminJson<NeverDiscounted[]>(`/api/v1/admin/combo-never-discounted${comboId ? `?comboId=${comboId}` : ""}`),
-  neverAdd: (productId: string, comboId?: string | null) => adminJson<NeverDiscounted>("/api/v1/admin/combo-never-discounted", j({ productId, comboId: comboId ?? null })),
-  neverRemove: (id: string) => adminJson<void>(`/api/v1/admin/combo-never-discounted/${id}`, { method: "DELETE" }),
+  neverAdd: (productId: string, comboId?: string | null) => saved(adminJson<NeverDiscounted>("/api/v1/admin/combo-never-discounted", j({ productId, comboId: comboId ?? null }))),
+  neverRemove: (id: string) => saved(adminJson<void>(`/api/v1/admin/combo-never-discounted/${id}`, { method: "DELETE" })),
   /** Pack sizes a product is sold in (for picking a pack). */
   async productTiers(productId: string): Promise<ProductTier[]> {
     const p = await adminJson<{ pricingTiers?: ProductTier[] }>(`/api/v1/admin/products/${productId}`);
