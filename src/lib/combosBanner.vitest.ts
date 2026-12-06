@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bannerBadge, bannerHeadline, bannerStyleOf, bannerTheme, furthestStep, insideView, pictureFileProblem, pictureRefusalText,
-  previewFromItems, stepProblems, swapsText, type StepInput,
+  pickableCount, previewFromItems, stepProblems, swapsText, type StepInput,
 } from "./combos";
 
 describe("banner theme choice", () => {
@@ -62,7 +62,7 @@ describe("what is inside list", () => {
     expect(insideView([], false).canExpand).toBe(false);
   });
   it("builds the preview from the combo page's items", () => {
-    expect(previewFromItems([{ productName: "Cup", packName: null, quantity: 2 }])).toEqual([{ name: "Cup", packName: null, quantity: 2, replacementCount: 0 }]);
+    expect(previewFromItems([{ productName: "Cup", packName: null, quantity: 2 }])).toEqual([{ name: "Cup", packName: null, quantity: 2, replacementCount: 0, productId: null, imageUrl: null, unitPrice: null, lineTotal: null }]);
   });
 });
 
@@ -100,5 +100,14 @@ describe("staff steps", () => {
     expect(pictureRefusalText(500, "boom")).toBeNull();
     expect(pictureRefusalText(401, "expired")).toBeNull();
     expect(pictureRefusalText(undefined, "network")).toBeNull();
+  });
+});
+
+describe("one swap count", () => {
+  it("counts only replacements a customer can pick (in stock)", () => {
+    expect(pickableCount([{ inStock: true }, { inStock: false }])).toBe(1);
+    expect(pickableCount(null)).toBe(0);
+    const [p] = previewFromItems([{ productName: "Cup", packName: null, quantity: 1, inStockReplacements: [{ inStock: true }, { inStock: false }] as never }]);
+    expect(p.replacementCount).toBe(1);
   });
 });

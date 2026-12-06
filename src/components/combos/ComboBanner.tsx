@@ -236,6 +236,13 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
         ) : inert ? null : (
           <p className="mt-1 text-sm opacity-90">Not available right now.</p>
         )}
+        {c.price != null && (
+          <ul className="mt-2 space-y-0.5 text-sm" data-testid="banner-box-facts">
+            <li>{inside.length} {inside.length === 1 ? "product" : "products"}</li>
+            {(c.saving ?? 0) > 0 && <li className="font-semibold">You save {fmtKes(c.saving)}</li>}
+            {inside.some((i) => (i.replacementCount ?? 0) > 0) && <li>Swap any product</li>}
+          </ul>
+        )}
       </div>
       {sellable && (
         <button
@@ -257,11 +264,18 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
   const nudge = (dir: -1 | 1) => railRef.current?.scrollBy?.({ left: dir * 300, behavior: "smooth" });
   const arrowClass = "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/90 shadow hover:bg-white";
   const arrows = wide && inside.length > 2;
+  const [atEnd, setAtEnd] = useState(false);
+  const onRailScroll = (e: React.UIEvent<HTMLUListElement>) => {
+    const el = e.currentTarget;
+    setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+  };
+  // A soft fade on the right edge says "scroll for more" instead of a card cut mid-text.
+  const fade = arrows && !atEnd ? { maskImage: "linear-gradient(to right, black calc(100% - 36px), transparent)", WebkitMaskImage: "linear-gradient(to right, black calc(100% - 36px), transparent)" } : undefined;
   // On wide screens the whole box is its own column beside the scrolling products; the arrows sit in their own gutters, never over a card.
   const rail = (
     <div className={`flex min-w-0 items-center gap-1 ${wide ? "flex-1 py-6" : ""}`}>
       {arrows && <button type="button" aria-label="Previous products" onClick={() => nudge(-1)} className={arrowClass} style={{ color: t.arrow }}><span aria-hidden="true">‹</span></button>}
-      <ul ref={railRef} aria-label={`Products in ${c.name}`} className={`flex min-w-0 flex-1 snap-x gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${wide ? "items-stretch" : "px-5"}`} data-testid="banner-products">
+      <ul ref={railRef} onScroll={onRailScroll} style={fade} aria-label={`Products in ${c.name}`} className={`flex min-w-0 flex-1 snap-x gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${wide ? "items-stretch" : "px-5"}`} data-testid="banner-products">
         {inside.map((it, i) => <ProductCard key={`${it.productId ?? it.name}-${i}`} it={it} priceColor={t.cardPrice} />)}
       </ul>
       {arrows && <button type="button" aria-label="Next products" onClick={() => nudge(1)} className={arrowClass} style={{ color: t.arrow }}><span aria-hidden="true">›</span></button>}

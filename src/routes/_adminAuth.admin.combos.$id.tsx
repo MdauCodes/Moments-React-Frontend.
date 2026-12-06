@@ -252,7 +252,7 @@ function AdminComboEditPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [form, combo, pictures, kindName, isNew, id, neverIdList]);
   usePublishComboDraft(draft);
-  const bannerPreview = embedded ? null : <BannerLivePreview card={previewCard} items={previewItems} look={form.look} />;
+  const bannerPreview = embedded ? null : <BannerLivePreview card={previewCard} items={previewItems} look={form.look} draft={draft} />;
   const pad = embedded ? 10 : 16;
 
   return (

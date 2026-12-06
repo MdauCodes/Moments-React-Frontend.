@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ComboBanner } from "@/components/combos/ComboBanner";
 import type { ComboCard, ComboItemPreview } from "@/lib/combos";
-import { useProductImages } from "@/components/admin/combos/ComboDraftPreview";
+import { useDraftPrice, useProductImages } from "@/components/admin/combos/ComboDraftPreview";
 import type { ComboLook } from "@/lib/comboLook";
+import type { ComboDraft } from "@/lib/comboDraftPreview";
 
 export type PreviewDevice = "phone" | "tablet" | "desktop";
 export const PREVIEW_WIDTH: Record<PreviewDevice, number> = { phone: 390, tablet: 768, desktop: 1280 };
@@ -62,9 +63,15 @@ function DimCard() {
  * The live banner in its place on the shop's Deals page: the real ComboBanner above two dimmed deal cards, drawn at a
  * phone, tablet or desktop width and shrunk to fit the panel.
  */
-export function BannerLivePreview({ card, items: rawItems, look }: { card: ComboCard; items: ComboItemPreview[]; look: ComboLook }) {
+export function BannerLivePreview({ card: rawCard, items: rawItems, look, draft }: { card: ComboCard; items: ComboItemPreview[]; look: ComboLook; draft?: ComboDraft }) {
+  const noDraft = useMemo(() => ({ comboId: null, lines: [], percentOff: 0, neverIds: [] }) as unknown as ComboDraft, []);
+  const { result } = useDraftPrice(draft ?? noDraft);
   const images = useProductImages(rawItems.map((i) => i.productId).filter((x): x is string => !!x));
-  const items = rawItems.map((i) => ({ ...i, imageUrl: i.imageUrl ?? (i.productId ? images[i.productId] : null) }));
+  const items = rawItems.map((i, n) => ({
+    ...i, imageUrl: i.imageUrl ?? (i.productId ? images[i.productId] : null),
+    unitPrice: result?.lines[n]?.unitPrice ?? i.unitPrice, lineTotal: result?.lines[n]?.lineTotal ?? i.lineTotal,
+  }));
+  const card = result ? { ...rawCard, price: result.totalToPay, saving: result.saving, percent: result.percent, startingNormalTotal: result.normalTotal } : rawCard;
   const [device, setDevice] = useState<PreviewDevice>("phone");
   const width = PREVIEW_WIDTH[device];
   const phone = device === "phone";

@@ -47,7 +47,7 @@ function FitBox({ width, children }: { width: number; children: ReactNode }) {
 }
 
 /** What the price check says about the draft (saved combos only), worked out a moment after the last change. */
-function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: string | null } {
+export function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: string | null } {
   const [result, setResult] = useState<ComboPriceResult | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const key = useMemo(

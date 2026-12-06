@@ -534,8 +534,16 @@ export function insideView<T>(items: readonly T[], expanded: boolean): InsideVie
 }
 
 /** The preview list for the combo page, when the store's detail answer has no itemsPreview. */
-export function previewFromItems(items: ReadonlyArray<Pick<ComboItemView, "productName" | "packName" | "quantity">>): ComboItemPreview[] {
-  return items.map((i) => ({ name: i.productName, packName: i.packName ?? null, quantity: i.quantity, replacementCount: 0 }));
+/** How many replacements a customer can really pick: only the ones in stock. The one rule for every "N other choices" and "N swaps" text. */
+export function pickableCount(swaps: ReadonlyArray<{ inStock: boolean }> | null | undefined): number {
+  return (swaps ?? []).filter((r) => r.inStock).length;
+}
+
+export function previewFromItems(items: ReadonlyArray<Pick<ComboItemView, "productName" | "packName" | "quantity"> & Partial<Pick<ComboItemView, "inStockReplacements" | "imageUrl" | "unitPrice" | "lineTotal" | "productId">>>): ComboItemPreview[] {
+  return items.map((i) => ({
+    name: i.productName, packName: i.packName ?? null, quantity: i.quantity, replacementCount: pickableCount(i.inStockReplacements),
+    productId: i.productId ?? null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, lineTotal: i.lineTotal ?? null,
+  }));
 }
 
 // ---------------------------------------------------------------- staff steps
