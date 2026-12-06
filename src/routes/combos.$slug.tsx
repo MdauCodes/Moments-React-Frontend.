@@ -58,10 +58,10 @@ function ComboDetailPage() {
       document.title = `${d.combo.name} · Moments Packaging`;
       setFigures(figuresFromCard(d.combo));
       setUnavailable(d.combo.price == null || d.items.some((i) => !i.packSold) ? cardUnavailableText({ ...d.combo, inStock: true }) ?? "This combo cannot be bought right now." : null);
-      setSlots(d.items.map((i) => ({
+      setSlots(d.items.map((i, n) => ({
         comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity, name: i.productName,
         packName: i.packName, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
-        noOffer: null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, replacementCount: pickableCount(i.inStockReplacements),
+        noOffer: null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, replacementCount: d.combo.itemsPreview?.[n]?.replacementCount ?? pickableCount(i.inStockReplacements),
       })));
     }).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "This combo could not be found."));
     return () => { cancelled = true; };
