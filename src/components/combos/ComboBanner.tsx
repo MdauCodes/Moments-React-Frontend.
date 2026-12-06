@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useOptionalCart } from "@/contexts/CartContext";
+import { ComboPicture } from "@/components/combos/ComboPicture";
 import { endsText, fmtKes, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import {
   alignFor, autoTextColor, backgroundCss, backgroundStops, buttonTextOf, contrastRatio, ensureLookFonts, fontWeightFor, FONTS, luminance,
@@ -199,11 +200,18 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       <span className="relative inline-block py-1 pl-3 pr-5 text-sm font-bold" style={{ background: t.badgeBg, color: t.badgeText, fontSize: t.badgePx, clipPath: "polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%)" }} data-testid="banner-badge">
         {ribbon}
       </span>
+      <div className={`flex min-w-0 items-center gap-3 ${center ? "justify-center" : ""}`}>
+        {wide && c.pictureUrl && (
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl" data-testid="banner-picture">
+            <ComboPicture card={c} items={inside} />
+          </div>
+        )}
       <Title
         className={`${t.headFont ? "" : "font-display font-semibold"} leading-tight ${t.headPx ? "" : wide ? "text-4xl" : "text-2xl"}`}
         style={{ color: t.headline, fontFamily: t.headFont, fontWeight: t.headWeight, fontSize: t.headPx, textTransform: t.caps ? "uppercase" : undefined }}
         data-testid="banner-headline"
       >{headline}</Title>
+      </div>
       {c.tagline && <p className="text-sm" style={sub}>{c.tagline}</p>}
       <p className="text-sm" style={sub}>{line}</p>
       {!header && inside.length > 0 && (inert ? (

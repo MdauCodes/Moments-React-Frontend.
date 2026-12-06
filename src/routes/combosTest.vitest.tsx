@@ -28,7 +28,7 @@ vi.mock("@/routes/_adminAuth.admin.combos.$id", async () => {
       const draft = (name: string) => ({
         comboId: null, description: "A starter box", look: presetLook("BOLD"), percentOff: 10, neverIds: [], lines: [],
         items: name ? [{ name: "Paper cup", packName: null, quantity: 2, replacementCount: 1 }] : [],
-        card: { id: "p", slug: "p", name, kind: null, size: "SMALL" as const, pictureUrl: null, wholeSetsInStock: null, version: 1, inStock: true, percent: 10 },
+        card: { id: "p", slug: "p", name, kind: null, size: "SMALL" as const, pictureUrl: null, version: 1, inStock: true, percent: 10 },
       });
       return (
       <div>

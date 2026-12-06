@@ -6,6 +6,7 @@ import { adminComboApi, type AdminCombo } from "@/services/adminComboApi";
 import { SIZE_LABEL } from "@/lib/combos";
 import { ComboHostTools } from "@/components/admin/combos/ComboHostTools";
 import { VisibilityChip } from "@/components/admin/combos/VisibilityChip";
+import { ComboThumb } from "@/components/admin/combos/ComboThumb";
 
 function dateText(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" }) : "none";
@@ -40,13 +41,14 @@ function AdminCombosIndexPage() {
         <div className="admin-panel" data-admin-table-scroll>
           <table className="admin-table">
             <thead>
-              <tr><th>Name</th><th>Status</th><th>Customers see</th><th>Kind of business</th><th>Size</th><th>Percent off</th><th>Starts</th><th>Ends</th><th>Picture</th></tr>
+              <tr><th></th><th>Name</th><th>Status</th><th>Customers see</th><th>Kind of business</th><th>Size</th><th>Percent off</th><th>Starts</th><th>Ends</th><th>Picture</th></tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={9}>Loading…</td></tr>}
-              {!loading && rows.length === 0 && <tr><td colSpan={9}>No combos yet. Use "New combo".</td></tr>}
+              {loading && <tr><td colSpan={10}>Loading…</td></tr>}
+              {!loading && rows.length === 0 && <tr><td colSpan={10}>No combos yet. Use "New combo".</td></tr>}
               {rows.map((c) => (
                 <tr key={c.id}>
+                  <td><ComboThumb combo={c} /></td>
                   <td><Link to={`/admin/combos/${c.id}`} className="underline">{c.name}</Link></td>
                   <td><span className={`admin-badge ${c.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>{c.status}</span></td>
                   <td style={{ minWidth: 220 }}><VisibilityChip combo={c} /></td>

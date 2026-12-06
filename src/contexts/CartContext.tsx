@@ -54,6 +54,8 @@ export interface ComboGroup {
   /** Why the combo cannot be bought now (PACK_NO_LONGER_SOLD, OUT_OF_STOCK...), with the store's words. */
   unavailableReason: string | null;
   unavailableMessage: string | null;
+  /** Names of products the combo goes without for now (never a stock number). */
+  leftOut: string[];
   lines: CartItem[];
   result: ComboPriceResult | null;
 }
@@ -150,6 +152,7 @@ export function parseComboGroups(data: unknown): ComboGroup[] {
     available: g.available !== false,
     unavailableReason: typeof g.unavailableReason === "string" ? g.unavailableReason : null,
     unavailableMessage: typeof g.unavailableMessage === "string" ? g.unavailableMessage : null,
+    leftOut: Array.isArray(g.leftOut) ? g.leftOut.filter((x: unknown): x is string => typeof x === "string") : [],
     lines: parseBackendCart({ items: g.lines }) ?? [],
     result: (g.result as ComboPriceResult | null) ?? null,
   }));

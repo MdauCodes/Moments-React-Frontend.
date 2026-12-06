@@ -9,7 +9,7 @@ import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  cardUnavailableText, pickableCount, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
+  cardUnavailableText, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
 
@@ -31,6 +31,8 @@ interface Slot {
   imageUrl: string | null;
   unitPrice: number | null;
   replacementCount: number;
+  /** Set when this product stands in for another that is out right now. */
+  autoSwappedFrom: string | null;
 }
 
 function ComboDetailPage() {
@@ -61,7 +63,7 @@ function ComboDetailPage() {
       setSlots(d.items.map((i, n) => ({
         comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity, name: i.productName,
         packName: i.packName, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
-        noOffer: null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, replacementCount: d.combo.itemsPreview?.[n]?.replacementCount ?? pickableCount(i.inStockReplacements),
+        noOffer: null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, autoSwappedFrom: i.autoSwappedFrom ?? null, replacementCount: d.combo.itemsPreview?.[n]?.replacementCount ?? pickableCount(i.inStockReplacements),
       })));
     }).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "This combo could not be found."));
     return () => { cancelled = true; };
@@ -88,6 +90,7 @@ function ComboDetailPage() {
           packSold: true,
           imageUrl: to.swap ? to.swap.imageUrl : original?.imageUrl ?? s.imageUrl,
           unitPrice: to.swap ? to.swap.unitPrice : original?.unitPrice ?? s.unitPrice,
+          autoSwappedFrom: to.productId === original?.productId ? original?.autoSwappedFrom ?? null : null,
           lineTotal: line ? line.lineTotal : s.lineTotal, needsSwap: false,
           noOffer: line?.noDiscountReason ?? null,
         };
@@ -144,8 +147,9 @@ function ComboDetailPage() {
   const c = detail.combo;
   const insideItems = slots.map((s) => ({
     name: s.name, packName: s.packName, quantity: s.quantity, replacementCount: s.replacementCount,
-    productId: s.productId, imageUrl: s.imageUrl, unitPrice: s.unitPrice, lineTotal: s.lineTotal, inStock: s.inStock,
+    productId: s.productId, imageUrl: s.imageUrl, unitPrice: s.unitPrice, lineTotal: s.lineTotal, inStock: s.inStock, autoSwappedFrom: s.autoSwappedFrom,
   }));
+  const leftOut = leftOutText(detail.leftOut ?? c.leftOut);
   const insideParts = lookParts(resolveLook(c));
 
   return (
@@ -157,6 +161,7 @@ function ComboDetailPage() {
       <section className="mx-auto grid max-w-6xl gap-8 px-5 pb-12 lg:grid-cols-5 lg:px-8">
         <div className="lg:col-span-3">
           {detail.description && <p className="text-sm text-muted-foreground">{detail.description}</p>}
+          {leftOut && <p className="mt-2 text-sm text-amber-900" data-testid="left-out">{leftOut}</p>}
 
           {insideItems.length > 0 && (
             <div id="inside" className="mt-4 scroll-mt-24" data-testid="combo-inside">
@@ -179,6 +184,9 @@ function ComboDetailPage() {
                       <p className="text-xs text-muted-foreground">
                         {s.packName ? `${s.packName} · ` : ""}Quantity {s.quantity}
                       </p>
+                      {swappedNote(s.autoSwappedFrom) && (
+                        <p className="mt-1 text-xs text-muted-foreground" data-testid="auto-swapped">{swappedNote(s.autoSwappedFrom)}</p>
+                      )}
                       {!s.packSold && (
                         <p className="mt-1 text-xs font-semibold text-destructive" data-testid="pack-sold-out">
                           This pack is no longer sold.

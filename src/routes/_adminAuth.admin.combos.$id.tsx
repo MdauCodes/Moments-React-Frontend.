@@ -52,10 +52,10 @@ function fromCombo(c: AdminCombo): Form {
     look: resolveLook(c),
     items: c.items.map((i) => ({
       id: i.id,
-      primary: { productId: i.productId, productName: i.productName ?? i.productId, packQuantity: i.packQuantity ?? 1, packName: i.packName ?? null },
+      primary: { productId: i.productId, productName: i.productName ?? i.productId, packQuantity: i.packQuantity ?? 1, packName: i.packName ?? null, allowOversell: i.allowOversell === true },
       quantity: i.quantity,
       warning: i.warning ?? null,
-      replacements: (i.replacements ?? []).map((r) => ({ productId: r.productId, productName: r.productName ?? r.productId, packQuantity: r.packQuantity ?? 1, packName: r.packName ?? null })),
+      replacements: (i.replacements ?? []).map((r) => ({ productId: r.productId, productName: r.productName ?? r.productId, packQuantity: r.packQuantity ?? 1, packName: r.packName ?? null, allowOversell: r.allowOversell === true })),
       replacementWarnings: Object.fromEntries((i.replacements ?? []).filter((r) => r.warning).map((r) => [packKey(r), r.warning as string])),
     })),
   };
@@ -70,8 +70,8 @@ function toBody(f: Form): ComboSaveBody {
     headline: orNull(f.headline), tagline: orNull(f.tagline), badgeText: orNull(f.badgeText),
     bannerStyle: LEGACY_STYLE[f.look.preset ?? "BOLD"], bannerLook: f.look, buttonText: orNull(f.buttonText),
     items: f.items.map((i) => ({
-      id: i.id, productId: i.primary.productId, packQuantity: i.primary.packQuantity, packName: i.primary.packName, quantity: i.quantity,
-      replacements: i.replacements.map((r) => ({ productId: r.productId, packQuantity: r.packQuantity, packName: r.packName })),
+      id: i.id, productId: i.primary.productId, packQuantity: i.primary.packQuantity, packName: i.primary.packName, quantity: i.quantity, allowOversell: i.primary.allowOversell === true,
+      replacements: i.replacements.map((r) => ({ productId: r.productId, packQuantity: r.packQuantity, packName: r.packName, allowOversell: r.allowOversell === true })),
     })),
   };
 }
@@ -227,7 +227,7 @@ function AdminComboEditPage() {
   const previewCard: ComboCard = {
     id: combo?.id ?? "preview", slug: combo?.slug ?? "preview", name: form.name || "Combo name", kind: kindName, size: form.size,
     pictureUrl: livePicture?.url ?? pictures.find((p) => p.status !== "REJECTED")?.url ?? null,
-    percent: Number(form.percentOff) || 0, wholeSetsInStock: null, version: combo?.version ?? 1, inStock: true,
+    percent: Number(form.percentOff) || 0, version: combo?.version ?? 1, inStock: true,
     headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, buttonText: form.buttonText,
     bannerStyle: LEGACY_STYLE[form.look.preset ?? "BOLD"], bannerLook: form.look,
   };
@@ -410,6 +410,20 @@ function LookStep({ look, onLook, preview, children }: { look: ComboLook; onLook
 
 // ------------------------------------------------------------------ step 2
 
+/** Per product: what happens when it runs out. Default is to stop at what we have. */
+function OversellChoice({ name, value, onChange }: { name: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+      <span style={muted}>If this runs out:</span>
+      <select className="admin-input" style={{ padding: "2px 6px", fontSize: 11.5 }} aria-label={`If ${name} runs out`} data-testid="oversell-choice"
+        value={value ? "keep" : "stop"} onChange={(e) => onChange(e.target.value === "keep")}>
+        <option value="stop">Stop at what we have</option>
+        <option value="keep">Keep selling (we restock fast)</option>
+      </select>
+    </label>
+  );
+}
+
 function ProductsStep({ form, set, setItem, stock }: {
   form: Form; set: SetField; setItem: (i: number, p: Partial<FormItem>) => void; stock: ComboStockReport | null;
 }) {
@@ -444,6 +458,10 @@ function ProductsStep({ form, set, setItem, stock }: {
             </div>
             {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{it.warning}</p>}
             {note && <p data-testid="slot-limit-note" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{note}</p>}
+            <div style={{ margin: "4px 0 0 34px" }}>
+              <OversellChoice name={it.primary.productName} value={it.primary.allowOversell === true}
+                onChange={(v) => setItem(i, { primary: { ...it.primary, allowOversell: v } })} />
+            </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0 0 34px" }}>
               <span style={{ ...muted, fontSize: 11.5 }}>Replacements: {it.replacements.length}</span>
               <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "2px 8px", fontSize: 11.5, minHeight: 0 }}
@@ -462,6 +480,8 @@ function ProductsStep({ form, set, setItem, stock }: {
                     style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, padding: "2px 4px 2px 8px", borderRadius: 999, background: "var(--admin-bg)", border: "1px solid var(--admin-border)" }}>
                     {r.productName} · {packLabel(r.packName, r.packQuantity)}
                     {rBadge && <ToneChip badge={rBadge} small testId="replacement-stock-badge" />}
+                    <OversellChoice name={r.productName} value={r.allowOversell === true}
+                      onChange={(v) => setItem(i, { replacements: it.replacements.map((x, k) => (k === n ? { ...x, allowOversell: v } : x)) })} />
                     {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ color: "#b45309" }}>⚠ {it.replacementWarnings[packKey(r)]}</span>}
                     <button type="button" aria-label={`Remove replacement ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit" }}
                       onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>✕</button>
@@ -737,6 +757,16 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, saving, startN
         </div>
       )}
     </section>
+    {((combo.stock?.beyondStock ?? []).length > 0 || (combo.stock?.leftOut ?? []).length > 0) && (
+      <section data-testid="check-stock-notes" style={{ ...card, display: "grid", gap: 4, fontSize: 12.5 }} aria-label="Stock rules">
+        {(combo.stock?.beyondStock ?? []).length > 0 && (
+          <p data-testid="beyond-stock" style={{ margin: 0 }}>Can be sold beyond stock: {(combo.stock?.beyondStock ?? []).join(", ")}.</p>
+        )}
+        {(combo.stock?.leftOut ?? []).length > 0 && (
+          <p data-testid="left-out" style={{ margin: 0, color: "#b45309" }}>Left out right now (nothing can fill it): {(combo.stock?.leftOut ?? []).join(", ")}. Customers get the combo without it.</p>
+        )}
+      </section>
+    )}
     <div style={twoCols(340)}>
       <section style={card} aria-labelledby="chk-try">
         <h3 id="chk-try" style={h3}>Try it {dirty && <span style={{ ...muted, fontWeight: 400 }}>(on the unsaved form)</span>}</h3>

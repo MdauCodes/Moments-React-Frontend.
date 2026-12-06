@@ -21,7 +21,6 @@ export interface ComboCard {
   price?: number;
   saving?: number;
   percent?: number;
-  wholeSetsInStock: number | null;
   version: number;
   inStock: boolean;
   unavailableReason?: "PACK_NO_LONGER_SOLD" | "OUT_OF_STOCK" | string | null;
@@ -39,6 +38,8 @@ export interface ComboCard {
   itemsPreview?: ComboItemPreview[] | null;
   /** When the offer ends, if the store sends it. */
   endsAt?: string | null;
+  /** Names of products nothing can fill now: the combo goes without them (never a stock number). */
+  leftOut?: string[] | null;
 }
 
 export interface ComboItemPreview {
@@ -53,6 +54,8 @@ export interface ComboItemPreview {
   unitPrice?: number | null;
   lineTotal?: number | null;
   inStock?: boolean | null;
+  /** Set when this product stands in for another that is out right now. */
+  autoSwappedFrom?: string | null;
 }
 
 export interface ComboSwap {
@@ -86,6 +89,8 @@ export interface ComboItemView {
   inStock: boolean;
   needsSwap: boolean;
   inStockReplacements: ComboSwap[];
+  /** Set when this product stands in for another that is out right now. */
+  autoSwappedFrom?: string | null;
 }
 
 export interface ComboDetail {
@@ -95,6 +100,7 @@ export interface ComboDetail {
   endsAt: string | null;
   items: ComboItemView[];
   rules: string[];
+  leftOut?: string[] | null;
 }
 
 export interface ComboLineResult {
@@ -313,6 +319,8 @@ export interface PickedProduct {
   productName: string;
   packQuantity: number;
   packName: string | null;
+  /** Staff's choice: keep selling when it runs out. Default false (stop at what we have). */
+  allowOversell?: boolean;
   /** Stock as the product search gave it, for the badge before the combo is saved. */
   stock?: StockInfo | null;
 }
@@ -692,4 +700,15 @@ export function endsText(endsAt: string | null | undefined): string | null {
   const d = new Date(endsAt);
   if (Number.isNaN(d.getTime())) return null;
   return `Ends ${d.toLocaleDateString("en-KE", { day: "numeric", month: "short" })}`;
+}
+
+/** The one line for products left out of a combo, or null when none. */
+export function leftOutText(names: ReadonlyArray<string> | null | undefined): string | null {
+  const list = (names ?? []).filter((n) => n && n.trim());
+  return list.length > 0 ? `Left out for now: ${list.join(", ")}. The price already takes it off.` : null;
+}
+
+/** The short note for a product that stands in for another, or null. */
+export function swappedNote(from: string | null | undefined): string | null {
+  return from && from.trim() ? `In place of ${from.trim()}, which is out right now` : null;
 }

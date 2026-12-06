@@ -23,7 +23,7 @@ import {
 function card(over: Partial<ComboCard>): ComboCard {
   return {
     id: over.slug ?? "x", slug: "x", name: "X", kind: "Coffee shop", size: "SMALL", pictureUrl: null,
-    startingNormalTotal: 100, price: 90, saving: 10, percent: 10, wholeSetsInStock: 5, version: 1, inStock: true, ...over,
+    startingNormalTotal: 100, price: 90, saving: 10, percent: 10, version: 1, inStock: true, ...over,
   };
 }
 

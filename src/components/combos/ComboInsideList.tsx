@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { fmtKes, insideView, swapsText, type ComboItemPreview } from "@/lib/combos";
+import { fmtKes, insideView, swappedNote, swapsText, type ComboItemPreview } from "@/lib/combos";
 import type { LookParts } from "@/lib/comboLook";
 
 interface Props {
@@ -34,6 +34,7 @@ export function ComboInsideList({ items, parts, defaultOpen = false, photos = fa
         <span className="min-w-0 flex-1">
           <span className="font-medium">{it.name}</span>
           {pack && <span className="ml-1 text-xs" style={parts.sub}>· {pack}</span>}
+          {swappedNote(it.autoSwappedFrom) && <span className="block text-xs" style={parts.sub} data-testid="inside-swapped">{swappedNote(it.autoSwappedFrom)}</span>}
         </span>
         {photos && it.unitPrice != null && <span className="shrink-0 text-xs font-semibold tabular-nums" data-testid="inside-price">{fmtKes(it.unitPrice)} each</span>}
         {swaps && <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={parts.chip}>{swaps}</span>}

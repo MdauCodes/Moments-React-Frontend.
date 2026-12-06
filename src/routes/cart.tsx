@@ -8,7 +8,8 @@ import { RewardDeliveryBanners, REWARD_BANNER_SPACER_CLASS } from "@/components/
 import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
 import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
-import { rememberComboTotalSeen, swapLine, fmtPercent, type LineInput } from "@/lib/combos";
+import { ComboPicture } from "@/components/combos/ComboPicture";
+import { rememberComboTotalSeen, swapLine, fmtPercent, leftOutText, type LineInput } from "@/lib/combos";
 import { WHATSAPP_NUMBER } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { LidSuggestions } from "@/components/LidSuggestions";
@@ -66,7 +67,9 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
     <li className="overflow-hidden rounded-2xl border border-border border-t-4 border-t-accent bg-card" data-testid="cart-combo">
       <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
         <div className="flex gap-3">
-          {g.pictureUrl && <img src={g.pictureUrl} alt="" className="h-16 w-16 rounded-lg object-cover" />}
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-secondary" data-testid="cart-combo-picture">
+            <ComboPicture card={{ pictureUrl: g.pictureUrl, name: g.name }} items={g.lines.map((l) => ({ name: l.productName, imageUrl: l.primaryImageUrl || null }))} />
+          </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-accent">Combo</p>
             <h3 className="font-display text-base">{g.name}</h3>
@@ -83,6 +86,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
         </p>
       )}
       {reason && <p className="mx-4 mb-2 text-xs font-semibold text-destructive sm:mx-5">{reason}</p>}
+      {leftOutText(g.leftOut) && <p className="mx-4 mb-2 text-xs text-amber-900 sm:mx-5" data-testid="cart-left-out">{leftOutText(g.leftOut)}</p>}
       <ul className="divide-y divide-border border-t border-border">
         {g.lines.map((l, i) => {
           const out = outIds.has(l.productId) || l.purchasable === false;

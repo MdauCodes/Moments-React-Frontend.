@@ -15,14 +15,17 @@ export type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK" | "MADE_TO_O
 export interface ProductStock {
   productId: string; productName: string; packQuantity: number; stockStatus: StockStatus; units: number | null;
   unitsNeeded: number; wholeCombos: number | null; label: string; enough: boolean;
+  /** Staff's choice for this product: keep selling when stock runs out. Missing from an older store. */
+  allowOversell?: boolean;
 }
 /** limitNote: set on the slot that limits the combo when few whole combos are possible. */
 export interface SlotStock { itemId: string; position: number | null; primary: ProductStock; unitsNeeded: number; wholeCombos: number | null; limitNote: string | null; replacements: ProductStock[] }
-export interface ComboStockReport { slots: SlotStock[]; wholeSetsInStock: number | null; notBuyable: string[] }
+/** leftOut: names of products nothing can fill now (the combo goes without them). beyondStock: products that may be sold beyond stock. Both missing from an older store. */
+export interface ComboStockReport { slots: SlotStock[]; wholeSetsInStock: number | null; notBuyable: string[]; leftOut?: string[]; beyondStock?: string[] }
 
 /** packQuantity 1 = single unit, else the pack size. packSold false = no live pack of that size now; warning says so in words. */
-export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null }
-export interface AdminItem { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; quantity: number; position?: number; packSold?: boolean; warning?: string | null; replacements: AdminReplacement[] }
+export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean }
+export interface AdminItem { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; quantity: number; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean; replacements: AdminReplacement[] }
 export interface AdminCombo {
   id: string; slug: string; name: string; description: string | null;
   businessKindId: string | null; businessKindName: string | null;
@@ -41,7 +44,9 @@ export interface ComboSaveItem {
   /** The slot's id from an earlier read: keeps the slot (and the carts that hold it) when saving again. */
   id?: string;
   productId: string; packQuantity: number; packName: string | null; quantity: number;
-  replacements: Array<{ productId: string; packQuantity: number; packName: string | null }>;
+  /** true = keep selling when this runs out; false (default) = stop at what we have. */
+  allowOversell: boolean;
+  replacements: Array<{ productId: string; packQuantity: number; packName: string | null; allowOversell: boolean }>;
 }
 export interface ComboSaveBody {
   name: string; description: string; businessKindId: string | null; size: ComboSize;

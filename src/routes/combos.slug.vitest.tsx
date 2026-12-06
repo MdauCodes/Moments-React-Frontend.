@@ -8,7 +8,7 @@ vi.mock("@/components/combos/ComboSwapControl", () => ({ ComboSwapControl: () =>
 vi.mock("@/services/comboApi", () => ({
   comboApi: {
     detail: vi.fn(async () => ({
-      combo: { id: "c1", slug: "cafe", name: "Cafe starter", kind: null, size: "SMALL", pictureUrl: null, price: 900, startingNormalTotal: 1000, percent: 10, saving: 100, wholeSetsInStock: 3, version: 1, inStock: true },
+      combo: { id: "c1", slug: "cafe", name: "Cafe starter", kind: null, size: "SMALL", pictureUrl: null, price: 900, startingNormalTotal: 1000, percent: 10, saving: 100, version: 1, inStock: true },
       description: null, startsAt: null, endsAt: null, rules: [],
       items: [
         { comboItemId: "i1", productId: "p1", productName: "Paper cup", imageUrl: "https://x/cup.jpg", packQuantity: 50, packName: "Pack of 50", quantity: 2, unitPrice: 300, lineTotal: 600, packSold: true, inStock: true, needsSwap: false, inStockReplacements: [] },

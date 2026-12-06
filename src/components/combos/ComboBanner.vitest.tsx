@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const card: ComboCard = {
   id: "c1", slug: "cafe", name: "Cafe starter", kind: "Café", size: "SMALL", pictureUrl: null, price: 900, startingNormalTotal: 1000,
-  percent: 10, saving: 100, wholeSetsInStock: 3, version: 1, inStock: true,
+  percent: 10, saving: 100, version: 1, inStock: true,
 };
 const items: ComboItemPreview[] = [
   { name: "Cup", packName: "Pack of 50", quantity: 1, replacementCount: 2, imageUrl: "https://x/cup.jpg" },
