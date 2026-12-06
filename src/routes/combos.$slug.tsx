@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { SiteLayout } from "@/components/SiteLayout";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { ComboBanner } from "@/components/combos/ComboBanner";
+import { ComboInsideList } from "@/components/combos/ComboInsideList";
+import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
@@ -26,6 +28,9 @@ interface Slot {
   needsSwap: boolean;
   /** The server's words when this line gets no combo discount (never discounted, own discount). */
   noOffer: string | null;
+  imageUrl: string | null;
+  unitPrice: number | null;
+  replacementCount: number;
 }
 
 function ComboDetailPage() {
@@ -56,7 +61,7 @@ function ComboDetailPage() {
       setSlots(d.items.map((i) => ({
         comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity, name: i.productName,
         packName: i.packName, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
-        noOffer: null,
+        noOffer: null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, replacementCount: i.inStockReplacements?.length ?? 0,
       })));
     }).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "This combo could not be found."));
     return () => { cancelled = true; };
@@ -81,6 +86,8 @@ function ComboDetailPage() {
           packName: to.swap ? to.swap.packName : original?.packName ?? null,
           inStock: to.swap ? to.swap.inStock : original?.inStock ?? true,
           packSold: true,
+          imageUrl: to.swap ? to.swap.imageUrl : original?.imageUrl ?? s.imageUrl,
+          unitPrice: to.swap ? to.swap.unitPrice : original?.unitPrice ?? s.unitPrice,
           lineTotal: line ? line.lineTotal : s.lineTotal, needsSwap: false,
           noOffer: line?.noDiscountReason ?? null,
         };
@@ -135,6 +142,11 @@ function ComboDetailPage() {
     return <SiteLayout><section className="mx-auto max-w-5xl px-5 py-20 text-sm text-muted-foreground">Loading…</section></SiteLayout>;
   }
   const c = detail.combo;
+  const insideItems = slots.map((s) => ({
+    name: s.name, packName: s.packName, quantity: s.quantity, replacementCount: s.replacementCount,
+    productId: s.productId, imageUrl: s.imageUrl, unitPrice: s.unitPrice, lineTotal: s.lineTotal, inStock: s.inStock,
+  }));
+  const insideParts = lookParts(resolveLook(c));
 
   return (
     <SiteLayout>
@@ -146,7 +158,16 @@ function ComboDetailPage() {
         <div className="lg:col-span-3">
           {detail.description && <p className="text-sm text-muted-foreground">{detail.description}</p>}
 
-          <h2 className="mt-4 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
+          {insideItems.length > 0 && (
+            <div id="inside" className="mt-4 scroll-mt-24" data-testid="combo-inside">
+              <h2 className="font-display text-lg">See what's inside</h2>
+              <div className="mt-2 overflow-hidden rounded-2xl p-2" style={insideParts.root}>
+                <ComboInsideList items={insideItems} parts={insideParts} defaultOpen photos />
+              </div>
+            </div>
+          )}
+
+          <h2 className="mt-6 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
           <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card">
             {slots.map((s, i) => {
               const item = detail.items[i];

@@ -44,6 +44,25 @@ describe("ComboBanner", () => {
     act(() => cb([{ contentRect: { width: 400 } } as ResizeObserverEntry], {} as ResizeObserver));
     expect(art.dataset.layout).toBe("phone");
   });
+  it("a WARM preset banner uses the warm colours, not shop green", () => {
+    draw({ bannerStyle: "WARM", bannerLook: { preset: "WARM" } as unknown as ComboCard["bannerLook"] });
+    const art = screen.getByRole("article");
+    expect(art.dataset.look).toBe("WARM");
+    expect(art.style.background).not.toContain("23, 77, 51");
+    expect(art.style.background.toLowerCase()).not.toContain("#174d33");
+    expect(screen.getByTestId("banner-headline").style.color).toBe("rgb(46, 32, 21)");
+    expect(screen.getByTestId("banner-box").style.background).toContain("36, 72, 58");
+  });
+  it("a custom look applies its own colours", () => {
+    draw({ bannerLook: { colors: { bg: "#112233", headline: "#FFFFFF", button: "#FF0000", buttonText: "#FFFFFF" } } as unknown as ComboCard["bannerLook"] });
+    expect(screen.getByRole("article").dataset.look).toBe("custom");
+    expect(screen.getByTestId("banner-button").style.background).toContain("255, 0, 0");
+  });
+  it("a combo with no look keeps the green design, and links to what is inside", () => {
+    draw();
+    expect(screen.getByRole("article").dataset.look).toBe("green");
+    expect(screen.getByTestId("banner-inside-link").textContent).toBe("See what's inside");
+  });
   it("layoutForWidth switches at 720", () => {
     expect(layoutForWidth(719)).toBe("phone");
     expect(layoutForWidth(720)).toBe("wide");

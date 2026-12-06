@@ -233,7 +233,7 @@ function AdminComboEditPage() {
   };
   const previewItems = form.items.map((i) => ({
     name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,
-    quantity: i.quantity, replacementCount: i.replacements.length,
+    quantity: i.quantity, replacementCount: i.replacements.length, productId: i.primary.productId,
   }));
 
   // Inside the test page the preview lives on its left pane: hand it the draft, and do not draw it here too.

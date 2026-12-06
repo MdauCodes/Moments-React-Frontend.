@@ -76,7 +76,7 @@ function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: 
 const imageCache = new Map<string, string | null>();
 
 /** Photos of the draft's products, fetched once each (the editor's form only holds names). */
-function useProductImages(ids: string[]): Record<string, string | null> {
+export function useProductImages(ids: string[]): Record<string, string | null> {
   const [, bump] = useState(0);
   const key = ids.join(",");
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ComboBanner } from "@/components/combos/ComboBanner";
 import type { ComboCard, ComboItemPreview } from "@/lib/combos";
+import { useProductImages } from "@/components/admin/combos/ComboDraftPreview";
 import type { ComboLook } from "@/lib/comboLook";
 
 export type PreviewDevice = "phone" | "tablet" | "desktop";
@@ -61,7 +62,9 @@ function DimCard() {
  * The live banner in its place on the shop's Deals page: the real ComboBanner above two dimmed deal cards, drawn at a
  * phone, tablet or desktop width and shrunk to fit the panel.
  */
-export function BannerLivePreview({ card, items, look }: { card: ComboCard; items: ComboItemPreview[]; look: ComboLook }) {
+export function BannerLivePreview({ card, items: rawItems, look }: { card: ComboCard; items: ComboItemPreview[]; look: ComboLook }) {
+  const images = useProductImages(rawItems.map((i) => i.productId).filter((x): x is string => !!x));
+  const items = rawItems.map((i) => ({ ...i, imageUrl: i.imageUrl ?? (i.productId ? images[i.productId] : null) }));
   const [device, setDevice] = useState<PreviewDevice>("phone");
   const width = PREVIEW_WIDTH[device];
   const phone = device === "phone";
