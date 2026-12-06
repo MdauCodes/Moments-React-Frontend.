@@ -179,7 +179,7 @@ export function SiteHeader() {
           <button
             type="button"
             onClick={() => openSearch()}
-            className="hidden h-10 flex-1 items-center gap-2 rounded-full border border-border bg-secondary/60 px-4 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary lg:flex lg:max-w-md"
+            className="hidden h-10 flex-1 items-center gap-2 rounded-full border border-border bg-secondary/60 px-4 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary min-[1440px]:flex min-[1440px]:max-w-md"
             aria-label="Search packaging"
           >
             <Search className="h-4 w-4" />
@@ -189,7 +189,7 @@ export function SiteHeader() {
             </kbd>
           </button>
 
-          <nav className="ml-auto hidden items-center gap-1 md:flex">
+          <nav className="ml-auto hidden items-center gap-1 min-[1440px]:flex">
             <ShopMegaMenu
               triggerClassName="inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-medium transition-colors lg:px-4"
               triggerActiveClassName="bg-secondary text-foreground"
@@ -313,8 +313,8 @@ export function SiteHeader() {
             </div>
           </nav>
 
-          {/* Tablet/mobile cart + search + menu */}
-          <div className="ml-auto flex items-center gap-1 md:hidden">
+          {/* Phone and tablet (up to 1279px): cart + search + menu; the full nav needs the room of a desktop */}
+          <div className="ml-auto flex items-center gap-1 min-[1440px]:hidden">
             <button
               type="button"
               onClick={() => openSearch()}
@@ -357,21 +357,10 @@ export function SiteHeader() {
               {open ? "Close" : "Menu"}
             </button>
           </div>
-
-          {/* Tablet search trigger between md and lg */}
-          <button
-            type="button"
-            onClick={() => openSearch()}
-            aria-label="Search packaging"
-            className={`${LABELLED_ICON} hidden text-foreground/80 hover:bg-secondary md:flex lg:hidden`}
-          >
-            <Search className="h-5 w-5" />
-            Search
-          </button>
         </div>
 
         {open && (
-          <div className="border-t border-border bg-background md:hidden">
+          <div className="border-t border-border bg-background min-[1440px]:hidden">
             <div className="flex flex-col px-5 py-3">
               <div>
                 <div className="flex items-center">

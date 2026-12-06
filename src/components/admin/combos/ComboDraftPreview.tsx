@@ -47,7 +47,7 @@ function FitBox({ width, children }: { width: number; children: ReactNode }) {
 }
 
 /** What the price check says about the draft (saved combos only), worked out a moment after the last change. */
-function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: string | null } {
+export function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: string | null } {
   const [result, setResult] = useState<ComboPriceResult | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const key = useMemo(
@@ -76,7 +76,7 @@ function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: 
 const imageCache = new Map<string, string | null>();
 
 /** Photos of the draft's products, fetched once each (the editor's form only holds names). */
-function useProductImages(ids: string[]): Record<string, string | null> {
+export function useProductImages(ids: string[]): Record<string, string | null> {
   const [, bump] = useState(0);
   const key = ids.join(",");
   useEffect(() => {

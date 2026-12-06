@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { insideView, swapsText, type ComboItemPreview } from "@/lib/combos";
+import { fmtKes, insideView, swapsText, type ComboItemPreview } from "@/lib/combos";
 import type { LookParts } from "@/lib/comboLook";
 
 interface Props {
@@ -8,10 +8,12 @@ interface Props {
   parts: Pick<LookParts, "sub" | "chip" | "panel">;
   /** Starts open (a page that has room). */
   defaultOpen?: boolean;
+  /** Show each product's photo (a letter tile when it has none) and its price each: the live combo page. */
+  photos?: boolean;
 }
 
 /** "What is inside": the first products shown, the next faded, "See what's inside" opens the whole list in place. */
-export function ComboInsideList({ items, parts, defaultOpen = false }: Props) {
+export function ComboInsideList({ items, parts, defaultOpen = false, photos = false }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const listId = useId();
   if (items.length === 0) return null;
@@ -21,11 +23,19 @@ export function ComboInsideList({ items, parts, defaultOpen = false }: Props) {
     const pack = it.packName?.trim() || null;
     return (
       <li key={`${i}-${it.name}`} className={`flex items-baseline gap-2 py-1 text-sm ${faded ? "opacity-45" : ""}`} aria-hidden={faded || undefined}>
+        {photos && (
+          it.imageUrl ? (
+            <img src={it.imageUrl} alt={it.name} loading="lazy" className="h-12 w-12 shrink-0 self-center rounded-lg bg-white object-cover" data-testid="inside-photo" />
+          ) : (
+            <span role="img" aria-label={it.name} data-testid="inside-initial" className="flex h-12 w-12 shrink-0 items-center justify-center self-center rounded-lg bg-white/70 font-display text-lg text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</span>
+          )
+        )}
         <span className="shrink-0 font-semibold tabular-nums">{it.quantity}×</span>
         <span className="min-w-0 flex-1">
           <span className="font-medium">{it.name}</span>
           {pack && <span className="ml-1 text-xs" style={parts.sub}>· {pack}</span>}
         </span>
+        {photos && it.unitPrice != null && <span className="shrink-0 text-xs font-semibold tabular-nums" data-testid="inside-price">{fmtKes(it.unitPrice)} each</span>}
         {swaps && <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={parts.chip}>{swaps}</span>}
       </li>
     );
