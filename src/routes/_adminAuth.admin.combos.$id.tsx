@@ -9,15 +9,17 @@ import { ComboStepBar } from "@/components/admin/combos/ComboStepBar";
 import { BannerLivePreview } from "@/components/admin/combos/BannerLivePreview";
 import { LookPanel } from "@/components/admin/combos/LookPanel";
 import { AdvancedFold } from "@/components/admin/combos/AdvancedFold";
+import { ToneChip, VisibilityChip } from "@/components/admin/combos/VisibilityChip";
 import { usePublishComboDraft, type ComboDraft } from "@/lib/comboDraftPreview";
 import {
-  adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody, type NeverDiscounted,
+  adminComboApi, type AdminCombo, type BusinessKind, type ComboChange, type ComboPicture, type ComboSaveBody, type ComboStockReport,
+  type NeverDiscounted, type TryAnswer,
 } from "@/services/adminComboApi";
 import {
   BANNER_LIMITS, COMBO_SIZES, COMBO_STEPS, MAX_REPLACEMENTS, PICTURE_TYPES, SIZE_LABEL,
-  addReplacement, fmtKes, fromLocalInput, furthestStep, noDiscountText, packLabel, pictureFileProblem, pictureRefusalText,
-  stepProblems, toLocalInput,
-  type ComboCard, type ComboPriceResult, type ComboSize, type PickedProduct, type StepInput,
+  addReplacement, fmtKes, fromLocalInput, furthestStep, noDiscountText, notSellableLines, packLabel, pictureFileProblem, pictureRefusalText,
+  productBadge, slotStockFor, statusChangeText, statusRefusedText, stepProblems, toLocalInput, visibilityOf,
+  type ComboCard, type ComboSize, type PickedProduct, type StepInput,
 } from "@/lib/combos";
 import { DEFAULT_BUTTON_TEXT, LEGACY_STYLE, presetLook, resolveLook, type ComboLook } from "@/lib/comboLook";
 
@@ -191,6 +193,28 @@ function AdminComboEditPage() {
     }
   }
 
+  /** Sets the start to now and saves (other unsaved changes are saved with it). */
+  async function startNow(): Promise<void> {
+    const ask = dirty
+      ? "Start now? Customers will see the combo straight away. Your other unsaved changes are saved too."
+      : "Start now? Customers will see the combo straight away.";
+    if (!window.confirm(ask)) return;
+    setSaving(true);
+    try {
+      const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString() });
+      setCombo(c);
+      setForm(fromCombo(c));
+      setDirty(false);
+      await loadExtras(id);
+      const v = visibilityOf(c);
+      if (v.state === "LIVE") toast.success(`Started. ${v.sentence}.`); else toast.warning(`Started, but not live: ${v.sentence}.`);
+    } catch (e) {
+      reportAdminError(e, "Could not start the combo");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function next() {
     const p = stepProblems(COMBO_STEPS[step].id, stepInput);
     if (wizard && p.length > 0) { setProblems(p); return; }
@@ -246,8 +270,8 @@ function AdminComboEditPage() {
               <Link to="/admin/combos" style={{ textDecoration: "underline", color: "inherit" }}>All combos</Link>
               {" · "}{wizard ? `New combo, step ${step + 1} of ${COMBO_STEPS.length}` : `Editing · version ${combo?.version ?? ""}`}
             </span>
-            {combo && <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>{combo.status}</span>}
           </div>}
+          {combo && <div style={{ color: "var(--cream)", minWidth: 0 }}><VisibilityChip combo={combo} onDark /></div>}
           <ComboStepBar current={step} reachable={reachable} mode={wizard ? "steps" : "tabs"} onGo={go} done={done} />
         </header>
 
@@ -258,7 +282,7 @@ function AdminComboEditPage() {
             </div>
           )}
           {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={bannerPreview} />}
-          {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} />}
+          {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} stock={combo?.stock ?? null} />}
           {step === 2 && <OfferStep form={form} set={set} combo={combo} never={never} comboId={isNew ? null : id} reload={() => loadExtras(id)} />}
           {step === 3 && (
             <LookStep look={form.look} onLook={(l) => set("look", l)} preview={bannerPreview}>
@@ -268,8 +292,8 @@ function AdminComboEditPage() {
             </LookStep>
           )}
           {step === 4 && combo && (
-            <CheckStep comboId={id} combo={combo} form={form} never={never} dirty={dirty} changes={changes}
-              after={async () => { await reloadCombo(); await loadExtras(id); }} />
+            <CheckStep comboId={id} combo={combo} form={form} never={never} dirty={dirty} changes={changes} saving={saving}
+              startNow={startNow} after={async () => { await reloadCombo(); await loadExtras(id); }} />
           )}
           {step === 4 && !combo && <p style={muted}>Save the basics first.</p>}
         </div>
@@ -386,7 +410,9 @@ function LookStep({ look, onLook, preview, children }: { look: ComboLook; onLook
 
 // ------------------------------------------------------------------ step 2
 
-function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setItem: (i: number, p: Partial<FormItem>) => void }) {
+function ProductsStep({ form, set, setItem, stock }: {
+  form: Form; set: SetField; setItem: (i: number, p: Partial<FormItem>) => void; stock: ComboStockReport | null;
+}) {
   const [adding, setAdding] = useState<number | null>(null);
   const [changing, setChanging] = useState<number | null>(null);
   return (
@@ -394,13 +420,19 @@ function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setIt
       <p style={muted}>Customers may only swap a product for one of its replacements (up to {MAX_REPLACEMENTS}). They cannot change quantities, add or take out.</p>
       <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 6 }}>
         {form.items.length === 0 && <li style={{ ...card, ...muted }}>No products yet. Add at least two below.</li>}
-        {form.items.map((it, i) => (
+        {form.items.map((it, i) => {
+          const slot = slotStockFor(stock?.slots, it.id, it.primary);
+          const badge = productBadge(it.primary, slot?.primary);
+          // the note is about the saved quantity: it stays hidden while the quantity is changed and not saved
+          const note = slot && slot.unitsNeeded === it.quantity * (it.primary.packQuantity || 1) ? slot.limitNote : null;
+          return (
           <li key={it.id ?? `${packKey(it.primary)}-${i}`} style={{ ...card, padding: "8px 10px" }}>
             <div style={{ display: "grid", gridTemplateColumns: "24px minmax(0,1fr) auto auto", gap: 10, alignItems: "center" }}>
               <span style={{ fontWeight: 800, color: "var(--admin-muted)" }}>{i + 1}</span>
               <div style={{ minWidth: 0 }}>
                 <strong style={{ fontSize: 13 }}>{it.primary.productName}</strong>
                 <span style={{ ...muted, marginLeft: 6 }}>{packLabel(it.primary.packName, it.primary.packQuantity)}</span>
+                {badge && <span style={{ marginLeft: 6 }}><ToneChip badge={badge} small testId="stock-badge" /></span>}
               </div>
               <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>Qty
                 <input className="admin-input" style={{ width: 64, padding: "5px 8px" }} type="number" min={1} value={it.quantity}
@@ -411,6 +443,7 @@ function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setIt
                 onClick={() => set("items", form.items.filter((_, n) => n !== i))}>✕</button>
             </div>
             {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{it.warning}</p>}
+            {note && <p data-testid="slot-limit-note" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{note}</p>}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0 0 34px" }}>
               <span style={{ ...muted, fontSize: 11.5 }}>Replacements: {it.replacements.length}</span>
               <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "2px 8px", fontSize: 11.5, minHeight: 0 }}
@@ -422,15 +455,19 @@ function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setIt
             {changing === i && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "6px 0 0 34px" }}>
                 {it.replacements.length === 0 && <span style={{ ...muted, fontSize: 11 }}>None yet (up to {MAX_REPLACEMENTS}).</span>}
-                {it.replacements.map((r, n) => (
+                {it.replacements.map((r, n) => {
+                  const rBadge = productBadge(r, slot?.replacements.find((x) => x.productId === r.productId && x.packQuantity === r.packQuantity));
+                  return (
                   <span key={packKey(r)} title={it.replacementWarnings[packKey(r)] ?? undefined}
                     style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, padding: "2px 4px 2px 8px", borderRadius: 999, background: "var(--admin-bg)", border: "1px solid var(--admin-border)" }}>
                     {r.productName} · {packLabel(r.packName, r.packQuantity)}
+                    {rBadge && <ToneChip badge={rBadge} small testId="replacement-stock-badge" />}
                     {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ color: "#b45309" }}>⚠ {it.replacementWarnings[packKey(r)]}</span>}
                     <button type="button" aria-label={`Remove replacement ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit" }}
                       onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>✕</button>
                   </span>
-                ))}
+                  );
+                })}
                 {it.replacements.length < MAX_REPLACEMENTS && adding !== i && (
                   <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => setAdding(i)}>Add a replacement</button>
                 )}
@@ -446,7 +483,8 @@ function ProductsStep({ form, set, setItem }: { form: Form; set: SetField; setIt
               </div>
             )}
           </li>
-        ))}
+          );
+        })}
       </ol>
       <div style={{ ...card, background: "var(--admin-bg)" }}>
         <ProductPicker label="Add a product" withPack onPick={(p) => set("items", [...form.items, { primary: p, quantity: 1, replacements: [], replacementWarnings: {} }])} />
@@ -624,12 +662,15 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
 
 // ------------------------------------------------------------------ step 5
 
-function CheckStep({ comboId, combo, form, never, dirty, changes, after }: {
-  comboId: string; combo: AdminCombo; form: Form; never: NeverDiscounted[]; dirty: boolean; changes: ComboChange[]; after: () => Promise<void>;
+function CheckStep({ comboId, combo, form, never, dirty, changes, saving, startNow, after }: {
+  comboId: string; combo: AdminCombo; form: Form; never: NeverDiscounted[]; dirty: boolean; changes: ComboChange[]; saving: boolean;
+  startNow: () => Promise<void>; after: () => Promise<void>;
 }) {
-  const [tryResult, setTryResult] = useState<{ result: ComboPriceResult; largestPercent: number } | null>(null);
+  const [tryResult, setTryResult] = useState<TryAnswer | null>(null);
   const [tryError, setTryError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const visibility = visibilityOf(combo);
   const [busy, setBusy] = useState(false);
 
   const lines = useMemo(
@@ -661,21 +702,41 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, after }: {
 
   async function setStatus(status: "ON" | "OFF") {
     setStatusError(null);
+    setStatusNote(null);
     setBusy(true);
     try {
-      await adminComboApi.setStatus(comboId, status);
-      toast.success(status === "ON" ? "The combo is ON." : "The combo is OFF.");
+      const c = await adminComboApi.setStatus(comboId, status);
+      // On is not always live: a start in the future, or a product that cannot be bought, is said in the same words.
+      const text = statusChangeText(status, c);
+      setStatusNote(text);
+      if (status === "OFF" || visibilityOf(c).state === "LIVE") toast.success(text); else toast.warning(text);
       await after();
     } catch (e) {
       // The store says why ON is refused (picture, products, dates, percent).
-      setStatusError(e instanceof Error ? e.message : "Could not change the status.");
+      setStatusError(statusRefusedText(status, e instanceof Error ? e.message : "Could not change the status."));
     } finally {
       setBusy(false);
     }
   }
 
   const r = tryResult?.result;
+  const cannotSell = notSellableLines(tryResult, combo);
   return (
+    <div style={{ display: "grid", gap: 14 }}>
+    <section data-testid="check-visibility" style={{ ...card, display: "grid", gap: 6 }} aria-label="What customers see now">
+      <VisibilityChip combo={combo} />
+      {visibility.reasons.length > 1 && (
+        <ul data-testid="check-visibility-reasons" style={{ margin: 0, paddingLeft: 18, listStyle: "disc", fontSize: 12.5 }}>
+          {visibility.reasons.map((x) => <li key={x}>{x}</li>)}
+        </ul>
+      )}
+      {visibility.state === "SCHEDULED" && (
+        <div>
+          <button type="button" className="admin-btn admin-btn-primary" disabled={saving || busy} onClick={() => void startNow()}>Start now</button>
+          <span style={{ ...muted, marginLeft: 8 }}>Sets the start to now and saves.</span>
+        </div>
+      )}
+    </section>
     <div style={twoCols(340)}>
       <section style={card} aria-labelledby="chk-try">
         <h3 id="chk-try" style={h3}>Try it {dirty && <span style={{ ...muted, fontWeight: 400 }}>(on the unsaved form)</span>}</h3>
@@ -687,7 +748,12 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, after }: {
             <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Percent applied</dt><dd>{r.percent}%{r.cappedByLimit ? ` (cut to the limit of ${tryResult.largestPercent}%)` : ""}</dd></div>
             <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Discount</dt><dd>{fmtKes(r.discount)}</dd></div>
             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 15 }}><dt>Customer pays</dt><dd>{fmtKes(r.totalToPay)}</dd></div>
-            <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Can be sold now</dt><dd>{r.sellable ? "Yes" : "No, a product is out of stock"}</dd></div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}><dt>Can be sold now</dt><dd>{r.sellable ? "Yes" : "No"}</dd></div>
+            {cannotSell.length > 0 && (
+              <ul data-testid="not-sellable" style={{ margin: 0, paddingLeft: 16, listStyle: "disc", fontSize: 12.5, color: "var(--admin-clay)" }}>
+                {cannotSell.map((x) => <li key={x}>{x}</li>)}
+              </ul>
+            )}
             {r.lines.filter((l) => l.noDiscountReason).map((l) => (
               <div key={`${l.comboItemId ?? ""}${l.productId}`} style={{ fontSize: 12, color: "#b45309" }}>
                 {form.items.find((i) => i.primary.productId === l.productId)?.primary.productName ?? "A line"} gets no discount: {noDiscountText(l.noDiscountReason)}
@@ -718,7 +784,8 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, after }: {
           <button type="button" className="admin-btn admin-btn-ghost" disabled={busy || combo.status !== "ON"} onClick={() => void setStatus("OFF")}>Switch OFF</button>
           <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>Now {combo.status}</span>
         </div>
-        {statusError && <p role="alert" style={{ marginTop: 8, fontSize: 13, color: "var(--admin-clay)" }}>Not switched ON: {statusError}</p>}
+        {statusError && <p role="alert" style={{ marginTop: 8, fontSize: 13, color: "var(--admin-clay)" }}>{statusError}</p>}
+        {statusNote && !statusError && <p role="status" data-testid="status-note" style={{ marginTop: 8, fontSize: 13 }}>{statusNote}</p>}
         <details style={{ marginTop: 12, fontSize: 12 }}>
           <summary style={{ cursor: "pointer" }}>Change record ({changes.length})</summary>
           <ul style={{ maxHeight: 160, overflow: "auto", marginTop: 4 }}>
@@ -731,6 +798,7 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, after }: {
           </ul>
         </details>
       </section>
+    </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { ComboLook } from "@/lib/comboLook";
+import type { AdminCombo, ComboVisibility, ProductStock, SlotStock, TryAnswer, VisibilityState } from "@/services/adminComboApi";
 
 // Combos: shapes the store sends, and small pure helpers. The browser never works out a price:
 // every money figure shown comes from the server's answer. These helpers only group, filter,
@@ -312,6 +313,81 @@ export interface PickedProduct {
   productName: string;
   packQuantity: number;
   packName: string | null;
+  /** Stock as the product search gave it, for the badge before the combo is saved. */
+  stock?: StockInfo | null;
+}
+
+// ---------------------------------------------------------------- staff: stock and visibility
+
+export type Tone = "ok" | "warn" | "bad" | "muted";
+export interface StockInfo { stockStatus?: string | null; stockCount?: number | null; lowStockThreshold?: number | null }
+export interface Badge { label: string; tone: Tone }
+
+const STATUS_TONE: Record<string, Tone> = { IN_STOCK: "ok", LOW_STOCK: "warn", OUT_OF_STOCK: "bad", MADE_TO_ORDER: "muted" };
+
+/** The same rule as the store: made to order; out of stock (or a count of 0); low (marked low, or at or under its threshold); in stock. */
+export function stockBadge(s: StockInfo | null | undefined): Badge | null {
+  if (!s || !s.stockStatus) return null;
+  if (s.stockStatus === "MADE_TO_ORDER") return { label: "Made to order", tone: "muted" };
+  const count = Math.max(0, s.stockCount ?? 0);
+  if (s.stockStatus === "OUT_OF_STOCK" || count === 0) return { label: "Out of stock", tone: "bad" };
+  if (s.stockStatus === "LOW_STOCK" || count <= (s.lowStockThreshold ?? 10)) return { label: `Low: ${count} left`, tone: "warn" };
+  return { label: "In stock", tone: "ok" };
+}
+
+/** The badge for a product in the editor: the store's stock for that product and pack when it has it, else the search's. */
+export function productBadge(p: PickedProduct, fromStore: ProductStock | null | undefined): Badge | null {
+  if (fromStore && fromStore.productId === p.productId && (fromStore.packQuantity ?? 1) === (p.packQuantity ?? 1)) {
+    return { label: fromStore.label, tone: STATUS_TONE[fromStore.stockStatus] ?? "muted" };
+  }
+  return stockBadge(p.stock);
+}
+
+/** The store's stock for a slot: by its id, else the slot whose primary is this product and pack. */
+export function slotStockFor(slots: SlotStock[] | null | undefined, itemId: string | undefined, primary: PickedProduct): SlotStock | null {
+  if (!slots) return null;
+  return slots.find((s) => itemId && s.itemId === itemId)
+    ?? slots.find((s) => s.primary.productId === primary.productId && s.primary.packQuantity === primary.packQuantity)
+    ?? null;
+}
+
+export const VISIBILITY_CHIP: Record<VisibilityState, Badge> = {
+  DRAFT: { label: "Draft", tone: "muted" },
+  OFF: { label: "Off", tone: "muted" },
+  SCHEDULED: { label: "Scheduled", tone: "warn" },
+  LIVE: { label: "Live", tone: "ok" },
+  LIVE_NOT_BUYABLE: { label: "Live, cannot be bought", tone: "bad" },
+  ENDED: { label: "Ended", tone: "muted" },
+};
+
+/** The store's visibility, or (from an older store) a plain guess from the status alone. */
+export function visibilityOf(c: Pick<AdminCombo, "status" | "startsAt" | "endsAt"> & { visibility?: ComboVisibility | null }): ComboVisibility {
+  if (c.visibility) return c.visibility;
+  const state: VisibilityState = c.status === "ON" ? "LIVE" : c.status === "OFF" ? "OFF" : "DRAFT";
+  const sentence = state === "LIVE" ? "On" : state === "OFF" ? "Off: customers cannot see it" : "Draft: customers cannot see it yet";
+  return { state, startsAt: c.startsAt, endsAt: c.endsAt, sentence, reasons: [] };
+}
+
+/** The words after Switch ON or OFF, from the combo the store sent back. */
+export function statusChangeText(target: "ON" | "OFF", c: Pick<AdminCombo, "status" | "startsAt" | "endsAt"> & { visibility?: ComboVisibility | null }): string {
+  const v = visibilityOf(c);
+  if (target === "OFF") return `Switched off. ${v.sentence}.`;
+  if (v.state === "LIVE") return `Switched on. ${v.sentence}.`;
+  return `Switched on, but not live: ${v.sentence}.`;
+}
+
+/** The words when the store refuses ON. */
+export function statusRefusedText(target: "ON" | "OFF", message: string): string {
+  const m = message.trim().replace(/^This combo cannot be switched on:\s*/i, "");
+  return target === "ON" ? `Not switched on: ${m}` : `Not switched off: ${m}`;
+}
+
+/** Why the tried contents cannot be sold, one per line: the try's own reasons, else the saved combo's, else a plain fallback. */
+export function notSellableLines(answer: Pick<TryAnswer, "result" | "notSellable"> | null, combo: { stock?: { notBuyable: string[] } | null } | null): string[] {
+  if (!answer || answer.result.sellable) return [];
+  if (answer.notSellable && answer.notSellable.length > 0) return answer.notSellable;
+  if (combo?.stock?.notBuyable && combo.stock.notBuyable.length > 0) return combo.stock.notBuyable;
+  return ["A product in it is out of stock"];
 }
 
 /** Adds a replacement: at most 5 per product, never twice, never the product itself. */

@@ -6,6 +6,19 @@ import type { ComboLook } from "@/lib/comboLook";
 
 export type ComboStatus = "DRAFT" | "ON" | "OFF";
 export type PictureStatus = "WAITING" | "APPROVED" | "REJECTED";
+/** What a customer gets from the combo right now, worked out by the store. */
+export type VisibilityState = "DRAFT" | "OFF" | "SCHEDULED" | "LIVE" | "LIVE_NOT_BUYABLE" | "ENDED";
+/** sentence: the store's plain words (Nairobi time). reasons: why it cannot be bought (or seen) while on. */
+export interface ComboVisibility { state: VisibilityState; startsAt: string | null; endsAt: string | null; sentence: string; reasons: string[] }
+export type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK" | "MADE_TO_ORDER";
+/** units: in stock now (null = made to order). wholeCombos: null = no limit. label: "In stock", "Low: 2 left", "Out of stock". */
+export interface ProductStock {
+  productId: string; productName: string; packQuantity: number; stockStatus: StockStatus; units: number | null;
+  unitsNeeded: number; wholeCombos: number | null; label: string; enough: boolean;
+}
+/** limitNote: set on the slot that limits the combo when few whole combos are possible. */
+export interface SlotStock { itemId: string; position: number | null; primary: ProductStock; unitsNeeded: number; wholeCombos: number | null; limitNote: string | null; replacements: ProductStock[] }
+export interface ComboStockReport { slots: SlotStock[]; wholeSetsInStock: number | null; notBuyable: string[] }
 
 /** packQuantity 1 = single unit, else the pack size. packSold false = no live pack of that size now; warning says so in words. */
 export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null }
@@ -21,6 +34,8 @@ export interface AdminCombo {
   headline?: string | null; tagline?: string | null; badgeText?: string | null; bannerStyle?: BannerStyle | string | null;
   /** Full banner look (JSON) and button words; missing until the store has them. */
   bannerLook?: ComboLook | string | null; buttonText?: string | null;
+  /** Missing from an older store. */
+  visibility?: ComboVisibility | null; stock?: ComboStockReport | null;
 }
 export interface ComboSaveItem {
   /** The slot's id from an earlier read: keeps the slot (and the carts that hold it) when saving again. */
@@ -43,6 +58,8 @@ export interface TryBody {
   /** Given: the try works on these contents (unsaved edits). Null: the saved contents. */
   startingLines: TryLineBody[] | null;
 }
+/** notSellable: one plain reason per product the tried contents cannot be sold with (missing from an older store). */
+export interface TryAnswer { result: ComboPriceResult; largestPercent: number; notSellable?: string[] }
 export interface ComboChange { id: string; actor: string | null; at: string; what: string; before: unknown; after: unknown }
 export interface ComboPicture { id: string; url: string; status: PictureStatus; comboVersion: number; current: boolean; costUsd: number | null; madeBy: string | null; approvedBy: string | null; approvedAt: string | null }
 export interface BusinessKind { id: string; name: string; slug: string; industryId: string | null; industryName: string | null; position: number | null; active: boolean }
@@ -76,7 +93,7 @@ export const adminComboApi = {
   create: (b: ComboSaveBody) => saved(adminJson<AdminCombo>("/api/v1/admin/combos", j(b))),
   update: (id: string, b: ComboSaveBody) => saved(adminJson<AdminCombo>(`/api/v1/admin/combos/${id}`, put(b))),
   setStatus: (id: string, status: ComboStatus) => saved(adminJson<AdminCombo>(`/api/v1/admin/combos/${id}/status`, j({ status }))),
-  tryIt: (id: string, b: TryBody) => adminJson<{ result: ComboPriceResult; largestPercent: number }>(`/api/v1/admin/combos/${id}/try`, j(b)),
+  tryIt: (id: string, b: TryBody) => adminJson<TryAnswer>(`/api/v1/admin/combos/${id}/try`, j(b)),
   changes: (id: string) => adminJson<ComboChange[]>(`/api/v1/admin/combos/${id}/changes`),
   pictures: (id: string) => adminJson<ComboPicture[]>(`/api/v1/admin/combos/${id}/pictures`),
   /** Makes one with AI; the prompt (optional) is added to the store's own built prompt. Waits for a staff yes. */

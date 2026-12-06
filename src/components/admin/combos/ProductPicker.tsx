@@ -10,6 +10,9 @@ interface Props {
   onPick: (p: PickedProduct) => void | Promise<void>;
 }
 
+/** The search's stock for the badge shown as the product is added. */
+const stockOf = (p: ProductDto) => ({ stockStatus: p.stockStatus ?? null, stockCount: p.stockCount ?? p.stock ?? null, lowStockThreshold: p.lowStockThreshold ?? null });
+
 /** Search products by name, then (optionally) choose the pack. */
 export function ProductPicker({ label, withPack, onPick }: Props) {
   const [q, setQ] = useState("");
@@ -30,7 +33,7 @@ export function ProductPicker({ label, withPack, onPick }: Props) {
 
   async function choose(p: ProductDto) {
     if (!withPack) {
-      await onPick({ productId: p.id, productName: p.name, packQuantity: 1, packName: null });
+      await onPick({ productId: p.id, productName: p.name, packQuantity: 1, packName: null, stock: stockOf(p) });
       setQ(""); setResults([]);
       return;
     }
@@ -45,7 +48,7 @@ export function ProductPicker({ label, withPack, onPick }: Props) {
     if (!chosen) return;
     const qty = Number(packQty) || 1;
     const tier = qty > 1 ? chosen.tiers.find((t) => t.quantity === qty) ?? null : null;
-    await onPick({ productId: chosen.product.id, productName: chosen.product.name, packQuantity: qty, packName: tier ? tier.collectionName : null });
+    await onPick({ productId: chosen.product.id, productName: chosen.product.name, packQuantity: qty, packName: tier ? tier.collectionName : null, stock: stockOf(chosen.product) });
     setChosen(null); setQ("");
   }
 
