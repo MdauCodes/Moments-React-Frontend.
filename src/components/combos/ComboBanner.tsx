@@ -63,7 +63,7 @@ function ProductCard({ it }: { it: ComboItemPreview }) {
         )}
       </div>
       <div className="flex flex-1 flex-col gap-0.5 p-2.5">
-        <p className="line-clamp-2 text-sm font-semibold leading-tight">{it.name}</p>
+        <p className="line-clamp-2 break-words text-sm font-semibold leading-tight">{it.name}</p>
         {pack && <p className="text-xs text-[#5b6259]">{pack}</p>}
         {it.unitPrice != null && <p className="text-sm font-semibold" style={{ color: CLAY }}>{fmtKes(it.unitPrice)}</p>}
         {(it.replacementCount ?? 0) > 0 && (
@@ -150,7 +150,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
               <span className="text-sm line-through opacity-80"><span className="sr-only">Normally </span>{fmtKes(c.startingNormalTotal)}</span>
             )}
           </p>
-        ) : (
+        ) : inert ? null : (
           <p className="mt-1 text-sm opacity-90">Not available right now.</p>
         )}
       </div>
@@ -170,11 +170,18 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
     </div>
   );
 
+  const railRef = useRef<HTMLUListElement>(null);
+  const nudge = (dir: -1 | 1) => railRef.current?.scrollBy?.({ left: dir * 300, behavior: "smooth" });
+  const arrowClass = "absolute top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#174d33] shadow hover:bg-white";
   const rail = (
-    <ul aria-label={`Products in ${c.name}`} className={`flex min-w-0 snap-x gap-3 overflow-x-auto pb-2 [scrollbar-width:thin] ${wide ? "flex-1 items-stretch p-6 pl-0" : "px-5"}`} data-testid="banner-products">
+    <div className={`relative min-w-0 ${wide ? "flex flex-1" : ""}`}>
+    {wide && inside.length > 2 && <button type="button" aria-label="Previous products" onClick={() => nudge(-1)} className={`${arrowClass} left-1`}><span aria-hidden="true">‹</span></button>}
+    {wide && inside.length > 2 && <button type="button" aria-label="Next products" onClick={() => nudge(1)} className={`${arrowClass} right-1`}><span aria-hidden="true">›</span></button>}
+    <ul ref={railRef} aria-label={`Products in ${c.name}`} className={`flex min-w-0 flex-1 snap-x gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${wide ? "flex-1 items-stretch p-6 pl-0" : "px-5"}`} data-testid="banner-products">
       {inside.map((it, i) => <ProductCard key={`${it.productId ?? it.name}-${i}`} it={it} />)}
       {wide && <li className="flex shrink-0 snap-start">{box}</li>}
     </ul>
+    </div>
   );
 
   return (

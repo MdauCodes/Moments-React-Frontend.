@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ComboBanner } from "@/components/combos/ComboBanner";
 import { ComboInsideList } from "@/components/combos/ComboInsideList";
 import { adminComboApi } from "@/services/adminComboApi";
-import { fmtKes, fmtPercent, noDiscountText, type ComboPriceResult } from "@/lib/combos";
+import { adminResources } from "@/services/adminResources";
+import { fmtKes, fmtPercent, noDiscountText, type ComboCard, type ComboItemPreview, type ComboPriceResult } from "@/lib/combos";
 import { lookParts } from "@/lib/comboLook";
 import type { ComboDraft } from "@/lib/comboDraftPreview";
 import type { DraftView } from "@/lib/comboTestView";
@@ -71,13 +72,50 @@ function useDraftPrice(d: ComboDraft): { result: ComboPriceResult | null; note: 
   return { result, note };
 }
 
-/** The combo's own customer page, drawn from the draft in a phone frame. */
-function PhonePage({ draft }: { draft: ComboDraft }) {
-  const { result, note } = useDraftPrice(draft);
-  const parts = lookParts(draft.look);
+
+const imageCache = new Map<string, string | null>();
+
+/** Photos of the draft's products, fetched once each (the editor's form only holds names). */
+function useProductImages(ids: string[]): Record<string, string | null> {
+  const [, bump] = useState(0);
+  const key = ids.join(",");
+  useEffect(() => {
+    let alive = true;
+    const missing = [...new Set(ids)].filter((id) => !imageCache.has(id));
+    if (missing.length === 0) return;
+    Promise.all(missing.map((id) => adminResources.products.get(id)
+      .then((p) => { imageCache.set(id, p.primaryImageUrl ?? p.imageUrls?.[0] ?? null); })
+      .catch(() => { imageCache.set(id, null); })))
+      .then(() => { if (alive) bump((n) => n + 1); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return Object.fromEntries(ids.map((id) => [id, imageCache.get(id) ?? null]));
+}
+
+/** The draft's card and items with photos, per-product prices and the combo's total filled in where known. */
+function useEnriched(draft: ComboDraft, result: ComboPriceResult | null): { card: ComboCard; items: ComboItemPreview[] } {
+  const images = useProductImages(draft.lines.map((l) => l.productId));
+  const items = draft.items.map((it, i) => {
+    const line = draft.lines[i];
+    const r = result?.lines[i];
+    return {
+      ...it,
+      productId: line?.productId ?? it.productId,
+      imageUrl: line ? images[line.productId] : it.imageUrl,
+      unitPrice: r ? r.unitPrice : it.unitPrice,
+      lineTotal: r ? r.lineTotal : it.lineTotal,
+    };
+  });
   const card = result
     ? { ...draft.card, price: result.totalToPay, saving: result.saving, percent: result.percent, startingNormalTotal: result.normalTotal }
     : draft.card;
+  return { card, items };
+}
+
+/** The combo's own customer page, drawn from the draft in a phone frame. */
+function PhonePage({ draft, card, items, result, note }: { draft: ComboDraft; card: ComboCard; items: ComboItemPreview[]; result: ComboPriceResult | null; note: string | null }) {
+  const parts = lookParts(draft.look);
   return (
     <div data-testid="draft-phone-page" className="h-full">
       <FitBox width={PHONE_WIDTH + 24}>
@@ -85,7 +123,7 @@ function PhonePage({ draft }: { draft: ComboDraft }) {
           <div style={{ borderRadius: 32, overflow: "hidden", background: "#faf7f0" }}>
             <div style={{ padding: 20, background: "#faf7f0", color: "#17241c", display: "grid", gap: 14 }}>
               <p style={{ fontSize: 13, color: "#2f6f4e" }}>← All deals</p>
-              <ComboBanner card={card} items={draft.items} variant="header" look={draft.look} device="phone" />
+              <ComboBanner card={card} items={items} variant="header" look={draft.look} device="phone" />
               {draft.description && <p style={{ fontSize: 14, color: "#5b6259" }}>{draft.description}</p>}
               <h2 style={{ fontFamily: "var(--font-display)", fontSize: 18 }}>Your combo</h2>
               {draft.items.length === 0 ? (
@@ -122,12 +160,12 @@ function PhonePage({ draft }: { draft: ComboDraft }) {
 }
 
 /** The combo's card as the shop list shows it, whole in the pane. */
-function CardView({ draft }: { draft: ComboDraft }) {
+function CardView({ draft, card, items }: { draft: ComboDraft; card: ComboCard; items: ComboItemPreview[] }) {
   return (
     <div data-testid="draft-card" className="h-full">
       <FitBox width={PHONE_WIDTH}>
         <div style={{ width: PHONE_WIDTH, padding: 12, background: "#faf7f0", borderRadius: 14 }}>
-          <ComboBanner card={draft.card} items={draft.items} variant="preview" look={draft.look} device="phone" />
+          <ComboBanner card={card} items={items} variant="preview" look={draft.look} device="phone" />
         </div>
       </FitBox>
     </div>
@@ -151,9 +189,11 @@ export function DraftToolbar({ view, onView, onRealShop }: { view: DraftView; on
 
 /** The left pane while a combo is open on the staff side: the draft, drawn live and whole, as the card or as its own phone page. */
 export function ComboDraftPreview({ draft, view }: { draft: ComboDraft; view: DraftView }) {
+  const { result, note } = useDraftPrice(draft);
+  const { card, items } = useEnriched(draft, result);
   return (
     <div className="min-h-0 flex-1 overflow-hidden bg-[#ece6da]" data-testid="draft-preview">
-      {view === "card" ? <CardView draft={draft} /> : <PhonePage draft={draft} />}
+      {view === "card" ? <CardView draft={draft} card={card} items={items} /> : <PhonePage draft={draft} card={card} items={items} result={result} note={note} />}
     </div>
   );
 }
