@@ -37,6 +37,8 @@ export interface AdminCombo {
   headline?: string | null; tagline?: string | null; badgeText?: string | null; bannerStyle?: BannerStyle | string | null;
   /** Full banner look (JSON) and button words; missing until the store has them. */
   bannerLook?: ComboLook | string | null; buttonText?: string | null;
+  /** The live picture and up to 4 product photos (store). Missing from an older store. */
+  pictureUrl?: string | null; imageUrls?: string[] | null;
   /** Missing from an older store. */
   visibility?: ComboVisibility | null; stock?: ComboStockReport | null;
 }

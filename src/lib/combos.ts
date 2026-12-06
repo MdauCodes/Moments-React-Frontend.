@@ -712,3 +712,21 @@ export function leftOutText(names: ReadonlyArray<string> | null | undefined): st
 export function swappedNote(from: string | null | undefined): string | null {
   return from && from.trim() ? `In place of ${from.trim()}, which is out right now` : null;
 }
+
+/** Order lines in order, with the lines of one combo kept together under that combo (combo null = a normal line). */
+export function groupOrderLines<T extends { orderComboId?: string | null; comboName?: string | null; comboPictureUrl?: string | null; comboImageUrls?: string[] | null }>(items: ReadonlyArray<T>):
+  Array<{ key: string; combo: { name: string; pictureUrl: string | null; imageUrls: string[] } | null; lines: Array<{ item: T; index: number }> }> {
+  const out: Array<{ key: string; combo: { name: string; pictureUrl: string | null; imageUrls: string[] } | null; lines: Array<{ item: T; index: number }> }> = [];
+  const byCombo = new Map<string, (typeof out)[number]>();
+  items.forEach((item, index) => {
+    const id = item.orderComboId;
+    if (!id) { out.push({ key: `line-${index}`, combo: null, lines: [{ item, index }] }); return; }
+    let g = byCombo.get(id);
+    if (!g) {
+      g = { key: `combo-${id}`, combo: { name: item.comboName || "Combo", pictureUrl: item.comboPictureUrl ?? null, imageUrls: item.comboImageUrls ?? [] }, lines: [] };
+      byCombo.set(id, g); out.push(g);
+    }
+    g.lines.push({ item, index });
+  });
+  return out;
+}

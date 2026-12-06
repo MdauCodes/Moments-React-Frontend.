@@ -77,6 +77,11 @@ function normalizeOrder(raw: any): OrderRecord {
     // Optional colour/style note from the checkout Confirm-items step — see
     // OrderItemDto.variantNote server-side.
     variantNote: it.variantNote,
+    orderComboId: it.orderComboId ?? null,
+    comboId: it.comboId ?? null,
+    comboName: it.comboName ?? null,
+    comboPictureUrl: it.comboPictureUrl ?? null,
+    comboImageUrls: Array.isArray(it.comboImageUrls) ? it.comboImageUrls : null,
     lineTotal: num(it.lineTotal ?? num(it.unitPrice) * num(it.quantity ?? it.qty)),
   }));
 

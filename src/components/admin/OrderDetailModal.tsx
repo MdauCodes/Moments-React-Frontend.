@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { ComboThumb } from "@/components/admin/combos/ComboThumb";
+import { groupOrderLines } from "@/lib/combos";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -360,7 +362,19 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                       </tr>
                     </thead>
                     <tbody>
-                      {(o.items ?? []).map((it: any, i: number) => (
+                      {groupOrderLines<any>(o.items ?? []).map((g) => (
+                        <Fragment key={g.key}>
+                        {g.combo && (
+                          <tr className="border-b bg-muted/40" data-testid="order-combo-group">
+                            <td colSpan={6} className="py-2 pr-3">
+                              <div className="flex items-center gap-2">
+                                <ComboThumb name={g.combo.name} pictureUrl={g.combo.pictureUrl} imageUrls={g.combo.imageUrls} size={40} />
+                                <b>Combo: {g.combo.name}</b>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {g.lines.map(({ item: it, index: i }) => (
                         <tr key={i} className="border-b last:border-0">
                           <td className="py-2 pr-3 font-medium">
                             {it.name}
@@ -376,6 +390,8 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                             {formatKes(it.lineTotal ?? Number(it.unitPrice) * Number(it.qty))}
                           </td>
                         </tr>
+                        ))}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>

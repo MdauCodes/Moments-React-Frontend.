@@ -48,7 +48,7 @@ function AdminCombosIndexPage() {
               {!loading && rows.length === 0 && <tr><td colSpan={10}>No combos yet. Use "New combo".</td></tr>}
               {rows.map((c) => (
                 <tr key={c.id}>
-                  <td><ComboThumb combo={c} /></td>
+                  <td><ComboThumb name={c.name} pictureUrl={c.pictureUrl} imageUrls={c.imageUrls} productNames={c.items.map((i) => i.productName ?? "")} /></td>
                   <td><Link to={`/admin/combos/${c.id}`} className="underline">{c.name}</Link></td>
                   <td><span className={`admin-badge ${c.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>{c.status}</span></td>
                   <td style={{ minWidth: 220 }}><VisibilityChip combo={c} /></td>

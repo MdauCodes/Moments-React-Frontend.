@@ -57,7 +57,7 @@ function openAt(path: string) {
 beforeEach(() => {
   vi.spyOn(adminComboApi, "kinds").mockResolvedValue([]);
   vi.spyOn(adminComboApi, "get").mockResolvedValue(combo());
-  vi.spyOn(adminComboApi, "list").mockResolvedValue([combo()]);
+  vi.spyOn(adminComboApi, "list").mockResolvedValue([combo({ pictureUrl: "https://x/own.jpg" }), combo({ id: "c2", name: "Two", pictureUrl: null, imageUrls: ["https://x/a.jpg", "https://x/b.jpg"] })]);
   vi.spyOn(adminComboApi, "pictures").mockResolvedValue([
     { id: "p1", url: "https://x/own.jpg", status: "APPROVED", comboVersion: 1, current: true, costUsd: null, madeBy: null, approvedBy: null, approvedAt: null },
   ]);
@@ -94,10 +94,13 @@ describe("staff oversell choice", () => {
 });
 
 describe("staff combos list", () => {
-  it("shows the combo thumbnail (own picture when it has one)", async () => {
+  it("shows the combo thumbnail: own picture, else a collage of product photos", async () => {
     openAt("/admin/combos");
-    const thumb = await screen.findByTestId("combo-thumb");
-    await waitFor(() => expect(thumb.querySelector("img")?.getAttribute("src")).toBe("https://x/own.jpg"));
+    const thumbs = await screen.findAllByTestId("combo-thumb");
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs[0].querySelector("img")?.getAttribute("src")).toBe("https://x/own.jpg");
+    expect(Array.from(thumbs[1].querySelectorAll("img")).map((i) => i.getAttribute("src"))).toEqual(["https://x/a.jpg", "https://x/b.jpg"]);
+    expect(thumbs[1].querySelector("[data-testid=photo-initial]")).toBeNull();
   });
 });
 
