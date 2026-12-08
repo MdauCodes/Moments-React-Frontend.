@@ -66,8 +66,8 @@ export const comboApi = {
     return request<ComboSwap[]>(`/api/v1/combos/${encodeURIComponent(slug)}/swaps?${p.toString()}`);
   },
   /** Cart calls answer with the whole cart. Guests are told apart by the session id header. */
-  cartAdd(slug: string): Promise<SeenCartPayload> {
-    return request(`/api/v1/cart/combos`, { method: "POST", session: true, auth: true, json: { slug } });
+  cartAdd(slug: string, lines?: LineInput[]): Promise<SeenCartPayload> {
+    return request(`/api/v1/cart/combos`, { method: "POST", session: true, auth: true, json: lines && lines.length > 0 ? { slug, lines } : { slug } });
   },
   cartReplace(groupId: string, lines: LineInput[], seenVersion: number): Promise<SeenCartPayload> {
     return request(`/api/v1/cart/combos/${encodeURIComponent(groupId)}`, {

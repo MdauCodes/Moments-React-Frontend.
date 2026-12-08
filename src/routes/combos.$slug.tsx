@@ -5,11 +5,14 @@ import { SiteLayout } from "@/components/SiteLayout";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { ComboBanner } from "@/components/combos/ComboBanner";
 import { ComboInsideList } from "@/components/combos/ComboInsideList";
+import { EditableCombo } from "@/components/combos/EditableCombo";
+import { ComboShareButton } from "@/components/combos/ComboShare";
+import { MoreCombos } from "@/components/combos/MoreCombos";
 import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  cardUnavailableText, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
+  cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
 
@@ -156,8 +159,17 @@ function ComboDetailPage() {
     <SiteLayout>
       <section className="mx-auto max-w-6xl px-5 py-8 sm:py-12 lg:px-8">
         <Link to="/deals#combos" className="text-sm text-accent-ink hover:underline">← All deals</Link>
-        <ComboBanner card={figures ? { ...c, price: figures.total, saving: figures.saving, percent: figures.percent, startingNormalTotal: figures.normalTotal } : c} items={insideItems} variant="header" className="mt-3" />
+        <div className="relative mt-3">
+          <ComboBanner card={figures && !c.editable ? { ...c, price: figures.total, saving: figures.saving, percent: figures.percent, startingNormalTotal: figures.normalTotal } : c} items={insideItems} variant="header" />
+          <div className="absolute right-4 top-4 z-10"><ComboShareButton card={c} items={insideItems} /></div>
+        </div>
       </section>
+      {c.editable ? (
+        <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
+          {detail.description && <p className="mb-3 text-sm text-muted-foreground">{detail.description}</p>}
+          <EditableCombo key={`${slug}:${cartParam(search) ?? ""}`} detail={detail} slug={slug} cartId={cartParam(search)} />
+        </section>
+      ) : (
       <section className="mx-auto grid max-w-6xl gap-8 px-5 pb-12 lg:grid-cols-5 lg:px-8">
         <div className="lg:col-span-3">
           {detail.description && <p className="text-sm text-muted-foreground">{detail.description}</p>}
@@ -253,6 +265,8 @@ function ComboDetailPage() {
           )}
         </div>
       </section>
+      )}
+      <MoreCombos currentSlug={slug} />
     </SiteLayout>
   );
 }

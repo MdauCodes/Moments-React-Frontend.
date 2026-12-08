@@ -21,7 +21,11 @@ export interface ProductStock {
 /** limitNote: set on the slot that limits the combo when few whole combos are possible. */
 export interface SlotStock { itemId: string; position: number | null; primary: ProductStock; unitsNeeded: number; wholeCombos: number | null; limitNote: string | null; replacements: ProductStock[] }
 /** leftOut: names of products nothing can fill now (the combo goes without them). beyondStock: products that may be sold beyond stock. Both missing from an older store. */
-export interface ComboStockReport { slots: SlotStock[]; wholeSetsInStock: number | null; notBuyable: string[]; leftOut?: string[]; beyondStock?: string[] }
+export interface ComboStockReport {
+  slots: SlotStock[]; wholeSetsInStock: number | null; notBuyable: string[]; leftOut?: string[]; beyondStock?: string[];
+  /** What the starting products come to (normal prices) and the lowest value, when the combo has one. Missing from an older store. */
+  startingValue?: number | null; minValue?: number | null;
+}
 
 /** packQuantity 1 = single unit, else the pack size. packSold false = no live pack of that size now; warning says so in words. */
 export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean }
@@ -29,7 +33,10 @@ export interface AdminItem { id?: string; productId: string; productName?: strin
 export interface AdminCombo {
   id: string; slug: string; name: string; description: string | null;
   businessKindId: string | null; businessKindName: string | null;
-  size: ComboSize; mode: string; percentOff: number; startsAt: string | null; endsAt: string | null;
+  size: ComboSize; mode: string;
+  /** The lowest combo value in KES when customers may change it (mode FLEXIBLE). Missing from an older store. */
+  minValue?: number | null;
+  percentOff: number; startsAt: string | null; endsAt: string | null;
   status: ComboStatus; hidden: boolean; pictureId: string | null; pictureCurrent: boolean;
   version: number; largestPercent: number; createdAt: string; updatedAt: string; items: AdminItem[];
   hasWarnings?: boolean; warnings?: string[];
@@ -52,7 +59,10 @@ export interface ComboSaveItem {
 }
 export interface ComboSaveBody {
   name: string; description: string; businessKindId: string | null; size: ComboSize;
-  mode: "FIXED"; percentOff: number; startsAt: string | null; endsAt: string | null; hidden: boolean;
+  mode: "FIXED" | "FLEXIBLE";
+  /** Required (above 0) with FLEXIBLE; null with FIXED. */
+  minValue: number | null;
+  percentOff: number; startsAt: string | null; endsAt: string | null; hidden: boolean;
   headline: string | null; tagline: string | null; badgeText: string | null; bannerStyle: BannerStyle;
   /** The look as an object (the store keeps it as JSON); bannerStyle stays the nearest old preset. */
   bannerLook: ComboLook; buttonText: string | null;

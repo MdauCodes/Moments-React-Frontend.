@@ -17,7 +17,7 @@ import {
 } from "@/services/adminComboApi";
 import {
   BANNER_LIMITS, COMBO_SIZES, COMBO_STEPS, MAX_REPLACEMENTS, PICTURE_TYPES, SIZE_LABEL,
-  addReplacement, fmtKes, fromLocalInput, furthestStep, noDiscountText, notSellableLines, packLabel, pictureFileProblem, pictureRefusalText,
+  addReplacement, fmtKes, fromLocalInput, kesPlain, furthestStep, noDiscountText, notSellableLines, packLabel, pictureFileProblem, pictureRefusalText,
   productBadge, slotStockFor, statusChangeText, statusRefusedText, stepProblems, toLocalInput, visibilityOf,
   type ComboCard, type ComboSize, type PickedProduct, type StepInput,
 } from "@/lib/combos";
@@ -34,11 +34,13 @@ interface FormItem {
 interface Form {
   name: string; description: string; businessKindId: string; size: ComboSize; percentOff: string;
   startsAt: string; endsAt: string; hidden: boolean; items: FormItem[];
+  /** Can customers change the combo (mode FLEXIBLE with a lowest value)? */
+  editable: boolean; minValue: string;
   headline: string; tagline: string; badgeText: string; buttonText: string; look: ComboLook;
 }
 
 const EMPTY: Form = {
-  name: "", description: "", businessKindId: "", size: "SMALL", percentOff: "10", startsAt: "", endsAt: "", hidden: false, items: [],
+  name: "", description: "", businessKindId: "", size: "SMALL", percentOff: "10", startsAt: "", endsAt: "", hidden: false, items: [], editable: false, minValue: "",
   headline: "", tagline: "", badgeText: "", buttonText: "", look: presetLook("BOLD"),
 };
 
@@ -48,6 +50,7 @@ function fromCombo(c: AdminCombo): Form {
   return {
     name: c.name, description: c.description ?? "", businessKindId: c.businessKindId ?? "", size: c.size, percentOff: String(c.percentOff),
     startsAt: toLocalInput(c.startsAt), endsAt: toLocalInput(c.endsAt), hidden: !!c.hidden,
+    editable: c.mode === "FLEXIBLE", minValue: c.minValue != null ? String(c.minValue) : "",
     headline: c.headline ?? "", tagline: c.tagline ?? "", badgeText: c.badgeText ?? "", buttonText: c.buttonText ?? "",
     look: resolveLook(c),
     items: c.items.map((i) => ({
@@ -65,7 +68,8 @@ const orNull = (s: string) => (s.trim() ? s.trim() : null);
 
 function toBody(f: Form): ComboSaveBody {
   return {
-    name: f.name.trim(), description: f.description, businessKindId: f.businessKindId || null, size: f.size, mode: "FIXED",
+    name: f.name.trim(), description: f.description, businessKindId: f.businessKindId || null, size: f.size,
+    mode: f.editable ? "FLEXIBLE" : "FIXED", minValue: f.editable ? Number(f.minValue) || 0 : null,
     percentOff: Number(f.percentOff) || 0, startsAt: fromLocalInput(f.startsAt), endsAt: fromLocalInput(f.endsAt), hidden: f.hidden,
     headline: orNull(f.headline), tagline: orNull(f.tagline), badgeText: orNull(f.badgeText),
     bannerStyle: LEGACY_STYLE[f.look.preset ?? "BOLD"], bannerLook: f.look, buttonText: orNull(f.buttonText),
@@ -155,6 +159,7 @@ function AdminComboEditPage() {
   const stepInput: StepInput = {
     name: form.name, headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, buttonText: form.buttonText, itemCount: form.items.length,
     percentOff: form.percentOff, largestPercent: combo?.largestPercent ?? null, startsAt: form.startsAt, endsAt: form.endsAt,
+    editable: form.editable, minValue: form.minValue,
   };
   const reachable = wizard ? furthestStep(stepInput) : COMBO_STEPS.length - 1;
   // Ticks: in the wizard the steps already passed; on an existing combo, the sections with nothing left to fix.
@@ -521,6 +526,10 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
   const largest = combo?.largestPercent ?? null;
   const pct = Number(form.percentOff) || 0;
   const over = largest != null && pct > largest;
+  const minNum = Number(form.minValue);
+  const minBad = form.editable && !(Number.isFinite(minNum) && minNum > 0);
+  const startingValue = combo?.stock?.startingValue ?? null;
+  const startOk = startingValue != null && startingValue >= minNum;
   return (
     <div style={{ display: "grid", gap: 12 }}>
       <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
@@ -535,6 +544,34 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
             )}
           </div>
         </Field>
+        <fieldset style={{ ...card, border: "1px solid var(--admin-border)", display: "grid", gap: 8, minWidth: 0 }} data-testid="editable-choice">
+          <legend style={{ fontWeight: 700, fontSize: 14, padding: "0 4px" }}>Can customers change this combo?</legend>
+          <label style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <input type="radio" name="c-editable" style={{ marginTop: 3 }} checked={!form.editable} onChange={() => set("editable", false)} /> No, it stays as it is
+          </label>
+          <label style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "flex-start" }}>
+            <input type="radio" name="c-editable" style={{ marginTop: 3 }} checked={form.editable} onChange={() => set("editable", true)} /> Yes, if it stays above a lowest value
+          </label>
+          {form.editable && (
+            <div style={{ display: "grid", gap: 6 }}>
+              <Field id="c-min" label="Lowest combo value (KES)" hint="Customers can change products and amounts but the combo value cannot go below this">
+                <input id="c-min" className="admin-input" style={{ width: 160 }} type="number" min={1} step="1" inputMode="numeric" value={form.minValue}
+                  aria-invalid={minBad || undefined} onChange={(e) => set("minValue", e.target.value)} />
+              </Field>
+              {minBad && <p role="alert" style={{ fontSize: 12.5, color: "var(--admin-clay)", margin: 0 }}>Set a lowest value above 0.</p>}
+              {startingValue != null && !minBad && (
+                <p data-testid="min-check" data-state={startOk ? "ok" : "below"} style={{
+                  margin: 0, fontSize: 12.5, padding: "6px 10px", borderRadius: 8,
+                  background: startOk ? "#e6f4ea" : "#fef3c7", color: startOk ? "#14532d" : "#92400e",
+                }}>
+                  {startOk
+                    ? `Starting value ${kesPlain(startingValue)}, above the lowest value`
+                    : `Its starting products come to ${kesPlain(startingValue)}, below the lowest value ${kesPlain(minNum)}`}
+                </p>
+              )}
+            </div>
+          )}
+        </fieldset>
         <div style={row2}>
           <Field id="c-start" label="Starts"><input id="c-start" className="admin-input" type="datetime-local" value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} /></Field>
           <Field id="c-end" label="Ends"><input id="c-end" className="admin-input" type="datetime-local" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} /></Field>
@@ -717,6 +754,14 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, saving, startN
     { ok: combo.items.length >= 2, text: "At least two products" },
     { ok: combo.percentOff > 0 && combo.percentOff <= combo.largestPercent, text: `Percent within the limit (${combo.percentOff}% of up to ${combo.largestPercent}%)` },
     { ok: !(combo.startsAt && combo.endsAt && new Date(combo.endsAt) <= new Date(combo.startsAt)), text: "Dates that make sense" },
+    ...(combo.mode === "FLEXIBLE" && combo.minValue != null && combo.stock?.startingValue != null
+      ? [{
+        ok: combo.stock.startingValue >= combo.minValue,
+        text: combo.stock.startingValue >= combo.minValue
+          ? `Starting value ${kesPlain(combo.stock.startingValue)}, above the lowest value ${kesPlain(combo.minValue)}`
+          : `Its starting products come to ${kesPlain(combo.stock.startingValue)}, below the lowest value ${kesPlain(combo.minValue)}`,
+      }]
+      : []),
     { ok: !dirty, text: "Everything saved" },
   ];
 

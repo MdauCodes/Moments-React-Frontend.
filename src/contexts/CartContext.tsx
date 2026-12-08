@@ -94,7 +94,8 @@ interface CartContextValue {
   combos: ComboGroup[];
   /** What the server says the combos cost: send it back at checkout as comboTotalShown. */
   comboTotal: number;
-  addCombo: (slug: string, lines?: LineInput[]) => Promise<ComboCartOutcome>;
+  /** sendLines: an editable combo, so the lines go with the add and the store checks them (the starting contents are not used). */
+  addCombo: (slug: string, lines?: LineInput[], opts?: { sendLines?: boolean }) => Promise<ComboCartOutcome>;
   replaceComboLines: (groupId: string, lines: LineInput[]) => Promise<ComboCartOutcome>;
   removeCombo: (groupId: string) => Promise<ComboCartOutcome>;
   cartId: string | null;
@@ -538,9 +539,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const addCombo: CartContextValue["addCombo"] = async (slug, lines) => {
+  const addCombo: CartContextValue["addCombo"] = async (slug, lines, opts) => {
     const before = new Set(combos.map((g) => g.id));
     try {
+      if (opts?.sendLines && lines && lines.length > 0) {
+        applyServerCart(await comboApi.cartAdd(slug, lines));
+        return { ok: true };
+      }
       const data = await comboApi.cartAdd(slug);
       applyServerCart(data);
       // The server adds the combo as staff made it. If the customer already swapped something, send that now.

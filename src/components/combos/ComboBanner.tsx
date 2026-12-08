@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useOptionalCart } from "@/contexts/CartContext";
 import { ComboPicture } from "@/components/combos/ComboPicture";
-import { endsText, fmtKes, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
+import { endsText, fmtKes, fmtPercent, kesPlain, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import {
   alignFor, autoTextColor, backgroundCss, backgroundStops, buttonTextOf, contrastRatio, ensureLookFonts, fontWeightFor, FONTS, luminance,
   resolveLook, sizePx, withAlpha, type ComboLook, type LookDevice,
@@ -165,7 +165,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
   const href = `/combos/${c.slug}`;
   const inert = variant === "preview";
   const header = variant === "header";
-  const sellable = c.price != null && c.inStock;
+  const sellable = c.price != null && c.inStock && !c.editable;
   const buttonWords = (c.buttonText ?? "").trim() ? buttonTextOf(c) : "See this combo";
   const Title = header ? "h1" : "h3";
   const center = t.align === "center";
@@ -219,13 +219,19 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       ) : (
         <Link to={`${href}#inside`} className="text-sm font-semibold underline underline-offset-4" style={{ color: t.headline }} data-testid="banner-inside-link">See what's inside</Link>
       ))}
-      {c.price != null && (c.saving ?? 0) > 0 && (
+      {c.editable && (
+        <p className={`flex flex-wrap items-center gap-2 ${center ? "justify-center" : ""}`}>
+          {(c.percent ?? 0) > 0 && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-percent">{fmtPercent(c.percent)} off</span>}
+          {c.fromValue != null && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-from-chip">From {kesPlain(c.fromValue)}</span>}
+        </p>
+      )}
+      {!c.editable && c.price != null && (c.saving ?? 0) > 0 && (
         <p className={`flex flex-wrap items-center gap-2 ${center ? "justify-center" : ""}`}>
           <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-save">Save {fmtKes(c.saving)}</span>
           {ends && <span className="text-sm" style={sub} data-testid="banner-ends">{ends}</span>}
         </p>
       )}
-      {!(c.price != null && (c.saving ?? 0) > 0) && ends && <p className="text-sm" style={sub} data-testid="banner-ends">{ends}</p>}
+      {!c.editable && !(c.price != null && (c.saving ?? 0) > 0) && ends && <p className="text-sm" style={sub} data-testid="banner-ends">{ends}</p>}
       {wide && seeBtn}
     </div>
   );
@@ -234,7 +240,11 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
     <div className={`flex shrink-0 flex-col justify-between gap-2 rounded-2xl p-4 ${wide ? "w-40 self-stretch lg:w-44" : "w-full"}`} style={{ background: t.boxBg, color: t.boxText }} data-testid="banner-box">
       <div>
         <p className={`text-lg ${t.fromLook ? "font-bold" : "font-display font-semibold"}`}>Whole box</p>
-        {c.price != null ? (
+        {c.editable && c.fromValue != null ? (
+          <p className="mt-1" data-testid="banner-from">
+            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>From {kesPlain(c.fromValue)}</span>
+          </p>
+        ) : c.price != null ? (
           <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
             <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>{fmtKes(c.price)}</span>
             {c.startingNormalTotal != null && c.startingNormalTotal > c.price && (
@@ -244,7 +254,14 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
         ) : inert ? null : (
           <p className="mt-1 text-sm opacity-90">Not available right now.</p>
         )}
-        {c.price != null && (
+        {c.editable && c.fromValue != null && (
+          <ul className="mt-2 space-y-0.5 text-sm" data-testid="banner-box-facts">
+            <li>{inside.length} {inside.length === 1 ? "product" : "products"}</li>
+            {(c.percent ?? 0) > 0 && <li className="font-semibold">{fmtPercent(c.percent)} off</li>}
+            <li>Change anything you like</li>
+          </ul>
+        )}
+        {!c.editable && c.price != null && (
           <ul className="mt-2 space-y-0.5 text-sm" data-testid="banner-box-facts">
             <li>{inside.length} {inside.length === 1 ? "product" : "products"}</li>
             {(c.saving ?? 0) > 0 && <li className="font-semibold">You save {fmtKes(c.saving)}</li>}

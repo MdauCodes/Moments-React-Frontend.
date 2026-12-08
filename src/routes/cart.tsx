@@ -9,7 +9,8 @@ import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
 import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { ComboPicture } from "@/components/combos/ComboPicture";
-import { rememberComboTotalSeen, swapLine, fmtPercent, leftOutText, type LineInput } from "@/lib/combos";
+import { comboApi } from "@/services/comboApi";
+import { rememberComboTotalSeen, swapLine, fmtPercent, kesPlain, leftOutText, lineKey, type ComboDetail, type LineInput } from "@/lib/combos";
 import { WHATSAPP_NUMBER } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { LidSuggestions } from "@/components/LidSuggestions";
@@ -50,6 +51,19 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
   const lines: LineInput[] = g.lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity ?? 1, quantity: l.quantity }));
   const outIds = new Set(r?.unavailableProducts ?? []);
 
+  // An editable combo (customers may change it): the combo's own answer tells us what it started with.
+  const [info, setInfo] = useState<ComboDetail | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => comboApi.detail(g.slug)).then((d) => { if (!cancelled && d?.combo?.editable) setInfo(d); }).catch(() => { /* a normal combo, or the store is slow: show it as before */ });
+    return () => { cancelled = true; };
+  }, [g.slug]);
+  const startQty = new Map<string, number>();
+  for (const it of info?.items ?? []) startQty.set(lineKey({ comboItemId: it.comboItemId, productId: it.productId, packQuantity: it.packQuantity ?? 1 }), it.quantity);
+  const nowQty = new Map<string, number>();
+  for (const l of g.lines) nowQty.set(lineKey({ comboItemId: l.comboItemId ?? "", productId: l.productId, packQuantity: l.packQuantity ?? 1 }), (nowQty.get(lineKey({ comboItemId: l.comboItemId ?? "", productId: l.productId, packQuantity: l.packQuantity ?? 1 })) ?? 0) + l.quantity);
+  const edited = !!info && (startQty.size !== nowQty.size || [...nowQty].some(([k, q]) => startQty.get(k) !== q));
+
   async function swap(i: number, to: { productId: string; packQuantity: number | null }) {
     setBusy(true);
     const out = await replaceComboLines(g.id, swapLine(lines, i, to));
@@ -73,6 +87,11 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-accent">Combo</p>
             <h3 className="font-display text-base">{g.name}</h3>
+            {edited && (
+              <p className="mt-1 inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900" data-testid="cart-edited">
+                Edited, still a combo, {fmtPercent(r?.percent ?? info?.combo.percent ?? 0)} off
+              </p>
+            )}
           </div>
         </div>
         <button type="button" disabled={busy} onClick={remove} aria-label={`Remove ${g.name}`}
@@ -98,6 +117,10 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
                   <p className="text-xs text-muted-foreground">
                     {l.collectionName ? `${l.collectionName} · ` : ""}Quantity {l.quantity}
                   </p>
+                  {info && (() => {
+                    const was = startQty.get(lineKey({ comboItemId: l.comboItemId ?? "", productId: l.productId, packQuantity: l.packQuantity ?? 1 }));
+                    return was !== l.quantity ? <p className="text-xs font-semibold text-emerald-700" data-testid="cart-was">{was == null ? "Added by you" : `Was ${was}`}</p> : null;
+                  })()}
                 </div>
                 <p>{fmt(l.lineTotal)}</p>
               </div>
@@ -120,6 +143,14 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
           <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{fmt(r.saving)}</dd></div>
           <div className="flex justify-between font-display text-base"><dt>Combo total</dt><dd>{fmt(r.totalToPay)}</dd></div>
         </dl>
+      )}
+      {info && (
+        <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm sm:px-5">
+          <div>
+            <Link to={`/combos/${g.slug}?cart=${encodeURIComponent(g.id)}`} className="font-semibold text-accent underline" data-testid="cart-edit-combo">Edit combo</Link>
+            {info.combo.lowestValue != null && <p className="mt-0.5 text-xs text-muted-foreground">Value stays at or above {kesPlain(info.combo.lowestValue)}.</p>}
+          </div>
+        </div>
       )}
     </li>
   );

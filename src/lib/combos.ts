@@ -40,6 +40,14 @@ export interface ComboCard {
   endsAt?: string | null;
   /** Names of products nothing can fill now: the combo goes without them (never a stock number). */
   leftOut?: string[] | null;
+  /** Lowest value rules (store V89). All optional: an older store leaves them out and the combo stays as it is. */
+  editable?: boolean;
+  /** KES: the combo may be changed while its value stays at or above this. */
+  lowestValue?: number | null;
+  /** KES shown as "From KES x": the lowest value when editable, else the normal starting value. */
+  fromValue?: number | null;
+  /** Words to search by (a card may carry them). */
+  description?: string | null;
 }
 
 export interface ComboItemPreview {
@@ -91,6 +99,18 @@ export interface ComboItemView {
   inStockReplacements: ComboSwap[];
   /** Set when this product stands in for another that is out right now. */
   autoSwappedFrom?: string | null;
+  /** Editable combos: this item's primary product and its replacements, the only products a customer may add. */
+  choices?: ComboChoice[];
+}
+
+/** One product a customer may use in an editable combo, as listed by the combo item it belongs to. Never a stock number. */
+export interface ComboChoice {
+  productId: string;
+  packQuantity: number;
+  name: string;
+  unitPrice: number;
+  pictureUrl: string | null;
+  sellable: boolean;
 }
 
 export interface ComboDetail {
@@ -113,6 +133,8 @@ export interface ComboLineResult {
   share: number;
   paidTotal: number;
   noDiscountReason: string | null;
+  /** False when one more pack would go past stock (and the product may not be oversold): the + button greys. */
+  moreAllowed?: boolean;
 }
 
 /** The server's price answer (ComboPriceResult). */
@@ -128,6 +150,11 @@ export interface ComboPriceResult {
   lines: ComboLineResult[];
   sellable: boolean;
   unavailableProducts: string[];
+  /** Lowest value answer (editable combos). Missing from an older store. */
+  lowestValue?: number | null;
+  belowLowest?: boolean;
+  amountToAdd?: number | null;
+  canBuy?: boolean;
 }
 
 /** One line per slot, never merged. comboItemId is required for the Fixed combos staff can make now. */
@@ -594,6 +621,9 @@ export interface StepInput {
   largestPercent: number | null;
   startsAt: string;
   endsAt: string;
+  /** Customers may change the combo (needs a lowest value). Optional so older callers still type check. */
+  editable?: boolean;
+  minValue?: string | number;
 }
 
 /** What still stops a step, in words; empty when the step is complete. */
@@ -611,6 +641,10 @@ export function stepProblems(step: ComboStepId, f: StepInput): string[] {
     const p = Number(f.percentOff);
     if (String(f.percentOff).trim() === "" || !Number.isFinite(p) || p <= 0) out.push("Set a percent off above 0.");
     else if (f.largestPercent != null && p > f.largestPercent) out.push(`The percent is above the largest allowed (${f.largestPercent}%).`);
+    if (f.editable) {
+      const m = Number(f.minValue);
+      if (String(f.minValue ?? "").trim() === "" || !Number.isFinite(m) || m <= 0) out.push("Set a lowest combo value above 0.");
+    }
     if (f.startsAt && f.endsAt && new Date(f.endsAt).getTime() <= new Date(f.startsAt).getTime()) out.push("The end must be after the start.");
   }
   return out;
@@ -729,4 +763,112 @@ export function groupOrderLines<T extends { orderComboId?: string | null; comboN
     g.lines.push({ item, index });
   });
   return out;
+}
+
+// ---------------------------------------------------------------- editable combos (lowest value)
+
+/** "KES 9,350", plain digits with commas. */
+export function kesPlain(n: number | null | undefined): string {
+  return `KES ${Math.round(Number(n ?? 0)).toLocaleString("en-US")}`;
+}
+
+/** The amount to add, rounded up to a whole shilling. */
+export function wholeShillings(n: number | null | undefined): number {
+  return Math.max(0, Math.ceil(Number(n ?? 0) - 1e-9));
+}
+
+/** "Add KES 650 more to keep your combo". */
+export function addMoreText(amountToAdd: number | null | undefined): string {
+  return `Add ${kesPlain(wholeShillings(amountToAdd))} more to keep your combo`;
+}
+
+/** The line a customer works on: one product and pack under the combo item whose list holds it. */
+export interface EditLine extends LineInput {
+  comboItemId: string;
+  name: string;
+  packName: string | null;
+  unitPrice: number | null;
+  imageUrl: string | null;
+}
+
+export const lineKey = (l: { comboItemId?: string | null; productId: string; packQuantity?: number | null }) =>
+  `${l.comboItemId ?? ""}|${l.productId}|${l.packQuantity ?? 1}`;
+
+/** Same product, pack and combo item become one line (quantities add up). */
+export function mergeLines<T extends LineInput>(lines: T[]): T[] {
+  const out: T[] = [];
+  for (const l of lines) {
+    const at = out.findIndex((x) => lineKey(x) === lineKey(l));
+    if (at >= 0) out[at] = { ...out[at], quantity: out[at].quantity + l.quantity };
+    else out.push({ ...l });
+  }
+  return out;
+}
+
+export function toLineInputs(lines: ReadonlyArray<LineInput>): LineInput[] {
+  return lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity ?? 1, quantity: l.quantity }));
+}
+
+/** A choice with the combo item it belongs to. */
+export interface ItemChoice extends ComboChoice {
+  comboItemId: string;
+  /** True for the item's own primary product. */
+  primary: boolean;
+  /** The primary's starting quantity (used when it is added back). */
+  startQuantity: number;
+}
+
+/** Every choice of every item. The primary is the item's own product; the rest are its replacements. Unsellable ones are not offered. */
+export function choicesOf(items: ReadonlyArray<ComboItemView>): ItemChoice[] {
+  const out: ItemChoice[] = [];
+  for (const it of items) {
+    for (const c of it.choices ?? []) {
+      if (!c.sellable) continue;
+      out.push({ ...c, packQuantity: c.packQuantity ?? 1, comboItemId: it.comboItemId, primary: c.productId === it.productId && (c.packQuantity ?? 1) === (it.packQuantity ?? 1), startQuantity: it.quantity });
+    }
+  }
+  return out;
+}
+
+/** Choices not already in the lines. */
+export function addableChoices(choices: ReadonlyArray<ItemChoice>, lines: ReadonlyArray<LineInput>): ItemChoice[] {
+  const have = new Set(lines.map(lineKey));
+  return choices.filter((c) => !have.has(lineKey(c)));
+}
+
+export interface QuickChip { choice: ItemChoice; quantity: number; price: number; text: string }
+
+/** Up to 3 chips: removed products first, then other choices. Quantity is the packs needed to close the gap (at least 1). */
+export function quickAddChips(addable: ReadonlyArray<ItemChoice>, removedKeys: ReadonlySet<string>, amountToAdd: number, max = 3): QuickChip[] {
+  const gap = wholeShillings(amountToAdd);
+  if (gap <= 0) return [];
+  const ordered = [...addable.filter((c) => removedKeys.has(lineKey(c))), ...addable.filter((c) => !removedKeys.has(lineKey(c)))];
+  return ordered.filter((c) => c.unitPrice > 0).slice(0, max).map((c) => {
+    const quantity = Math.max(1, Math.ceil(gap / c.unitPrice));
+    const price = quantity * c.unitPrice;
+    return { choice: c, quantity, price, text: `+ ${c.name} x${quantity}, ${kesPlain(price)}` };
+  });
+}
+
+/** Search a combo card by name, description and business kind (case and extra spaces ignored). */
+export function matchesSearch(c: Pick<ComboCard, "name" | "kind" | "description" | "tagline" | "headline">, q: string): boolean {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = [c.name, c.kind, c.description, c.tagline, c.headline].filter(Boolean).join(" ").toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+/** The address of a combo for sharing. */
+export function comboShareUrl(origin: string, slug: string): string {
+  return `${origin.replace(/\/$/, "")}/combos/${encodeURIComponent(slug)}`;
+}
+
+export function whatsappShareUrl(name: string, url: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(`${name} ${url}`)}`;
+}
+
+/** The ?cart= id on a combo page (edit a combo already in the cart), or null. */
+export function cartParam(search: string): string | null {
+  const v = new URLSearchParams(search).get("cart");
+  return v && v.trim() ? v.trim() : null;
 }
