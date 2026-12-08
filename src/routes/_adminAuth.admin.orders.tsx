@@ -1,4 +1,5 @@
 
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { OrderDetailModal } from "@/components/admin/OrderDetailModal";
@@ -31,6 +32,7 @@ import { reportAdminError } from "@/lib/adminErrorToast";
 import { QueueFreshness } from "@/components/admin/QueueFreshness";
 import { HelpPanel, HelpAnchor } from "@/components/admin/HelpPanel";
 import { downloadCsv, toCsv } from "@/lib/csv";
+import { orderCombos } from "@/lib/combos";
 import { downloadOrdersListPdf } from "@/lib/pdf";
 import { Download, FileText, LayoutGrid, Rows3 } from "lucide-react";
 import { FULFILLMENT_MODE_KEYS, FULFILLMENT_MODES, stageSortIndex } from "@/lib/fulfillmentModes";
@@ -489,6 +491,7 @@ function AdminOrdersPage() {
                           customer: o.customerName, email: o.customerEmail, phone: o.customerPhone, city: o.city,
                           items: o.items.length, subtotal: o.subtotal, shipping: o.shippingFee, total: o.total,
                           createdAt: o.createdAt, tracking: o.tumabodaTrackingCode ?? "",
+                          combos: orderCombos(o.items).map((c) => c.name).join("; "),
                         }))));
                         toast.success(`Exported ${rows.length} orders`);
                       } catch (err) {
@@ -700,7 +703,7 @@ function AdminOrdersPage() {
                           </td>
                         )}
                         <td>
-                          <b>{o.reference}</b>{o.isTestOrder && <TestBadge />}{o.liveTestOrder && <LiveTestBadge />}
+                          <b>{o.reference}</b>{o.isTestOrder && <TestBadge />}{o.liveTestOrder && <LiveTestBadge />}<ComboOrderBadge items={o.items} showNames />
                           <div><CustomerNoteBadge items={o.items} /></div>
                         </td>
                         <td style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>

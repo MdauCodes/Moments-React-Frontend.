@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  orderCombos,
   filterBySize,
   groupByKind,
   parseComboPriceConflict,
@@ -173,5 +174,21 @@ describe("noDiscountText", () => {
     expect(noDiscountText("ON_OWN_DISCOUNT")).toMatch(/own discount/);
     expect(noDiscountText("NEVER_DISCOUNTED_THIS_COMBO")).toMatch(/never/);
     expect(noDiscountText("SOMETHING_NEW")).toMatch(/no combo discount/);
+  });
+});
+
+describe("orderCombos", () => {
+  it("is empty without combos", () => {
+    expect(orderCombos([{ orderComboId: null }, {}])).toEqual([]);
+  });
+  it("one entry for a combo across several lines", () => {
+    expect(orderCombos([{ orderComboId: "a", comboName: "Party" }, { orderComboId: "a", comboName: "Party" }, { orderComboId: null }]))
+      .toEqual([{ orderComboId: "a", name: "Party" }]);
+  });
+  it("two combos in first-seen order", () => {
+    expect(orderCombos([{ orderComboId: "b", comboName: "B" }, { orderComboId: "a", comboName: "A" }, { orderComboId: "b", comboName: "B" }]).map((c) => c.orderComboId)).toEqual(["b", "a"]);
+  });
+  it("falls back to Combo when the name is missing", () => {
+    expect(orderCombos([{ orderComboId: "a", comboName: null }])[0].name).toBe("Combo");
   });
 });

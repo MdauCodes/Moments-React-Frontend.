@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { ComboThumb } from "@/components/admin/combos/ComboThumb";
 import { groupOrderLines } from "@/lib/combos";
 import { Link } from "react-router-dom";
@@ -304,7 +305,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
               <div className="flex items-center gap-3">
                 <div>
                   <div className="text-xs text-muted-foreground">Order reference</div>
-                  <div className="font-mono text-base font-semibold">{o.reference}</div>
+                  <div className="font-mono text-base font-semibold">{o.reference}<ComboOrderBadge items={o.items} showNames /></div>
                 </div>
                 <OrderStatusBadge status={o.status} fulfillmentType={o.fulfillmentType} statusV2={o.statusV2} />
                 {o.isTestOrder && (

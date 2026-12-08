@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { Fragment, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -251,6 +252,7 @@ function AdminOrderDetailPage() {
           <OrderStatusBadge status={order.status} fulfillmentType={order.fulfillmentType} statusV2={order.statusV2} />
           <PaymentStatusBadge status={order.paymentStatus} />
           <GatewayChip gateway={order.paymentGateway} />
+          <ComboOrderBadge items={order.items} showNames />
           <span style={{ color: "var(--admin-muted)", fontSize: 12 }}>Created {formatDate(order.createdAt)}</span>
         </div>
 

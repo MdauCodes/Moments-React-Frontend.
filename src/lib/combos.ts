@@ -780,6 +780,19 @@ export function groupOrderLines<T extends { orderComboId?: string | null; comboN
   return out;
 }
 
+/** One entry per distinct combo on an order, first-seen order (staff badge and CSV). */
+export function orderCombos(items: ReadonlyArray<{ orderComboId?: string | null; comboName?: string | null }> | null | undefined): Array<{ orderComboId: string; name: string }> {
+  const seen = new Set<string>();
+  const out: Array<{ orderComboId: string; name: string }> = [];
+  for (const item of items ?? []) {
+    const id = item.orderComboId;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ orderComboId: id, name: item.comboName || "Combo" });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- editable combos (lowest value)
 
 /** "KES 9,350", plain digits with commas. */

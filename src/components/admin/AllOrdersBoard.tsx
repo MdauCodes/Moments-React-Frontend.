@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AgeBadge, CustomerNoteBadge, formatKes } from "@/components/admin/commerceUi";
 import { GenericNextActionButton } from "@/components/admin/GenericNextActionButton";
@@ -58,7 +59,7 @@ function AllOrdersCard({
               aria-label={`Select ${order.reference}`}
             />
           )}
-          <b>{order.reference}</b>
+          <b>{order.reference}</b><ComboOrderBadge items={order.items} />
         </span>
         {/* Same treatment as FulfillmentBoard's own cards: badge time-since-completion, not
          *  time-since-creation, once an order is done — otherwise an order that took days to

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AgeBadge, CustomerNoteBadge, formatKes } from "@/components/admin/commerceUi";
 import { GenericNextActionButton } from "@/components/admin/GenericNextActionButton";
@@ -67,7 +68,7 @@ function OrderCard({
       tabIndex={0}
     >
       <div className="admin-card-row" style={{ fontSize: 12.5 }}>
-        <b>{order.reference}</b>
+        <b>{order.reference}</b><ComboOrderBadge items={order.items} />
         {/* Completed/Closed cards badge time-SINCE-COMPLETION, not time-since-creation —
          *  otherwise an order that took days to fulfil but completed minutes ago reads as a stale
          *  "3d ago" card needing attention, when it's actually done and current. Also suppresses
