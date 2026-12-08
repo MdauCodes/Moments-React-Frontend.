@@ -28,12 +28,12 @@ export function ValueBar({ value, lowest, ok }: { value: number; lowest: number;
   const fill = Math.min(100, (value / scale) * 100);
   const mark = Math.min(100, (lowest / scale) * 100);
   return (
-    <div className="relative mt-2 pb-5" data-testid="value-bar" data-state={ok ? "ok" : "below"}>
+    <div className="relative mt-2 pb-6" data-testid="value-bar" data-state={ok ? "ok" : "below"}>
       <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/10">
         <div className={`h-full rounded-full ${ok ? "bg-emerald-600" : "bg-amber-500"}`} style={{ width: `${fill}%` }} />
       </div>
       <div className="absolute top-[-3px] h-4 w-0.5 bg-[#174d33]" style={{ left: `${mark}%` }} aria-hidden="true" />
-      <span className="absolute top-4 -translate-x-1/2 text-[11px] text-muted-foreground" style={{ left: `${Math.min(88, Math.max(12, mark))}%` }}>{kesPlain(lowest)}</span>
+      <span className="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground" style={{ left: `${Math.min(88, Math.max(12, mark))}%` }}>{kesPlain(lowest)}</span>
     </div>
   );
 }
