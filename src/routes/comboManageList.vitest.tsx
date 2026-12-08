@@ -78,6 +78,15 @@ describe("staff combos list", () => {
     expect(screen.getByTestId("combo-ready").textContent).toContain("Needs:");
   });
 
+  it("a missing picture is a note, not a block, like the store and the edit page", async () => {
+    vi.spyOn(adminComboApi, "list").mockResolvedValue([combo({ pictureId: null })]);
+    open();
+    const b = (await screen.findByText("Switch ON")).closest("button")!;
+    expect(b.disabled).toBe(false);
+    expect(screen.getByTestId("combo-ready").textContent).toContain("Ready to switch on");
+    expect(screen.getByTestId("combo-notes").textContent).toContain("No approved picture yet.");
+  });
+
   it("Switch ON and OFF call the status API after confirm", async () => {
     vi.spyOn(adminComboApi, "list").mockResolvedValue([combo({ id: "a", name: "Alpha" }), combo({ id: "b", name: "Bravo", status: "ON" })]);
     const set = vi.spyOn(adminComboApi, "setStatus").mockResolvedValue(combo({ status: "ON" }));

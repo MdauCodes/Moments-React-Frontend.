@@ -7,7 +7,7 @@ import { useAuth } from "@/contexts/AdminAuthContext";
 import { reportAdminError } from "@/lib/adminErrorToast";
 import { adminComboApi, type AdminCombo } from "@/services/adminComboApi";
 import { comboShareUrl, statusChangeText, statusRefusedText, visibilityOf } from "@/lib/combos";
-import { COMBOS_PER_PAGE, comboNeeds, filterCombos, sortCombos, type SortKey, type StatusFilter } from "@/lib/comboManage";
+import { COMBOS_PER_PAGE, comboNeeds, comboNotes, filterCombos, sortCombos, type SortKey, type StatusFilter } from "@/lib/comboManage";
 import { STAFF_ADDRESSES } from "@/config/staff";
 import { isTestHost } from "@/lib/apiHost";
 import { ApiError } from "@/services/adminApi";
@@ -192,6 +192,7 @@ function AdminCombosIndexPage() {
               <tbody>
                 {shown.map((c) => {
                   const needs = comboNeeds(c);
+                  const notes = comboNotes(c);
                   const on = c.status === "ON";
                   const busy = busyId === c.id;
                   return (
@@ -210,6 +211,11 @@ function AdminCombosIndexPage() {
                           : <span style={{ color: "#92400e", fontWeight: 600 }} title={needs.join("\n")}>
                               Needs: {needs.slice(0, 2).join(" ")}{needs.length > 2 ? ` (+${needs.length - 2} more)` : ""}
                             </span>}
+                        {notes.length > 0 && (
+                          <div data-testid="combo-notes" style={{ fontSize: 11.5, color: "var(--admin-muted)", marginTop: 2 }} title={notes.join("\n")}>
+                            Note: {notes[0]}{notes.length > 1 ? ` (+${notes.length - 1} more)` : ""}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>

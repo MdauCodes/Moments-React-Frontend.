@@ -4,16 +4,26 @@ import type { AdminCombo } from "@/services/adminComboApi";
 
 export const COMBOS_PER_PAGE = 20;
 
-/** What still stops a combo being switched on, in words (empty = ready). Same step checks as the edit page, plus the picture. */
+/** What still stops a combo being switched on, in words (empty = ready). The same step checks as the edit page; like the
+ *  store, a picture is not required to switch on (see comboNotes). */
 export function comboNeeds(c: AdminCombo): string[] {
   const input: StepInput = {
     name: c.name, headline: c.headline ?? "", tagline: c.tagline ?? "", badgeText: c.badgeText ?? "", buttonText: c.buttonText ?? "",
     itemCount: c.items.length, percentOff: c.percentOff, largestPercent: c.largestPercent,
     startsAt: c.startsAt ?? "", endsAt: c.endsAt ?? "", editable: c.mode === "FLEXIBLE", minValue: c.minValue ?? "",
   };
-  const out = COMBO_STEPS.flatMap((s) => stepProblems(s.id, input));
-  if (!c.pictureId) out.push("Add an approved picture.");
+  return COMBO_STEPS.flatMap((s) => stepProblems(s.id, input));
+}
+
+/** Worth fixing but not blocking (the edit page shows the same in its check list): the picture and the starting value. */
+export function comboNotes(c: AdminCombo): string[] {
+  const out: string[] = [];
+  if (!c.pictureId) out.push("No approved picture yet.");
   else if (!c.pictureCurrent) out.push("The picture waits for a yes (the products changed).");
+  const start = c.stock?.startingValue;
+  if (c.mode === "FLEXIBLE" && c.minValue != null && start != null && start < c.minValue) {
+    out.push(`Starting products come to KES ${Math.round(start).toLocaleString("en-KE")}, below the lowest value KES ${Math.round(c.minValue).toLocaleString("en-KE")}.`);
+  }
   return out;
 }
 
