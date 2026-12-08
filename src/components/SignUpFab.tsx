@@ -1,4 +1,5 @@
 import { UserPlus } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useRevealAfterActiveMs } from "@/hooks/useEngagementClock";
@@ -24,7 +25,10 @@ export function SignUpFab() {
   const { openLogin } = useAuthModal();
   const revealed = useRevealAfterActiveMs(SIGNUP_FAB_REVEAL_MS);
 
-  if (isAuthenticated || !revealed) return null;
+  const { pathname } = useLocation();
+
+  // A combo page has its own sticky Add to cart bar at the bottom on phones; the pill would sit on top of it.
+  if (isAuthenticated || !revealed || pathname.startsWith("/combos/")) return null;
 
   return (
     <button
