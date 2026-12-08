@@ -120,7 +120,7 @@ function AdminProductsPage() {
           </button>
         </div>
         <div className="admin-panel admin-toolbar" data-admin-toolbar>
-          <div style={{ position: "relative", flex: "1 1 240px", maxWidth: 320 }}>
+          <div data-admin-search-input style={{ position: "relative", flex: "0 1 auto", width: 320, maxWidth: "100%" }}>
             <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--admin-muted)" }} />
             <input
               className="admin-input"
