@@ -18,6 +18,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
+import { HomeCombos } from "@/components/combos/HomeCombos";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { PageProgressBar } from "@/components/PageProgressBar";
@@ -993,6 +994,7 @@ function MarketHomePage() {
             <PopularSubcategories />
           </div>
           <TrustLine />
+          <HomeCombos />
           <Shelf
             id="deals"
             icon={Flame}

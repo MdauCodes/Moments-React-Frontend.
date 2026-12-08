@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+const addCombo = vi.fn(async () => ({ ok: true }));
+const list = vi.fn();
+vi.mock("@/contexts/CartContext", () => ({ useCart: () => ({ addCombo }) }));
+vi.mock("@/contexts/SiteConfigContext", () => ({ useSiteConfig: () => ({ whatsappNumber: "254700000000" }) }));
+vi.mock("@/contexts/EnquiryContext", () => ({ useEnquiry: () => ({ openEnquiry: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/services/comboApi", () => ({ comboApi: { list: (...a: unknown[]) => list(...a) } }));
+
+import { HomeCombos } from "./HomeCombos";
+
+const card = (id: string, name: string, kind: string, price: number) => ({
+  id, slug: id, name, kind, size: "SMALL", pictureUrl: null, price, startingNormalTotal: price + 50, saving: 50, percent: 5, version: 1, inStock: true,
+  itemsPreview: [{ name: `${name} cup`, packName: "Pack of 50", quantity: 2, replacementCount: 0, imageUrl: null }],
+});
+const CARDS = [card("coffee", "Coffee Shop Small Combo", "Cafes", 451), card("bake", "Bakery starter box", "Bakeries", 571), card("food", "Food starter", "Restaurants", 900)];
+
+function show() {
+  return render(<MemoryRouter><HomeCombos /></MemoryRouter>);
+}
+
+beforeEach(() => { addCombo.mockClear(); list.mockReset(); list.mockResolvedValue(CARDS); });
+afterEach(cleanup);
+
+describe("home combos", () => {
+  it("shows the featured combo and the others in a list", async () => {
+    show();
+    const f = await screen.findByTestId("home-featured");
+    expect(f.textContent).toContain("Coffee Shop Small Combo");
+    expect(f.textContent).toContain("Save Ksh 50");
+    expect(screen.getByText("More combos, tap to see")).toBeTruthy();
+    expect(within(screen.getByTestId("home-combo-list")).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("filters by kind chip", async () => {
+    show();
+    await screen.findByTestId("home-featured");
+    expect(screen.getByRole("button", { name: "All · 3" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bakeries · 1" }));
+    expect(screen.getByTestId("home-featured").textContent).toContain("Bakery starter box");
+    expect(screen.queryByTestId("home-combo-list")?.querySelectorAll("li").length).toBe(0);
+  });
+
+  it("search finds by kind and by a synonym", async () => {
+    show();
+    await screen.findByTestId("home-featured");
+    fireEvent.change(screen.getByPlaceholderText(/What kind of business/), { target: { value: "bakery" } });
+    expect(screen.getByTestId("home-featured").textContent).toContain("Bakery starter box");
+    fireEvent.change(screen.getByPlaceholderText(/What kind of business/), { target: { value: "coffee" } });
+    expect(screen.getByTestId("home-featured").textContent).toContain("Coffee Shop Small Combo");
+    fireEvent.change(screen.getByPlaceholderText(/What kind of business/), { target: { value: "cafe" } });
+    expect(screen.getByTestId("home-featured").textContent).toContain("Coffee Shop Small Combo");
+    expect(screen.queryByRole("button", { name: "Bakeries · 1" })).toBeNull();
+  });
+
+  it("tapping a row makes it the featured card", async () => {
+    show();
+    await screen.findByTestId("home-featured");
+    fireEvent.click(screen.getByRole("button", { name: "See Bakery starter box" }));
+    expect(screen.getByTestId("home-featured").textContent).toContain("Bakery starter box");
+    expect(screen.getByTestId("home-showing").textContent).toContain("Back to Coffee Shop Small Combo");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Coffee Shop Small Combo" }));
+    expect(screen.getByTestId("home-featured").textContent).toContain("Coffee Shop Small Combo");
+  });
+
+  it("opens the inside list and adds the combo to the cart", async () => {
+    show();
+    await screen.findByTestId("home-featured");
+    fireEvent.click(screen.getByRole("button", { name: /See what's inside/ }));
+    expect(screen.getByTestId("home-inside").textContent).toContain("Pack of 50");
+    fireEvent.click(screen.getByRole("button", { name: "Add the combo" }));
+    await waitFor(() => expect(addCombo).toHaveBeenCalledWith("coffee"));
+  });
+
+  it("says so when nothing matches, and hides when there are no combos", async () => {
+    const { unmount } = show();
+    await screen.findByTestId("home-featured");
+    fireEvent.change(screen.getByPlaceholderText(/What kind of business/), { target: { value: "hardware" } });
+    expect(screen.getByTestId("home-combos-none").textContent).toContain("No combo for “hardware” yet.");
+    unmount();
+    list.mockResolvedValue([]);
+    show();
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("home-combos")).toBeNull();
+  });
+});
