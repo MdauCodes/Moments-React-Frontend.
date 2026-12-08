@@ -1391,7 +1391,6 @@ function CheckoutModal() {
     timersRef.current.resend = setTimeout(() => setShowResend(true), RESEND_AFTER_MS);
   }
 
-  if (items.length === 0 && combos.length === 0 && payState === "idle") return null;
 
   // UPFRONT TumaBoda: real quote gets added to the charge. POD: rider collects at the door, so
   // Moments never charges it here — deliberately zero regardless of quotePreview, matching the
@@ -1464,6 +1463,8 @@ function CheckoutModal() {
   } as React.CSSProperties;
   const deliveryChoiceMade = fulfillment === "PICKUP" || wantsDelivery === true;
 
+  // After every hook (React needs the same hooks on every render).
+  if (items.length === 0 && combos.length === 0 && payState === "idle") return null;
   return (
     <div
       className="fixed inset-0 z-[100] flex flex-col bg-background"
