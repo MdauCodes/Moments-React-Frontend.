@@ -3,7 +3,7 @@ import {
   parseComboPriceConflict,
   type ComboCard,
   type ComboDetail,
-  type ComboPriceResult,
+  type ComboPriceResponse,
   type ComboSize,
   type ComboSwap,
   type LineInput,
@@ -56,7 +56,7 @@ export const comboApi = {
   detail(slug: string): Promise<ComboDetail> {
     return request<ComboDetail>(`/api/v1/combos/${encodeURIComponent(slug)}`);
   },
-  price(slug: string, lines: LineInput[]): Promise<{ comboVersion: number; result: ComboPriceResult }> {
+  price(slug: string, lines: LineInput[]): Promise<ComboPriceResponse> {
     return request(`/api/v1/combos/${encodeURIComponent(slug)}/price`, { method: "POST", json: { lines } });
   },
   swaps(slug: string, productId: string, packQuantity?: number | null, comboItemId?: string | null): Promise<ComboSwap[]> {

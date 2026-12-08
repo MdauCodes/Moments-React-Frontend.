@@ -12,6 +12,7 @@ const cartState = vi.hoisted(() => ({
     replaceComboLines: vi.fn(async () => ({ ok: true })),
     combos: [] as unknown[],
     cartLoading: false,
+    storeCartSynced: true as boolean | undefined,
   },
 }));
 vi.mock("@/contexts/CartContext", () => ({ useCart: () => cartState.value, useOptionalCart: () => null }));
@@ -24,11 +25,14 @@ const priceAnswer = vi.hoisted(() => ({
     const below = normal < 10000;
     return {
       comboVersion: 1,
+      // The store's real shape: the lowest value fields and the per line moreAllowed sit beside result, not inside it.
+      lowestValue: 10000, belowLowest: below, amountToAdd: below ? 10000 - normal : 0, canBuy: !below,
+      lines: lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity, moreAllowed: !(l.productId === "p1" && l.quantity >= 60) })),
       result: {
         mode: "FLEXIBLE", normalTotal: normal, startingTotal: 10500, percent: below ? 0 : 10, cappedByLimit: false,
         discount: below ? 0 : normal * 0.1, totalToPay: below ? normal : normal * 0.9, saving: below ? 0 : normal * 0.1,
-        sellable: true, unavailableProducts: [], lowestValue: 10000, belowLowest: below, amountToAdd: below ? 10000 - normal : 0, canBuy: !below,
-        lines: lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity, quantity: l.quantity, unitPrice: unit[l.productId], lineTotal: unit[l.productId] * l.quantity, share: 0, paidTotal: 0, noDiscountReason: null, moreAllowed: !(l.productId === "p1" && l.quantity >= 60) })),
+        sellable: true, unavailableProducts: [],
+        lines: lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity, quantity: l.quantity, unitPrice: unit[l.productId], lineTotal: unit[l.productId] * l.quantity, share: 0, paidTotal: 0, noDiscountReason: null })),
       },
     };
   },
@@ -65,7 +69,7 @@ import ComboDetailPage from "./combos.$slug";
 import { comboApi } from "@/services/comboApi";
 
 function open(path = "/combos/feast") {
-  render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /><Route path="/cart" element={<p>cart page</p>} /></Routes></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /><Route path="/cart" element={<p>cart page</p>} /></Routes></MemoryRouter>);
 }
 const lineNamed = (name: string) => screen.getAllByTestId("edit-line").find((li) => within(li).queryByText(name))!;
 const ready = async () => { await screen.findByTestId("editable-combo"); await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled || screen.getByTestId("value-bar")).toBeTruthy()); };
@@ -74,6 +78,8 @@ beforeEach(() => {
   cartState.value.addCombo.mockClear();
   cartState.value.replaceComboLines.mockClear();
   cartState.value.combos = [];
+  cartState.value.cartLoading = false;
+  cartState.value.storeCartSynced = true;
 });
 afterEach(cleanup);
 
@@ -176,6 +182,37 @@ describe("editable combo page", () => {
     ]);
     expect(cartState.value.addCombo).not.toHaveBeenCalled();
     await screen.findByText("cart page");
+  });
+});
+
+describe("?cart= on a reload", () => {
+  const group = () => ({
+    id: "g1", slug: "feast", lines: [
+      { id: "l1", productId: "p1", productName: "Containers", primaryImageUrl: "", quantity: 70, unitPrice: 100, lineTotal: 7000, comboItemId: "i1", packQuantity: 1 },
+      { id: "l2", productId: "p2", productName: "Sauce", primaryImageUrl: "", quantity: 90, unitPrice: 50, lineTotal: 4500, comboItemId: "i2", packQuantity: 1 },
+    ],
+  });
+  const page = () => <MemoryRouter initialEntries={["/combos/feast?cart=g1"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>;
+
+  it("waits for the store's cart (local copy loaded, combos not yet), then fills from the cart's lines, never the starting ones", async () => {
+    cartState.value.cartLoading = false; // cleared after localStorage
+    cartState.value.storeCartSynced = false; // the store has not answered yet
+    const { rerender } = render(page());
+    await screen.findByText("Loading your combo…");
+    expect(screen.queryByTestId("edit-lines")).toBeNull();
+    expect(screen.queryByTestId("add-to-cart")).toBeNull();
+    cartState.value.combos = [group()];
+    cartState.value.storeCartSynced = true;
+    rerender(page());
+    await waitFor(() => expect(within(lineNamed("Containers")).getByTestId("qty").textContent).toBe("70"));
+    expect(screen.getByTestId("add-to-cart").textContent).toBe("Save changes");
+  });
+
+  it("says so in plain words when that combo is not in the cart (or is a different combo)", async () => {
+    cartState.value.combos = [{ ...group(), slug: "other" }];
+    open("/combos/feast?cart=g1");
+    expect((await screen.findByTestId("cart-group-missing")).textContent).toContain("That combo is not in your cart any more.");
+    expect(screen.queryByTestId("edit-lines")).toBeNull();
   });
 });
 

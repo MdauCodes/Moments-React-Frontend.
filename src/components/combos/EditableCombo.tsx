@@ -7,7 +7,7 @@ import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
   addMoreText, addableChoices, choicesOf, fmtPercent, kesPlain, lineKey, mergeLines, packLabel, quickAddChips, toLineInputs,
-  type ComboChoice, type ComboDetail, type ComboPriceResult, type EditLine, type ItemChoice,
+  type ComboChoice, type ComboDetail, type ComboPriceResponse, type EditLine, type ItemChoice,
 } from "@/lib/combos";
 
 function Photo({ url, name }: { url: string | null; name: string }) {
@@ -43,8 +43,10 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const cart = useCart();
   const navigate = useNavigate();
   const combos = cart.combos ?? [];
-  const group = cartId ? combos.find((g) => g.id === cartId) ?? null : null;
-  const waiting = !!cartId && !group && cart.cartLoading === true;
+  const group = cartId ? combos.find((g) => g.id === cartId && g.slug === slug) ?? null : null;
+  // The store's cart arrives after the local copy: until it has (cartLoading clears too early), the cart's combo may just be late.
+  const waiting = !!cartId && !group && (cart.cartLoading === true || cart.storeCartSynced === false);
+  const missingGroup = !!cartId && !group && !waiting;
   const c = detail.combo;
   const lowest = c.lowestValue ?? 0;
 
@@ -59,7 +61,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const [lines, setLines] = useState<EditLine[] | null>(null);
   const [lastRemoved, setLastRemoved] = useState<{ line: EditLine; index: number } | null>(null);
   const [removedKeys, setRemovedKeys] = useState<Set<string>>(new Set());
-  const [result, setResult] = useState<ComboPriceResult | null>(null);
+  const [answer, setAnswer] = useState<ComboPriceResponse | null>(null);
+  const result = answer?.result ?? null;
   const [pending, setPending] = useState(true);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -68,7 +71,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
 
   // First set of lines: the cart's own (?cart=) when editing one already in the cart, else the combo's starting products.
   useEffect(() => {
-    if (lines !== null || waiting) return;
+    if (lines !== null || waiting || missingGroup) return;
     if (group) {
       setLines(group.lines.map((l) => {
         const pack = l.packQuantity ?? 1;
@@ -82,21 +85,21 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     } else {
       setLines(start);
     }
-  }, [lines, waiting, group, allChoices, start]);
+  }, [lines, waiting, missingGroup, group, allChoices, start]);
 
   const sig = lines ? JSON.stringify(toLineInputs(lines)) : null;
   useEffect(() => {
     if (!lines || sig == null) return;
-    if (lines.length === 0) { setResult(null); setPending(false); setPriceError(null); return; }
+    if (lines.length === 0) { setAnswer(null); setPending(false); setPriceError(null); return; }
     let cancelled = false;
     setPending(true);
     const t = window.setTimeout(() => {
-      comboApi.price(slug, toLineInputs(lines)).then(({ result: r }) => {
+      comboApi.price(slug, toLineInputs(lines)).then((a) => {
         if (cancelled) return;
-        setResult(r); setPriceError(null); setPending(false);
+        setAnswer(a); setPriceError(null); setPending(false);
       }).catch((e) => {
         if (cancelled) return;
-        setResult(null); setPriceError(e instanceof Error ? e.message : "Could not work out the price."); setPending(false);
+        setAnswer(null); setPriceError(e instanceof Error ? e.message : "Could not work out the price."); setPending(false);
       });
     }, 300);
     return () => { cancelled = true; window.clearTimeout(t); };
@@ -104,10 +107,19 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, slug]);
 
+  if (missingGroup && !lines) {
+    return (
+      <p className="py-10 text-sm" role="alert" data-testid="cart-group-missing">
+        That combo is not in your cart any more. <Link to={`/combos/${slug}`} className="font-semibold text-accent underline">Start again from this combo</Link>
+      </p>
+    );
+  }
   if (!lines) return <p className="px-5 py-10 text-sm text-muted-foreground">Loading your combo…</p>;
 
-  const moreAllowedFor = (l: EditLine): boolean => {
-    const rl = result?.lines.find((x) => lineKey(x) === lineKey(l)) ?? result?.lines.find((x) => x.productId === l.productId && (x.packQuantity ?? 1) === l.packQuantity);
+  // The answer's own lines (top level), in the order of the lines sent; matched by key, else by place.
+  const moreAllowedFor = (l: EditLine, i: number): boolean => {
+    const al = answer?.lines ?? [];
+    const rl = al.find((x) => lineKey(x) === lineKey(l)) ?? (al.length === lines.length ? al[i] : undefined);
     return rl?.moreAllowed !== false;
   };
   const totalFor = (l: EditLine): number | null => {
@@ -133,12 +145,12 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     setLastRemoved(null);
   };
 
-  const belowLowest = result?.belowLowest === true;
+  const belowLowest = answer?.belowLowest === true;
   const value = result?.normalTotal ?? c.startingNormalTotal ?? 0;
-  const gap = result?.amountToAdd ?? 0;
+  const gap = answer?.amountToAdd ?? 0;
   const distinct = new Set(lines.map((l) => l.productId)).size;
   const tooFew = distinct < 2;
-  const canBuy = !!result && (result.canBuy ?? result.sellable) && !belowLowest && !tooFew;
+  const canBuy = !!result && (answer?.canBuy ?? result.sellable) && !belowLowest && !tooFew;
   const disabled = !canBuy || pending || busy;
   const addable = addableChoices(choices, lines);
   const chips = belowLowest ? quickAddChips(addable, removedKeys, gap) : [];
@@ -218,7 +230,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
                   <button type="button" onClick={() => setQty(i, l.quantity - 1)} disabled={l.quantity <= 1} aria-label={`Fewer ${l.name}`}
                     className="flex h-8 w-8 items-center justify-center rounded-full border border-border disabled:opacity-40"><Minus className="h-4 w-4" /></button>
                   <span className="w-8 text-center text-sm font-semibold tabular-nums" data-testid="qty">{l.quantity}</span>
-                  <button type="button" onClick={() => setQty(i, l.quantity + 1)} disabled={!moreAllowedFor(l)} aria-label={`More ${l.name}`}
+                  <button type="button" onClick={() => setQty(i, l.quantity + 1)} disabled={!moreAllowedFor(l, i)} aria-label={`More ${l.name}`}
                     className="flex h-8 w-8 items-center justify-center rounded-full border border-border disabled:cursor-not-allowed disabled:opacity-40"><Plus className="h-4 w-4" /></button>
                 </div>
               </div>

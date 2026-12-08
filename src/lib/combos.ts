@@ -133,8 +133,6 @@ export interface ComboLineResult {
   share: number;
   paidTotal: number;
   noDiscountReason: string | null;
-  /** False when one more pack would go past stock (and the product may not be oversold): the + button greys. */
-  moreAllowed?: boolean;
 }
 
 /** The server's price answer (ComboPriceResult). */
@@ -150,11 +148,26 @@ export interface ComboPriceResult {
   lines: ComboLineResult[];
   sellable: boolean;
   unavailableProducts: string[];
-  /** Lowest value answer (editable combos). Missing from an older store. */
+}
+
+/** One line of the price answer's own `lines` (top level, same order as result.lines). moreAllowed false: one more pack would go past stock. */
+export interface PriceLineAnswer {
+  comboItemId: string | null;
+  productId: string;
+  packQuantity: number | null;
+  moreAllowed: boolean;
+}
+
+/** The whole price answer. The lowest value fields sit at the top level, beside `result`. All optional: an older store leaves them out. */
+export interface ComboPriceResponse {
+  comboVersion: number;
+  result: ComboPriceResult;
   lowestValue?: number | null;
   belowLowest?: boolean;
+  /** Whole shillings, rounded up; 0 when not below. */
   amountToAdd?: number | null;
   canBuy?: boolean;
+  lines?: PriceLineAnswer[];
 }
 
 /** One line per slot, never merged. comboItemId is required for the Fixed combos staff can make now. */

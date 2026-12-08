@@ -100,6 +100,8 @@ interface CartContextValue {
   removeCombo: (groupId: string) => Promise<ComboCartOutcome>;
   cartId: string | null;
   cartLoading: boolean;
+  /** False until the store's own cart (with its combos) has answered, or failed. cartLoading clears earlier, after the local copy. */
+  storeCartSynced?: boolean;
   lastAdded: LastAddedInfo | null;
   addItem: (item: Omit<CartItem, "id" | "lineTotal">) => void;
   removeItem: (id: string) => void;
@@ -234,6 +236,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [cartId, setCartId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [cartLoading, setCartLoading] = useState(true);
+  const [storeCartSynced, setStoreCartSynced] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -322,6 +325,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         /* keep local state */
+      } finally {
+        setStoreCartSynced(true);
       }
     })();
   }, [authChecked]);
@@ -623,6 +628,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         removeCombo,
         cartId,
         cartLoading,
+        storeCartSynced,
         lastAdded,
         addItem,
         removeItem,

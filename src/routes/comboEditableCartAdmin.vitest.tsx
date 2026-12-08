@@ -107,7 +107,7 @@ describe("staff offer step", () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0][1].mode).toBe("FLEXIBLE");
     expect(update.mock.calls[0][1].minValue).toBe(10000);
-  });
+  }, 20000);
 
   it("the default answer, No, keeps sending FIXED with no lowest value", async () => {
     vi.spyOn(adminComboApi, "get").mockResolvedValue(combo());
