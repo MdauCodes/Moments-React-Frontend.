@@ -128,7 +128,7 @@ function AdminCombosIndexPage() {
     <AdminLayout title="Combos" actionLabel="New combo" onAction={() => navigate("/admin/combos/new")} onReload={load}>
       <div className="admin-page-stack">
         <ComboHostTools onChanged={() => void load()} />
-        <div className="admin-toolbar" style={{ flexWrap: "wrap" }}>
+        <div className="admin-toolbar" style={{ flexWrap: "wrap", justifyContent: "flex-start", gap: 8 }}>
           {chips.map(([key, label]) => (
             <button key={key} type="button" data-testid={`chip-${key}`} aria-pressed={status === key}
               className={`admin-btn ${status === key ? "admin-btn-primary" : "admin-btn-ghost"}`}
@@ -217,7 +217,7 @@ function AdminCombosIndexPage() {
                           </div>
                         )}
                       </td>
-                      <td>
+                      <td style={{ minWidth: 290, maxWidth: 340 }}>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                           <button className="admin-btn admin-btn-ghost" style={btn} onClick={() => navigate(`/admin/combos/${c.id}`)}><Pencil size={13} /> Edit</button>
                           {!on && (
