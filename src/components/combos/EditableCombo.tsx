@@ -39,6 +39,8 @@ export function ValueBar({ value, lowest, ok }: { value: number; lowest: number;
 }
 
 /** The combo page's middle part for a combo customers may change (lowest value rules). */
+const STOCK_FALLBACK = "Some products are not in stock in these amounts. Lower an amount or pick another product.";
+
 export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; slug: string; cartId: string | null }) {
   const cart = useCart();
   const navigate = useNavigate();
@@ -152,6 +154,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const tooFew = distinct < 2;
   const canBuy = !!result && (answer?.canBuy ?? result.sellable) && !belowLowest && !tooFew;
   const disabled = !canBuy || pending || busy;
+  // Greyed for stock (not for the lowest value or too few products): say why in the store's words.
+  const stockStuck = !!result && !pending && !belowLowest && !tooFew && !priceError && (answer?.canBuy === false || (answer?.canBuy == null && !result.sellable));
   const addable = addableChoices(choices, lines);
   const chips = belowLowest ? quickAddChips(addable, removedKeys, gap) : [];
   const verb = cartId && group ? "Save changes" : "Add to cart";
@@ -171,7 +175,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
 
   const message = priceError ? priceError
     : tooFew ? "A combo needs at least 2 different products."
-    : belowLowest ? addMoreText(gap) : null;
+    : belowLowest ? addMoreText(gap)
+    : stockStuck ? (answer?.reason?.trim() || STOCK_FALLBACK) : null;
 
   const addButton = (testId: string, extra: string) => (
     <button type="button" data-testid={testId} disabled={disabled} onClick={() => void submit()}
@@ -181,7 +186,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   );
 
   return (
-    <div className="pb-24 lg:pb-0" data-testid="editable-combo">
+    <div className="pb-44 md:pb-24 lg:pb-0" data-testid="editable-combo">
       <h2 className="font-display text-lg">Your combo <span className="text-sm font-normal text-muted-foreground">(change anything you like)</span></h2>
       <p className="text-sm text-muted-foreground">Use the plus and minus buttons, remove a product, or add another from this combo's list.</p>
 
@@ -242,7 +247,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
 
       {chips.length > 0 && (
         <div className="mt-4" data-testid="quick-add">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Quick add</p>
+          <p className="text-xs font-semibold text-muted-foreground">Quick add</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {chips.map((k) => (
               <button key={lineKey(k.choice)} type="button" onClick={() => addChoice(k.choice, k.quantity)}
@@ -271,7 +276,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-border bg-white px-5 py-3 lg:hidden" data-testid="sticky-bar">
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-border bg-white px-5 py-3 lg:hidden" style={{ bottom: "var(--bottom-nav-height, 0px)" }} data-testid="sticky-bar">
         <div>
           <p className="text-xs text-muted-foreground">{belowLowest ? "Combo value" : "Total"}</p>
           <p className="font-display text-xl font-semibold">{kesPlain(belowLowest ? value : result?.totalToPay ?? value)}</p>
@@ -285,7 +290,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
           {addable.length === 0 && <p className="text-sm text-muted-foreground">Everything from this combo's list is already in your combo.</p>}
           {([["In this combo", addable.filter((a) => a.primary)], ["Replacements you can use", addable.filter((a) => !a.primary)]] as const).map(([title, list]) => list.length > 0 && (
             <div key={title} className="mb-4" data-testid={`sheet-${title === "In this combo" ? "inside" : "replacements"}`}>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+              <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
               <ul className="mt-2 space-y-2">
                 {list.map((a) => (
                   <li key={lineKey(a)} className="flex items-center gap-3 rounded-2xl bg-white p-2.5" data-testid="sheet-choice">

@@ -64,6 +64,8 @@ export interface ComboCartOutcome {
   ok: boolean;
   /** The group was changed somewhere else; the cart now shows the latest. */
   stale?: boolean;
+  /** Set with ok: true when the combo is in the cart but something needs the customer's attention. */
+  note?: string;
   message?: string;
 }
 
@@ -91,6 +93,8 @@ interface CartContextValue {
   plainTotal: number;
   /** What a promo code may apply to: the server's promoEligibleSubtotal (the same base checkout uses). */
   promoEligibleSubtotal: number;
+  /** What reward points can be spent against: the store's pointsEligibleAmount, else the lines outside combos (promoEligibleSubtotal). Combos never take points. */
+  pointsEligibleAmount: number;
   combos: ComboGroup[];
   /** What the server says the combos cost: send it back at checkout as comboTotalShown. */
   comboTotal: number;
@@ -231,7 +235,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [combos, setCombos] = useState<ComboGroup[]>([]);
   const [comboTotalServer, setComboTotalServer] = useState(0);
   // The server's own cartTotal and promoEligibleSubtotal, good only while `items` is the list they were read with.
-  const [serverTotals, setServerTotals] = useState<{ items: CartItem[]; cartTotal: number; promoEligible: number } | null>(null);
+  const [serverTotals, setServerTotals] = useState<{ items: CartItem[]; cartTotal: number; promoEligible: number; pointsEligible: number } | null>(null);
   const [lastAdded, setLastAdded] = useState<LastAddedInfo | null>(null);
   const [cartId, setCartId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -349,7 +353,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setComboTotalServer(groups.length > 0 && Number.isFinite(t) ? t : 0);
     const ct = rec.cartTotal == null ? NaN : Number(rec.cartTotal);
     const pe = rec.promoEligibleSubtotal == null ? NaN : Number(rec.promoEligibleSubtotal);
-    setServerTotals(itemsRead && Number.isFinite(ct) && Number.isFinite(pe) ? { items: itemsRead, cartTotal: ct, promoEligible: pe } : null);
+    const pt = rec.pointsEligibleAmount == null ? NaN : Number(rec.pointsEligibleAmount);
+    setServerTotals(itemsRead && Number.isFinite(ct) && Number.isFinite(pe) ? { items: itemsRead, cartTotal: ct, promoEligible: pe, pointsEligible: Number.isFinite(pt) ? pt : pe } : null);
   }
 
   /** A combo call answered with the whole cart: show it. */
@@ -556,8 +561,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // The server adds the combo as staff made it. If the customer already swapped something, send that now.
       const added = parseComboGroups(data).find((g) => g.slug === slug && !before.has(g.id));
       if (added && lines && lines.length > 0 && !sameLines(addedAsLines(added), lines)) {
-        const next = await comboApi.cartReplace(added.id, lines, added.revision);
-        applyServerCart(next);
+        try {
+          const next = await comboApi.cartReplace(added.id, lines, added.revision);
+          applyServerCart(next);
+        } catch {
+          // The combo is in the cart as staff made it but the customer's change did not save. Never leave that unsaid.
+          try {
+            applyServerCart(await comboApi.cartRemove(added.id));
+            return { ok: false, message: "The combo was not added because your changes did not save. Please try again." };
+          } catch {
+            return { ok: true, note: "Combo added; the swap did not save, change it in your cart." };
+          }
+        }
       }
       return { ok: true };
     } catch (e) {
@@ -596,7 +611,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const { itemCount, plainTotal, cartTotal, promoEligibleSubtotal } = useMemo(() => {
+  const { itemCount, plainTotal, cartTotal, promoEligibleSubtotal, pointsEligibleAmount } = useMemo(() => {
     let count = 0;
     let total = 0;
     for (const it of items) {
@@ -609,6 +624,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       itemCount: count + combos.length,
       plainTotal: total,
       promoEligibleSubtotal: fresh ? fresh.promoEligible : total,
+      pointsEligibleAmount: fresh ? fresh.pointsEligible : total,
       cartTotal: fresh ? fresh.cartTotal : total + comboTotalServer,
     };
   }, [items, combos, comboTotalServer, serverTotals]);
@@ -621,6 +637,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         cartTotal,
         plainTotal,
         promoEligibleSubtotal,
+        pointsEligibleAmount,
         combos,
         comboTotal: comboTotalServer,
         addCombo,

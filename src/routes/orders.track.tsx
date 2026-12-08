@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 
 import { InlineProgress } from "@/components/InlineProgress";
+import { groupOrderLines } from "@/lib/combos";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Html5Qrcode } from "html5-qrcode";
 import { Camera, ChevronDown, ChevronUp, FileDown, Keyboard, Search, X } from "lucide-react";
@@ -1122,12 +1123,27 @@ function OrderCard({
         <div className="mt-6">
           <h3 className="text-sm font-semibold">Items</h3>
           <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
-            {order.items.map((it, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 p-3 text-sm">
+            {groupOrderLines(order.items).map((g) => g.combo ? (
+              <li key={g.key} className="p-3 text-sm" data-testid="track-combo">
+                <p className="font-semibold">{g.combo.name} <span className="font-normal text-muted-foreground">(combo)</span></p>
+                <ul className="mt-1 space-y-1 border-l-2 border-accent/40 pl-3">
+                  {g.lines.map(({ item: it, index }) => (
+                    <li key={index} className="flex items-center justify-between gap-3">
+                      <span>{it.productName} <span className="text-muted-foreground">× {it.quantity}</span></span>
+                      <span>{fmt(it.lineTotal)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {(order.comboSaving ?? 0) > 0 && g.key === groupOrderLines(order.items).filter((x) => x.combo).slice(-1)[0]?.key && (
+                  <p className="mt-1 flex justify-between text-accent" data-testid="track-combo-saving"><span>Combo saving</span><span>-{fmt(order.comboSaving ?? 0)}</span></p>
+                )}
+              </li>
+            ) : g.lines.map(({ item: it, index }) => (
+              <li key={index} className="flex items-center justify-between gap-3 p-3 text-sm">
                 <span>{it.productName} <span className="text-muted-foreground">× {it.quantity}</span></span>
                 <span>{fmt(it.lineTotal)}</span>
               </li>
-            ))}
+            )))}
           </ul>
         </div>
       )}

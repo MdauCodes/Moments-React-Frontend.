@@ -201,7 +201,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
         {ribbon}
       </span>
       <div className={`flex min-w-0 items-center gap-3 ${center ? "justify-center" : ""}`}>
-        {wide && c.pictureUrl && (
+        {wide && (c.pictureUrl || inside.length > 0) && (
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl" data-testid="banner-picture">
             <ComboPicture card={c} items={inside} />
           </div>
@@ -269,7 +269,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
           </ul>
         )}
       </div>
-      {sellable && (
+      {sellable && !header && (
         <button
           type="button"
           onClick={addBox}

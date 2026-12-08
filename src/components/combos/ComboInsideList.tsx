@@ -44,7 +44,7 @@ export function ComboInsideList({ items, parts, defaultOpen = false, photos = fa
   const total = items.length;
   return (
     <div className="rounded-xl px-3 py-2" style={parts.panel}>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em]" style={parts.sub}>What is inside · {total} {total === 1 ? "product" : "products"}</p>
+      <p className="text-xs font-semibold" style={parts.sub}>What is inside · {total} {total === 1 ? "product" : "products"}</p>
       <ul id={listId} className="mt-1">
         {v.shown.map((it, i) => row(it, i))}
         {v.faded.map((it, i) => row(it, v.shown.length + i, true))}

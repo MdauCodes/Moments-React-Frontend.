@@ -29,6 +29,12 @@ export function reportAdminError(err: unknown, context: string): void {
   const traceId = err instanceof ApiError ? err.traceId : undefined;
   const why = explainWhy(status, code);
 
+  // An ordinary refusal (400, 409, 422): the store's own sentence is the whole answer. Not a bug, so no developer report.
+  if ((status === 400 || status === 409 || status === 422) && message.trim()) {
+    toast.error(message, { description: context, duration: 12000 });
+    return;
+  }
+
   const whatsappText = [
     "Moments admin dashboard error report",
     `Where: ${context}`,

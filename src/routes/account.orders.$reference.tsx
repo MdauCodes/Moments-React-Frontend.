@@ -15,6 +15,7 @@ import { resolveStatusDisplay } from "@/lib/orderStatusV2";
 import { refundStore, refundEligibility, cancelOption, type RefundRequest } from "@/services/refundStore";
 import { orderReviewStore, type OrderReview } from "@/services/orderReviewStore";
 import { useCart } from "@/contexts/CartContext";
+import { groupOrderLines, orderSavings } from "@/lib/combos";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
 
@@ -115,6 +116,8 @@ function OrderDetailPage() {
       setCancelling(false);
     }
   }
+
+  const savings = orderSavings({ ...order, shippingFee: order.fulfillmentType === "MANUAL_DELIVERY" || order.fulfillmentType === "PICKUP" ? 0 : order.shippingFee }, order.items);
 
   return (
     <DashboardPageShell>
@@ -247,8 +250,27 @@ function OrderDetailPage() {
             <div className="rounded-2xl border border-border bg-card p-6">
               <h2 className="font-display text-lg">Items</h2>
               <ul className="mt-4 divide-y divide-border">
-                {order.items.map((it, i) => (
-                  <li key={i} className="flex items-center gap-4 py-4">
+                {groupOrderLines(order.items).map((g) => g.combo ? (
+                  <li key={g.key} className="py-4" data-testid="order-combo">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="font-semibold">{g.combo.name} <span className="text-sm font-normal text-muted-foreground">(combo)</span></p>
+                      <p className="font-semibold">{fmt(g.lines.reduce((a, l) => a + l.item.lineTotal, 0))}</p>
+                    </div>
+                    <ul className="mt-2 space-y-2 border-l-2 border-accent/40 pl-3">
+                      {g.lines.map(({ item: it, index }) => (
+                        <li key={index} className="flex items-center gap-3">
+                          <img src={cloudinaryOptimized(it.primaryImageUrl, 150)} alt={it.productName} className="h-12 w-12 rounded-lg object-cover" />
+                          <div className="flex-1">
+                            <p className="text-sm font-medium">{it.productName}</p>
+                            <p className="text-xs text-muted-foreground">Qty {it.quantity.toLocaleString()} × {fmt(it.unitPrice)}</p>
+                          </div>
+                          <p className="text-sm">{fmt(it.lineTotal)}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ) : g.lines.map(({ item: it, index }) => (
+                  <li key={index} className="flex items-center gap-4 py-4">
                     <img src={cloudinaryOptimized(it.primaryImageUrl, 150)} alt={it.productName} className="h-16 w-16 rounded-lg object-cover" />
                     <div className="flex-1">
                       <p className="font-semibold">{it.productName}</p>
@@ -257,7 +279,7 @@ function OrderDetailPage() {
                     </div>
                     <p className="font-semibold">{fmt(it.lineTotal)}</p>
                   </li>
-                ))}
+                )))}
               </ul>
             </div>
 
@@ -289,6 +311,8 @@ function OrderDetailPage() {
               <dl className="mt-4 space-y-2 text-sm">
                 <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{fmt(order.subtotal)}</dd></div>
                 <div className="flex justify-between"><dt className="text-muted-foreground">Shipping</dt><dd>{order.fulfillmentType === "MANUAL_DELIVERY" ? "Paid to courier" : order.fulfillmentType === "PICKUP" ? "Free (pickup)" : order.shippingFee === 0 ? "Free" : fmt(order.shippingFee)}</dd></div>
+                {savings.comboSaving > 0 && <div className="flex justify-between text-accent" data-testid="order-combo-saving"><dt>Combo saving</dt><dd>-{fmt(savings.comboSaving)}</dd></div>}
+                {savings.other > 0 && <div className="flex justify-between text-accent" data-testid="order-other-discount"><dt>{savings.otherLabel}</dt><dd>-{fmt(savings.other)}</dd></div>}
                 <div className="border-t border-border pt-2 flex justify-between font-semibold"><dt>Total</dt><dd>{fmt(order.total)}</dd></div>
               </dl>
               <div className="mt-4 rounded-lg bg-secondary p-3 text-xs">

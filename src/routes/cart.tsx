@@ -85,7 +85,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
             <ComboPicture card={{ pictureUrl: g.pictureUrl, name: g.name }} items={g.lines.map((l) => ({ name: l.productName, imageUrl: l.primaryImageUrl || null }))} />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-accent">Combo</p>
+            <p className="text-xs font-semibold text-accent">Combo</p>
             <h3 className="font-display text-base">{g.name}</h3>
             {edited && (
               <p className="mt-1 inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900" data-testid="cart-edited">
@@ -96,7 +96,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
         </div>
         <button type="button" disabled={busy} onClick={remove} aria-label={`Remove ${g.name}`}
           className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50">
-          <Trash2 className="h-4 w-4" /> Remove
+          <Trash2 className="h-4 w-4" /> Remove combo
         </button>
       </div>
       {g.offerChanged && (

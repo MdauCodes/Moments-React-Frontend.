@@ -59,7 +59,7 @@ export function ComboShareButton({ card, items }: { card: ComboCard; items: Read
               {pct && <p className="text-sm text-muted-foreground">{pct}</p>}
             </div>
           </div>
-          <label htmlFor="combo-share-link" className="mt-4 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Link to this combo</label>
+          <label htmlFor="combo-share-link" className="mt-4 block text-sm font-semibold text-muted-foreground">Link to this combo</label>
           <input id="combo-share-link" readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="mt-1 w-full rounded-xl border border-border bg-white px-3 py-2 text-sm" />
           <a href={whatsappShareUrl(card.name, url)} target="_blank" rel="noopener noreferrer" data-testid="share-whatsapp"
             className="mt-4 flex w-full items-center justify-center rounded-full bg-[#1fa855] px-5 py-3 text-sm font-semibold text-white hover:brightness-105">
