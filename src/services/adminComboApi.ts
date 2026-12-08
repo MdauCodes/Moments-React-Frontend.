@@ -133,6 +133,7 @@ export const adminComboApi = {
   neverAdd: (productId: string, comboId?: string | null) => saved(adminJson<NeverDiscounted>("/api/v1/admin/combo-never-discounted", j({ productId, comboId: comboId ?? null }))),
   neverRemove: (id: string) => saved(adminJson<void>(`/api/v1/admin/combo-never-discounted/${id}`, { method: "DELETE" })),
   /** Live store only: combos on the test store and whether each can be brought here. */
+  fromTestStatus: () => adminJson<{ available: boolean; message?: string | null }>("/api/v1/admin/combos/from-test/status"),
   fromTestList: () => adminJson<FromTestCombo[]>("/api/v1/admin/combos/from-test"),
   /** Live store only: copies the chosen test combos here; they arrive switched off. */
   fromTestBring: (testIds: string[]) => saved(adminJson<FromTestResult[]>("/api/v1/admin/combos/from-test", j({ testIds }))),

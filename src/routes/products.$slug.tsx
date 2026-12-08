@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sanitizeProductDescription } from "@/lib/utils";
 import { individualUnitLabel, unitCount, unitPlural } from "@/lib/uomLabel";
 import { useSeo } from "@/hooks/useSeo";
+import { AlsoInACombo } from "@/components/combos/AlsoInACombo";
 import { productSeo } from "@/seo/seoData";
 import { metaViewContent } from "@/lib/metaEvents";
 
@@ -637,6 +638,8 @@ export default function ProductDetail() {
           </TabsContent>
         </Tabs>
       </section>
+
+      <AlsoInACombo productId={product.id} productSlug={product.slug} />
 
       {related.length > 0 && (
         <section className="mx-auto max-w-7xl px-5 pb-14 sm:pb-16 lg:px-8">

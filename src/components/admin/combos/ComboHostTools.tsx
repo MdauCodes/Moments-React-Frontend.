@@ -1,6 +1,6 @@
 // Tools on the staff combos list that depend on the shop: live shops can bring combos from test,
 // test shops can copy the live products again.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isTestHost } from "@/lib/apiHost";
 import { adminComboApi, type TestCatalogueRefresh } from "@/services/adminComboApi";
 import { BringFromTestPanel } from "./BringFromTestPanel";
@@ -53,11 +53,22 @@ interface Props { hostname?: string; onChanged: () => void }
 export function ComboHostTools({ hostname, onChanged }: Props) {
   const host = hostname ?? (typeof window !== "undefined" ? window.location.hostname : "");
   const [open, setOpen] = useState(false);
+  // An older store has no status answer: then the button stays as it was.
+  const [status, setStatus] = useState<{ available: boolean; message?: string | null } | null>(null);
+  const testHost = isTestHost(host);
+  useEffect(() => {
+    if (testHost) return;
+    let cancelled = false;
+    Promise.resolve().then(() => adminComboApi.fromTestStatus()).then((s) => { if (!cancelled) setStatus(s); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [testHost]);
 
-  if (isTestHost(host)) return <RefreshFromLive />;
+  if (testHost) return <RefreshFromLive />;
+  const unavailable = status != null && status.available === false;
   return (
     <div>
-      <button type="button" className="admin-btn admin-btn-ghost" onClick={() => setOpen(true)}>Bring combos from test</button>
+      <button type="button" className="admin-btn admin-btn-ghost" disabled={unavailable} onClick={() => setOpen(true)}>Bring combos from test</button>
+      {unavailable && <p className="admin-muted" data-testid="bring-unavailable" style={{ margin: "6px 0 0", fontSize: 13 }}>{status?.message || "Combos cannot be brought from test here. Create combos directly on this shop."}</p>}
       {open && <BringFromTestPanel onClose={() => setOpen(false)} onBrought={onChanged} />}
     </div>
   );

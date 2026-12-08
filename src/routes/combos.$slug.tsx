@@ -10,11 +10,14 @@ import { ComboShareButton } from "@/components/combos/ComboShare";
 import { MoreCombos } from "@/components/combos/MoreCombos";
 import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
-import { comboApi } from "@/services/comboApi";
+import { comboApi, ComboApiError } from "@/services/comboApi";
 import {
   cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
+
+const ENDED_TEXT = "This combo has ended";
+const NOT_AVAILABLE_TEXT = "This combo is not available";
 
 /** One product slot as shown now (starts as the combo's own product). */
 interface Slot {
@@ -45,6 +48,7 @@ function ComboDetailPage() {
   const { addCombo } = useCart();
   const [detail, setDetail] = useState<ComboDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [figures, setFigures] = useState<ComboFigures | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
@@ -57,6 +61,8 @@ function ComboDetailPage() {
   useEffect(() => {
     let cancelled = false;
     setDetail(null);
+    setError(null);
+    setGone(false);
     comboApi.detail(slug).then((d) => {
       if (cancelled) return;
       setDetail(d);
@@ -68,7 +74,14 @@ function ComboDetailPage() {
         packName: i.packName, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
         noOffer: null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, autoSwappedFrom: i.autoSwappedFrom ?? null, replacementCount: d.combo.itemsPreview?.[n]?.replacementCount ?? pickableCount(i.inStockReplacements),
       })));
-    }).catch((e) => !cancelled && setError(e instanceof Error ? e.message : "This combo could not be found."));
+    }).catch((e) => {
+      if (cancelled) return;
+      if (e instanceof ComboApiError && e.status === 0) { setError(e.message); return; }
+      // The store says ENDED (410) for an over combo; an older store says 404 "Combo not found: slug". Say it in plain words either way.
+      const ended = e instanceof ComboApiError && (e.status === 410 || e.code === "COMBO_ENDED" || e.data?.comboStatus === "ENDED");
+      setError(ended ? ENDED_TEXT : NOT_AVAILABLE_TEXT);
+      setGone(true);
+    });
     return () => { cancelled = true; };
   }, [slug]);
 
@@ -114,7 +127,7 @@ function ComboDetailPage() {
     setAdding(false);
     if (out.ok) {
       setAdded(true);
-      toast.success(`${detail.combo.name} is in your cart.`);
+      if (out.note) toast.warning(out.note); else toast.success(`${detail.combo.name} is in your cart.`);
       if (fromLink) navigate(`/combos/${slug}`, { replace: true });
     } else {
       toast.error(out.message ?? "Could not add this combo.");
@@ -137,10 +150,12 @@ function ComboDetailPage() {
   if (error) {
     return (
       <SiteLayout>
-        <section className="mx-auto max-w-3xl px-5 py-20 text-center">
-          <p className="text-destructive">{error}</p>
-          <Link to="/combos" className="mt-4 inline-block text-accent underline">All combos</Link>
+        <section className="mx-auto max-w-3xl px-5 py-16 text-center" data-testid="combo-gone">
+          <h1 className={`font-display text-2xl ${gone ? "" : "text-destructive"}`}>{error}</h1>
+          {gone && <p className="mt-2 text-sm text-muted-foreground">Here are other combos you can order today.</p>}
+          <Link to="/combos" className="mt-5 inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90">See all combos</Link>
         </section>
+        {gone && <MoreCombos currentSlug={slug} />}
       </SiteLayout>
     );
   }

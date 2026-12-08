@@ -36,6 +36,15 @@ describe("buttons per host", () => {
   });
 });
 
+describe("bring combos from test, when the store says it is not available", () => {
+  it("disables the button and shows the store's message", async () => {
+    vi.spyOn(adminComboApi, "fromTestStatus").mockResolvedValue({ available: false, message: "Live has no test settings." });
+    renderAt(LIVE);
+    expect((await screen.findByTestId("bring-unavailable")).textContent).toBe("Live has no test settings.");
+    expect((screen.getByRole("button", { name: "Bring combos from test" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe("bring combos from test", () => {
   beforeEach(() => { vi.spyOn(adminComboApi, "fromTestList").mockResolvedValue(rows); });
 

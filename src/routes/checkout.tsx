@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
-import { ComboPriceChangedError, readComboTotalSeen, type ComboPriceConflict } from "@/lib/combos";
+import { ComboPriceChangedError, pointsBase, readComboTotalSeen, totalDiffers, type ComboPriceConflict } from "@/lib/combos";
 import { useAuth, authFetch } from "@/contexts/AuthContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
@@ -239,10 +239,14 @@ function useScrollIntoViewOnComplete<T extends HTMLElement>(complete: boolean, r
 }
 
 function CheckoutModal() {
-  const { items, combos, comboTotal, promoEligibleSubtotal, cartTotal, clearCart, refreshCart } = useCart();
+  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart } = useCart();
   // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
   const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
   const agreedComboTotal = useRef<number | null>(null);
+  // The order total the store answered with when the order was placed, and the one the customer agreed to pay when it differed.
+  const placedOrderTotal = useRef<number | null>(null);
+  const agreedOrderTotal = useRef<number | null>(null);
+  const [totalMismatch, setTotalMismatch] = useState<{ shown: number; actual: number } | null>(null);
   // What the cart showed before checkout re-read it below. Sent as comboTotalShown, so a price that changed between
   // the cart and here is refused by the store and the customer is asked to agree (the page already shows the new one).
   const [comboTotalSeenInCart] = useState<number | null>(() => readComboTotalSeen());
@@ -534,7 +538,8 @@ function CheckoutModal() {
     }
     const t = setTimeout(async () => {
       try {
-        const preliminaryTotal = cartTotal + shippingFee - (appliedPromo?.discount ?? 0);
+        // Points are taken against the lines outside combos (plus delivery, less the promo), as the store does.
+      const preliminaryTotal = pointsBase(pointsEligibleAmount ?? promoEligibleSubtotal ?? cartTotal, shippingFee, appliedPromo?.discount ?? 0);
         const data = await previewRedeem(points, preliminaryTotal);
         if (data.ok === false) {
           setPreviewDiscount(null);
@@ -609,7 +614,8 @@ function CheckoutModal() {
     setRedeemChecking(true);
     setRedeemError(null);
     try {
-      const preliminaryTotal = cartTotal + shippingFee - (appliedPromo?.discount ?? 0);
+      // Points are taken against the lines outside combos (plus delivery, less the promo), as the store does.
+      const preliminaryTotal = pointsBase(pointsEligibleAmount ?? promoEligibleSubtotal ?? cartTotal, shippingFee, appliedPromo?.discount ?? 0);
       const data = await previewRedeem(points, preliminaryTotal);
       if (data.ok === false) {
         setRedeemError(data.message ?? "Those Reward Coupons can't be used on this order.");
@@ -1205,6 +1211,7 @@ function CheckoutModal() {
         });
         id = order.id ?? order.reference;
         ref = order.reference;
+        placedOrderTotal.current = Number.isFinite(Number(order.total)) && Number(order.total) > 0 ? Number(order.total) : null;
         setOrderId(id);
         setOrderRef(ref);
         trackFunnelStep("ORDER_PLACED", { orderReference: ref });
@@ -1227,9 +1234,25 @@ function CheckoutModal() {
         setErrorMsg("Could not create order — please try again.");
         return;
       }
-      const init = await orderStore.startMpesaStk(id, phoneNormalized, paymentGateway);
+      // Never send the prompt for an amount other than the one on screen: if the store's order total differs, stop and ask.
+      const actual = placedOrderTotal.current;
+      if (actual != null && totalDiffers(total, actual) && agreedOrderTotal.current !== actual) {
+        setTotalMismatch({ shown: total, actual });
+        setPayState("idle");
+        return;
+      }
+      const init = await orderStore.startMpesaStk(id, phoneNormalized, paymentGateway, actual ?? total);
 
       if (!init.success) {
+        // The store refuses when its total is not the one shown ("... total for this order is KES 1,234.00, not ..."): nothing was sent.
+        const refused = /total for this order is KES\s*([\d,]+(?:\.\d+)?)/i.exec(init.message ?? "");
+        const refusedTotal = refused ? Number(refused[1].replace(/,/g, "")) : NaN;
+        if (Number.isFinite(refusedTotal) && refusedTotal > 0) {
+          placedOrderTotal.current = refusedTotal;
+          setTotalMismatch({ shown: total, actual: refusedTotal });
+          setPayState("idle");
+          return;
+        }
         setPayState("failed");
         const advice = mpesaFailureAdvice(init.message);
         setErrorMsg(advice ?? init.message ?? "Could not send the M-Pesa prompt. Please try again.");
@@ -1249,6 +1272,13 @@ function CheckoutModal() {
       setPayState("failed");
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     }
+  }
+
+  function payNewTotal() {
+    if (!totalMismatch) return;
+    agreedOrderTotal.current = totalMismatch.actual;
+    setTotalMismatch(null);
+    void startPayment();
   }
 
   function agreeToNewComboPrice() {
@@ -1376,7 +1406,29 @@ function CheckoutModal() {
       : isHandDelivery && !qualifiesForFreeCbdDelivery
         ? cbdHandDeliveryFeeKes
         : 0;
-  const total = cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0);
+  const localTotal = cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0);
+  // The store's own final total for exactly this cart, delivery, promo and points (GET /api/v1/cart/totals). Used only while it matches what is on screen.
+  const totalsKey = [cartTotal, shippingFee, appliedPromo?.code ?? "", appliedRedemption?.points ?? 0, combos.length, items.length].join("|");
+  const [storeTotal, setStoreTotal] = useState<{ key: string; finalTotal: number } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const qs = new URLSearchParams();
+    if (appliedPromo?.code) qs.set("promoCode", appliedPromo.code);
+    if (appliedRedemption?.points) qs.set("redeemPoints", String(appliedRedemption.points));
+    if (shippingFee > 0) qs.set("deliveryFee", String(shippingFee));
+    const q = qs.toString();
+    void (async () => {
+      try {
+        const res = await apiFetch(`/api/v1/cart/totals${q ? `?${q}` : ""}`, { session: true, auth: true });
+        if (!res.ok) return;
+        const body = await res.json().catch(() => null);
+        const ft = body && body.finalTotal != null ? Number(body.finalTotal) : NaN;
+        if (!cancelled && Number.isFinite(ft) && ft > 0) setStoreTotal({ key: totalsKey, finalTotal: ft });
+      } catch { /* the total on screen stays as worked out here */ }
+    })();
+    return () => { cancelled = true; };
+  }, [totalsKey, appliedPromo?.code, appliedRedemption?.points, shippingFee]);
+  const total = storeTotal && storeTotal.key === totalsKey ? storeTotal.finalTotal : localTotal;
   const shippingLabel =
     fulfillment === "PICKUP"
       ? "Pickup at shop"
@@ -1420,6 +1472,22 @@ function CheckoutModal() {
       aria-modal="true"
       aria-label="Checkout"
     >
+      {totalMismatch && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="total-mismatch-title" data-testid="total-mismatch">
+          <div className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
+            <h2 id="total-mismatch-title" className="font-display text-xl">The total is different</h2>
+            <p className="mt-2 text-sm text-muted-foreground">You were shown {fmt(totalMismatch.shown)}, but your order comes to {fmt(totalMismatch.actual)}. We have not sent anything to M-Pesa yet.</p>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
+              <button type="button" onClick={payNewTotal} className="flex-1 rounded-full px-5 py-3 text-sm font-semibold text-white" style={{ backgroundColor: BRAND }}>
+                Pay Ksh {Math.round(totalMismatch.actual).toLocaleString("en-KE")}
+              </button>
+              <button type="button" onClick={() => setTotalMismatch(null)} className="flex-1 rounded-full border border-border px-5 py-3 text-sm font-semibold">
+                Go back
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {comboConflict && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="combo-conflict-title">
           <div className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
@@ -1612,7 +1680,7 @@ function CheckoutModal() {
                 ))}
                 {combos.map((g) => (
                   <div key={g.id} className="rounded-xl border border-border bg-card p-4" data-testid="checkout-combo">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-accent">Combo</p>
+                    <p className="text-xs font-semibold text-accent">Combo</p>
                     <p className="font-display text-sm text-foreground">{g.name}</p>
                     <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                       {g.lines.map((l) => (

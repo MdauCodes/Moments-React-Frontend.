@@ -885,3 +885,43 @@ export function cartParam(search: string): string | null {
   const v = new URLSearchParams(search).get("cart");
   return v && v.trim() ? v.trim() : null;
 }
+
+
+/**
+ * What came off an order, so lines + delivery - savings = total. The store's own combo figures are used when sent
+ * (per line, or for the whole order); otherwise everything that came off is shown, as "Combo saving" when no promo code
+ * was used and as "Discounts" when one was (we cannot tell the two apart).
+ */
+export function orderSavings(
+  order: { subtotal: number; shippingFee: number; total: number; discount?: number; comboSaving?: number; promoCode?: string | null },
+  items: { orderComboId?: string | null; comboDiscount?: number | null }[],
+): { comboSaving: number; other: number; otherLabel: string } {
+  const hasCombo = items.some((i) => !!i.orderComboId);
+  const off = Math.max(0, Math.round(((order.discount ?? order.subtotal + order.shippingFee - order.total) + Number.EPSILON) * 100) / 100);
+  if (off <= 0) return { comboSaving: 0, other: 0, otherLabel: "Discount" };
+  if (!hasCombo) return { comboSaving: 0, other: off, otherLabel: "Discount" };
+  const perLine = items.filter((i) => i.orderComboId && i.comboDiscount != null);
+  const known = order.comboSaving != null ? order.comboSaving : perLine.length > 0 ? perLine.reduce((a, i) => a + (i.comboDiscount ?? 0), 0) : null;
+  if (known != null) {
+    const combo = Math.min(off, Math.max(0, known));
+    return { comboSaving: combo, other: Math.round((off - combo) * 100) / 100, otherLabel: "Other discount" };
+  }
+  return order.promoCode ? { comboSaving: 0, other: off, otherLabel: "Discounts" } : { comboSaving: off, other: 0, otherLabel: "Discount" };
+}
+
+/** The live combos that hold a product (matched by id, or by slug when the store sends it), at most three. */
+export function combosWithProduct(cards: ReadonlyArray<ComboCard>, productId: string, productSlug?: string | null): ComboCard[] {
+  return cards
+    .filter((c) => c.price != null && (c.itemsPreview ?? []).some((i) => (i.productId && i.productId === productId) || (productSlug && i.productSlug === productSlug)))
+    .slice(0, 3);
+}
+
+/** True when the store's order total is not the total on screen (more than half a shilling apart): no M-Pesa prompt may go out for it until the customer agrees. */
+export function totalDiffers(shown: number, actual: number | null | undefined): boolean {
+  return actual != null && Number.isFinite(actual) && Math.abs(actual - shown) >= 0.5;
+}
+
+/** The amount reward points are taken against: the lines outside combos (the store's points-eligible amount), plus delivery, less any promo. Never the combos. */
+export function pointsBase(pointsEligible: number, delivery: number, promoDiscount: number): number {
+  return pointsEligible + delivery - promoDiscount;
+}

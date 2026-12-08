@@ -458,8 +458,8 @@ function ProductsStep({ form, set, setItem, stock }: {
                   aria-label={`Quantity of ${it.primary.productName}`}
                   onChange={(e) => setItem(i, { quantity: Math.max(1, Number(e.target.value) || 1) })} />
               </label>
-              <button type="button" className="admin-btn admin-btn-ghost" aria-label={`Take out ${it.primary.productName}`}
-                onClick={() => set("items", form.items.filter((_, n) => n !== i))}>✕</button>
+              <button type="button" className="admin-btn admin-btn-ghost" aria-label={`Remove product ${it.primary.productName}`}
+                onClick={() => set("items", form.items.filter((_, n) => n !== i))}>Remove product</button>
             </div>
             {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{it.warning}</p>}
             {note && <p data-testid="slot-limit-note" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{note}</p>}
@@ -488,8 +488,8 @@ function ProductsStep({ form, set, setItem, stock }: {
                     <OversellChoice name={r.productName} value={r.allowOversell === true}
                       onChange={(v) => setItem(i, { replacements: it.replacements.map((x, k) => (k === n ? { ...x, allowOversell: v } : x)) })} />
                     {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ color: "#b45309" }}>⚠ {it.replacementWarnings[packKey(r)]}</span>}
-                    <button type="button" aria-label={`Remove replacement ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit" }}
-                      onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>✕</button>
+                    <button type="button" aria-label={`Remove swap ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit", textDecoration: "underline", fontSize: 11 }}
+                      onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>Remove swap</button>
                   </span>
                   );
                 })}

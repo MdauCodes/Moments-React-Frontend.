@@ -48,6 +48,10 @@ export interface CustomerOrderItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** Combo lines only: which combo (on this order) the line belongs to, its name, and this line's share of the combo saving, when the store sends them. */
+  orderComboId?: string | null;
+  comboName?: string | null;
+  comboDiscount?: number | null;
   variantLabel?: string;
   sku?: string;
 }
@@ -87,6 +91,9 @@ export interface CustomerOrder {
   subtotal: number;
   shippingFee: number;
   discount?: number;
+  /** All combo savings on this order, when the store sends the figure. */
+  comboSaving?: number;
+  promoCode?: string | null;
   total: number;
   /** VAT-exclusive taxable amount and the VAT charged on it — present on the raw checkout response. */
   taxableAmount?: number;
@@ -284,7 +291,12 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
       quantity: it.quantity ?? 0,
       unitPrice: it.unitPrice ?? 0,
       lineTotal: it.lineTotal ?? 0,
+      orderComboId: it.orderComboId ?? null,
+      comboName: it.comboName ?? null,
+      comboDiscount: it.comboDiscount == null ? null : Number(it.comboDiscount),
     })),
+    comboSaving: raw.comboSaving == null ? undefined : Number(raw.comboSaving),
+    promoCode: raw.promoCode ?? null,
     subtotal: raw.subtotal ?? raw.totalAmount ?? 0,
     shippingFee: raw.deliveryFee ?? raw.shippingFee ?? 0,
     total: raw.totalAmount ?? raw.total ?? 0,
@@ -453,6 +465,7 @@ export const orderStore = {
     orderId: string,
     phone: string,
     paymentMethod: CheckoutPaymentMethod = "MPESA",
+    expectedTotal?: number,
   ): Promise<{ success: boolean; message?: string; errorCode?: string }> {
     let res: Response;
     try {
@@ -460,7 +473,7 @@ export const orderStore = {
         method: "POST",
         session: true,
         auth: true,
-        json: { orderId, paymentMethod, phone },
+        json: expectedTotal != null && Number.isFinite(expectedTotal) ? { orderId, paymentMethod, phone, expectedTotal } : { orderId, paymentMethod, phone },
       });
     } catch {
       return {
