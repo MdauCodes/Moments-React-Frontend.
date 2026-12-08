@@ -112,6 +112,10 @@ export const adminComboApi = {
   create: (b: ComboSaveBody) => saved(adminJson<AdminCombo>("/api/v1/admin/combos", j(b))),
   update: (id: string, b: ComboSaveBody) => saved(adminJson<AdminCombo>(`/api/v1/admin/combos/${id}`, put(b))),
   setStatus: (id: string, status: ComboStatus) => saved(adminJson<AdminCombo>(`/api/v1/admin/combos/${id}/status`, j({ status }))),
+  /** A new DRAFT named "Copy of ...", no picture, no dates. */
+  copyCombo: (id: string) => saved(adminJson<AdminCombo>(`/api/v1/admin/combos/${id}/copy`, { method: "POST" })),
+  /** Admin only. 409 COMBO_IS_ON when on, 409 COMBO_HAS_ORDERS when it was ever ordered. */
+  deleteCombo: (id: string) => saved(adminJson<void>(`/api/v1/admin/combos/${id}`, { method: "DELETE" })),
   tryIt: (id: string, b: TryBody) => adminJson<TryAnswer>(`/api/v1/admin/combos/${id}/try`, j(b)),
   changes: (id: string) => adminJson<ComboChange[]>(`/api/v1/admin/combos/${id}/changes`),
   pictures: (id: string) => adminJson<ComboPicture[]>(`/api/v1/admin/combos/${id}/pictures`),

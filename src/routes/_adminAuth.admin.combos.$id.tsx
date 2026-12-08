@@ -148,6 +148,14 @@ function AdminComboEditPage() {
   }, [id, isNew, loadExtras, reloadCombo]);
   useEffect(() => { void load(); }, [load]);
 
+  // Warn before the tab is closed or reloaded with unsaved changes (like the product editor).
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   // A change to the form answers the last "cannot go on" message, so it is cleared (it stayed on screen before).
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); setProblems([]); };
   const setItem = (i: number, patch: Partial<FormItem>) => {

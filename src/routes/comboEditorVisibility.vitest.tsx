@@ -9,6 +9,7 @@ vi.mock("@/layouts/AdminLayout", async () => {
     AdminLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   };
 });
+vi.mock("@/contexts/AdminAuthContext", () => ({ useAuth: () => ({ isAdmin: true, user: null }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 import AdminComboEditPage from "./_adminAuth.admin.combos.$id";
