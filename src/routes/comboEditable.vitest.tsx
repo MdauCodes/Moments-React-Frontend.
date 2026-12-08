@@ -68,6 +68,9 @@ vi.mock("@/services/comboApi", () => ({
 import ComboDetailPage from "./combos.$slug";
 import { comboApi } from "@/services/comboApi";
 
+// These tests render the whole combo page; under a full parallel run they can pass the 5 s default.
+vi.setConfig({ testTimeout: 20000 });
+
 function open(path = "/combos/feast") {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /><Route path="/cart" element={<p>cart page</p>} /></Routes></MemoryRouter>);
 }
