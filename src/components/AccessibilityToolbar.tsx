@@ -82,7 +82,7 @@ export function AccessibilityToolbar() {
        *  stack above WhatsAppFloat, which already occupies bottom-left there — both bottom-left
        *  FABs would otherwise overlap; mobile has no such conflict since WhatsAppFloat hides
        *  below md:. */}
-      <div className="fixed bottom-20 left-4 z-50 md:bottom-28 md:left-6">
+      <div className={`fixed ${pathname.startsWith("/combos/") ? "bottom-40" : "bottom-20"} left-4 z-50 md:bottom-28 md:left-6`}>
       <button
         ref={triggerRef}
         type="button"
