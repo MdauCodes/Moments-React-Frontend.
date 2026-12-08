@@ -161,7 +161,7 @@ describe("Also in a combo on the product page", () => {
 describe("customer order page with a combo", () => {
   it("groups combo lines under the combo name, and lines, saving and total add up", () => {
     const sav = orderSavings({ subtotal: 300, shippingFee: 0, total: 270, discount: 30 }, [{ orderComboId: "oc1" }, { orderComboId: "oc1" }, {}]);
-    expect(sav).toMatchObject({ comboSaving: 30, other: 0 });
+    expect(sav).toMatchObject({ comboSaving: 0, other: 30 });
     expect(orderSavings({ subtotal: 300, shippingFee: 0, total: 260, discount: 40, promoCode: "X" }, [{ orderComboId: "oc1" }]).other).toBe(40);
     expect(orderSavings({ subtotal: 300, shippingFee: 0, total: 260, discount: 40, comboSaving: 30 }, [{ orderComboId: "oc1" }])).toMatchObject({ comboSaving: 30, other: 10 });
     expect(orderSavings({ subtotal: 300, shippingFee: 0, total: 300, discount: 0 }, [{ orderComboId: "oc1" }]).comboSaving).toBe(0);
@@ -170,7 +170,7 @@ describe("customer order page with a combo", () => {
   it("renders the grouped lines and a Combo saving row", async () => {
     const order = {
       id: "o1", reference: "R1", status: "PENDING_PAYMENT", paymentStatus: "PENDING", paymentMethod: "MPESA", customerName: "A", customerEmail: "a@b.c", customerPhone: "07", shippingAddress: "x", city: "y",
-      subtotal: 300, shippingFee: 0, discount: 30, total: 270, currency: "KES", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z",
+      subtotal: 300, shippingFee: 0, discount: 30, comboSaving: 30, total: 270, currency: "KES", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z",
       items: [
         { productId: "a", productName: "Cup", primaryImageUrl: "", size: "", material: "", finish: "", quantity: 1, unitPrice: 100, lineTotal: 100, orderComboId: "oc1", comboName: "Cafe starter" },
         { productId: "b", productName: "Lid", primaryImageUrl: "", size: "", material: "", finish: "", quantity: 1, unitPrice: 50, lineTotal: 50, orderComboId: "oc1", comboName: "Cafe starter" },

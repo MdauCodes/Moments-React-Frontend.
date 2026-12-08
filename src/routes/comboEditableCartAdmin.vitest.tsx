@@ -75,6 +75,7 @@ function combo(over: Partial<AdminCombo> = {}): AdminCombo {
     percentOff: 10, startsAt: null, endsAt: null, status: "ON", hidden: false, pictureId: "p1", pictureCurrent: true,
     version: 1, largestPercent: 20, createdAt: "", updatedAt: "", items: [
       { id: "s1", productId: "a", productName: "Pan", packQuantity: 1, packName: null, quantity: 1, allowOversell: false, replacements: [] },
+      { id: "s2", productId: "b", productName: "Tray", packQuantity: 1, packName: null, quantity: 1, allowOversell: false, replacements: [] },
     ],
     ...over,
   };

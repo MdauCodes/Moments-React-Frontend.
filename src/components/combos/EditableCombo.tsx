@@ -39,6 +39,8 @@ export function ValueBar({ value, lowest, ok }: { value: number; lowest: number;
 }
 
 /** The combo page's middle part for a combo customers may change (lowest value rules). */
+const STOCK_FALLBACK = "Some products are not in stock in these amounts. Lower an amount or pick another product.";
+
 export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; slug: string; cartId: string | null }) {
   const cart = useCart();
   const navigate = useNavigate();
@@ -152,6 +154,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const tooFew = distinct < 2;
   const canBuy = !!result && (answer?.canBuy ?? result.sellable) && !belowLowest && !tooFew;
   const disabled = !canBuy || pending || busy;
+  // Greyed for stock (not for the lowest value or too few products): say why in the store's words.
+  const stockStuck = !!result && !pending && !belowLowest && !tooFew && !priceError && (answer?.canBuy === false || (answer?.canBuy == null && !result.sellable));
   const addable = addableChoices(choices, lines);
   const chips = belowLowest ? quickAddChips(addable, removedKeys, gap) : [];
   const verb = cartId && group ? "Save changes" : "Add to cart";
@@ -171,7 +175,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
 
   const message = priceError ? priceError
     : tooFew ? "A combo needs at least 2 different products."
-    : belowLowest ? addMoreText(gap) : null;
+    : belowLowest ? addMoreText(gap)
+    : stockStuck ? (answer?.reason?.trim() || STOCK_FALLBACK) : null;
 
   const addButton = (testId: string, extra: string) => (
     <button type="button" data-testid={testId} disabled={disabled} onClick={() => void submit()}

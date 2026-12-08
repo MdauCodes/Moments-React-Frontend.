@@ -167,6 +167,8 @@ export interface ComboPriceResponse {
   /** Whole shillings, rounded up; 0 when not below. */
   amountToAdd?: number | null;
   canBuy?: boolean;
+  /** Plain words from the store for why canBuy is false (stock), never a number. */
+  reason?: string | null;
   lines?: PriceLineAnswer[];
 }
 
@@ -889,8 +891,7 @@ export function cartParam(search: string): string | null {
 
 /**
  * What came off an order, so lines + delivery - savings = total. The store's own combo figures are used when sent
- * (per line, or for the whole order); otherwise everything that came off is shown, as "Combo saving" when no promo code
- * was used and as "Discounts" when one was (we cannot tell the two apart).
+ * (per line, or for the whole order); otherwise everything that came off is shown as one "Discount" (never guessed to be combo saving).
  */
 export function orderSavings(
   order: { subtotal: number; shippingFee: number; total: number; discount?: number; comboSaving?: number; promoCode?: string | null },
@@ -906,7 +907,8 @@ export function orderSavings(
     const combo = Math.min(off, Math.max(0, known));
     return { comboSaving: combo, other: Math.round((off - combo) * 100) / 100, otherLabel: "Other discount" };
   }
-  return order.promoCode ? { comboSaving: 0, other: off, otherLabel: "Discounts" } : { comboSaving: off, other: 0, otherLabel: "Discount" };
+  // The store sent no combo figure: never guess it from the whole discount (points and promos would be counted as combo saving).
+  return { comboSaving: 0, other: off, otherLabel: "Discount" };
 }
 
 /** The live combos that hold a product (matched by id, or by slug when the store sends it), at most three. */

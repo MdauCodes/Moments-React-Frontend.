@@ -172,9 +172,21 @@ function AdminComboEditPage() {
     setParams(next, { replace: true });
   };
 
+  /** Someone else saved this combo first: say so in the store's words, with a way to reload their version. */
+  function editedElsewhere(e: unknown): boolean {
+    if (!(e instanceof ApiError) || e.code !== "COMBO_EDITED_ELSEWHERE") return false;
+    toast.error(e.message, { duration: 30000, action: { label: "Reload", onClick: () => { void load(); } } });
+    return true;
+  }
+
   /** Saves the form; a new combo is created and the screen moves to it. */
   async function save(nextStep?: number): Promise<void> {
     if (!form.name.trim()) { setProblems(["Give the combo a name."]); go(0); return; }
+    // A combo that is not a draft gets the same step checks the store runs, before anything is sent.
+    if (!isNew && combo?.status !== "DRAFT") {
+      const bad = COMBO_STEPS.findIndex((s) => stepProblems(s.id, stepInput).length > 0);
+      if (bad >= 0) { const p = COMBO_STEPS.flatMap((s) => stepProblems(s.id, stepInput)); setProblems(p); toast.error(p[0]); go(bad); return; }
+    }
     setSaving(true);
     try {
       if (isNew) {
@@ -183,7 +195,7 @@ function AdminComboEditPage() {
         toast.success("Saved as a draft.");
         navigate(`/admin/combos/${c.id}?new=1&step=${(nextStep ?? step) + 1}`, { replace: true });
       } else {
-        const c = await adminComboApi.update(id, toBody(form));
+        const c = await adminComboApi.update(id, { ...toBody(form), version: combo?.version });
         setCombo(c);
         setForm(fromCombo(c));
         setDirty(false);
@@ -192,7 +204,7 @@ function AdminComboEditPage() {
         if (nextStep != null) go(nextStep);
       }
     } catch (e) {
-      reportAdminError(e, "Could not save the combo");
+      if (!editedElsewhere(e)) reportAdminError(e, "Could not save the combo");
     } finally {
       setSaving(false);
     }
@@ -206,7 +218,7 @@ function AdminComboEditPage() {
     if (!window.confirm(ask)) return;
     setSaving(true);
     try {
-      const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString() });
+      const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString(), version: combo?.version });
       setCombo(c);
       setForm(fromCombo(c));
       setDirty(false);
@@ -214,7 +226,7 @@ function AdminComboEditPage() {
       const v = visibilityOf(c);
       if (v.state === "LIVE") toast.success(`Started. ${v.sentence}.`); else toast.warning(`Started, but not live: ${v.sentence}.`);
     } catch (e) {
-      reportAdminError(e, "Could not start the combo");
+      if (!editedElsewhere(e)) reportAdminError(e, "Could not start the combo");
     } finally {
       setSaving(false);
     }
@@ -436,7 +448,7 @@ function ProductsStep({ form, set, setItem, stock }: {
   const [changing, setChanging] = useState<number | null>(null);
   return (
     <div style={{ display: "grid", gap: 10 }}>
-      <p style={muted}>Customers may only swap a product for one of its replacements (up to {MAX_REPLACEMENTS}). They cannot change quantities, add or take out.</p>
+      {!form.editable && <p style={muted} data-testid="fixed-products-note">Customers may only swap a product for one of its replacements (up to {MAX_REPLACEMENTS}). They cannot change quantities, add or take out.</p>}
       <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 6 }}>
         {form.items.length === 0 && <li style={{ ...card, ...muted }}>No products yet. Add at least two below.</li>}
         {form.items.map((it, i) => {

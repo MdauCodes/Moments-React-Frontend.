@@ -18,6 +18,7 @@ import {
 
 const ENDED_TEXT = "This combo has ended";
 const NOT_AVAILABLE_TEXT = "This combo is not available";
+const TRY_AGAIN_TEXT = "We could not load this combo just now.";
 
 /** One product slot as shown now (starts as the combo's own product). */
 interface Slot {
@@ -49,6 +50,7 @@ function ComboDetailPage() {
   const [detail, setDetail] = useState<ComboDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
+  const [tries, setTries] = useState(0);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [figures, setFigures] = useState<ComboFigures | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
@@ -76,14 +78,16 @@ function ComboDetailPage() {
       })));
     }).catch((e) => {
       if (cancelled) return;
-      if (e instanceof ComboApiError && e.status === 0) { setError(e.message); return; }
       // The store says ENDED (410) for an over combo; an older store says 404 "Combo not found: slug". Say it in plain words either way.
       const ended = e instanceof ComboApiError && (e.status === 410 || e.code === "COMBO_ENDED" || e.data?.comboStatus === "ENDED");
+      const missing = e instanceof ComboApiError && e.status === 404;
+      // Only 404 and 410 mean the combo is gone. A busy or broken store (500, 503, no answer) is not that: offer Try again.
+      if (!ended && !missing) { setError(TRY_AGAIN_TEXT); setGone(false); return; }
       setError(ended ? ENDED_TEXT : NOT_AVAILABLE_TEXT);
       setGone(true);
     });
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [slug, tries]);
 
   const linesOf = (s: Slot[]): LineInput[] => s.map((x) => ({ comboItemId: x.comboItemId, productId: x.productId, packQuantity: x.packQuantity, quantity: x.quantity }));
   const blocked = unavailable != null || slots.some((s) => !s.inStock || !s.packSold) || !sellable || figures == null;
@@ -153,6 +157,7 @@ function ComboDetailPage() {
         <section className="mx-auto max-w-3xl px-5 py-16 text-center" data-testid="combo-gone">
           <h1 className={`font-display text-2xl ${gone ? "" : "text-destructive"}`}>{error}</h1>
           {gone && <p className="mt-2 text-sm text-muted-foreground">Here are other combos you can order today.</p>}
+          {!gone && <button type="button" onClick={() => setTries((n) => n + 1)} className="mt-5 mr-3 inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90" data-testid="combo-try-again">Try again</button>}
           <Link to="/combos" className="mt-5 inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90">See all combos</Link>
         </section>
         {gone && <MoreCombos currentSlug={slug} />}

@@ -269,7 +269,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
           </ul>
         )}
       </div>
-      {sellable && (
+      {sellable && !header && (
         <button
           type="button"
           onClick={addBox}

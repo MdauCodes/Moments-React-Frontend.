@@ -50,7 +50,10 @@ export interface CustomerOrderItem {
   lineTotal: number;
   /** Combo lines only: which combo (on this order) the line belongs to, its name, and this line's share of the combo saving, when the store sends them. */
   orderComboId?: string | null;
+  comboId?: string | null;
   comboName?: string | null;
+  comboPictureUrl?: string | null;
+  comboImageUrls?: string[] | null;
   comboDiscount?: number | null;
   variantLabel?: string;
   sku?: string;
@@ -292,7 +295,10 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
       unitPrice: it.unitPrice ?? 0,
       lineTotal: it.lineTotal ?? 0,
       orderComboId: it.orderComboId ?? null,
+      comboId: it.comboId ?? null,
       comboName: it.comboName ?? null,
+      comboPictureUrl: it.comboPictureUrl ?? null,
+      comboImageUrls: Array.isArray(it.comboImageUrls) ? it.comboImageUrls : null,
       comboDiscount: it.comboDiscount == null ? null : Number(it.comboDiscount),
     })),
     comboSaving: raw.comboSaving == null ? undefined : Number(raw.comboSaving),

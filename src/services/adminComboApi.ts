@@ -58,6 +58,8 @@ export interface ComboSaveItem {
   replacements: Array<{ productId: string; packQuantity: number; packName: string | null; allowOversell: boolean }>;
 }
 export interface ComboSaveBody {
+  /** The version this screen loaded; the store refuses the save (409 COMBO_EDITED_ELSEWHERE) when someone else saved since. */
+  version?: number;
   name: string; description: string; businessKindId: string | null; size: ComboSize;
   mode: "FIXED" | "FLEXIBLE";
   /** Required (above 0) with FLEXIBLE; null with FIXED. */
