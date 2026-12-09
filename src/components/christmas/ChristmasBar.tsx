@@ -99,7 +99,7 @@ export function ChristmasBar() {
                     tabIndex={open ? 0 : -1}
                     className="inline-flex h-8 items-center justify-center gap-1 rounded-full bg-[#e8c878] px-3 text-xs font-semibold text-[#173023] hover:brightness-105"
                   >
-                    <span className="truncate">{s.cta}</span>
+                    <span className="truncate">See combos</span>
                     <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                   </Link>
                 </li>
