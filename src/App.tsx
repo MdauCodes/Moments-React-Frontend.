@@ -135,6 +135,7 @@ const AdminDashboardPage = lazy(() =>
 const AdminAnalyticsPage = lazy(() => import("@/routes/_adminAuth.admin.analytics"));
 const AdminAnalyticsNeedsAttentionPage = lazy(() => import("@/routes/_adminAuth.admin.analytics.needs-attention"));
 const AdminAnalyticsGeographicPage = lazy(() => import("@/routes/_adminAuth.admin.analytics.geographic"));
+const AdminAnalyticsSalesPage = lazy(() => import("@/routes/_adminAuth.admin.analytics.sales"));
 const AdminAnalyticsDeliveryPage = lazy(() => import("@/routes/_adminAuth.admin.analytics.delivery"));
 const AdminAnalyticsProductsPage = lazy(() => import("@/routes/_adminAuth.admin.analytics.products"));
 const AdminAnalyticsProfitabilityPage = lazy(() => import("@/routes/_adminAuth.admin.analytics.profitability"));
@@ -375,7 +376,7 @@ export default function App() {
                       <Route path="/admin/analytics/data-visualization" element={<Suspense fallback={<AdminRouteFallback />}><AdminAnalyticsDataVisualizationPage /></Suspense>} />
                       {/* Retired composite pages from the prior analytics restructuring — redirect old
                           bookmarks/links to a sensible standalone tab rather than 404ing. */}
-                      <Route path="/admin/analytics/sales" element={<Navigate to="/admin/analytics" replace />} />
+                      <Route path="/admin/analytics/sales" element={<Suspense fallback={<AdminRouteFallback />}><AdminAnalyticsSalesPage /></Suspense>} />
                       <Route path="/admin/analytics/finance" element={<Navigate to="/admin/analytics/profitability" replace />} />
                       <Route path="/admin/audit-logs" element={<Suspense fallback={<AdminRouteFallback />}><AdminAuditLogsPage /></Suspense>} />
                       <Route path="/admin/blogs" element={<Suspense fallback={<AdminRouteFallback />}><AdminBlogsPage /></Suspense>} />
