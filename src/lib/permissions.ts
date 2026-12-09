@@ -33,6 +33,9 @@ export const PERM = {
   // Analytics & settings
   ANALYTICS_VIEW: "ANALYTICS_VIEW",
   SETTINGS_MANAGE: "SETTINGS_MANAGE",
+  // Sales and revenue: the Revenue tab and the costs typed in by hand (Super Admins only at first)
+  REVENUE_VIEW: "REVENUE_VIEW",
+  COSTS_MANAGE: "COSTS_MANAGE",
   // Content
   BLOG_MANAGE: "BLOG_MANAGE",
   ENQUIRY_VIEW: "ENQUIRY_VIEW",
@@ -66,6 +69,8 @@ export const PERMISSION_GROUPS: { label: string; perms: PermissionCode[] }[] = [
     label: "Analytics & settings",
     perms: [
       PERM.ANALYTICS_VIEW,
+      PERM.REVENUE_VIEW,
+      PERM.COSTS_MANAGE,
       PERM.SETTINGS_MANAGE,
       PERM.BLOG_MANAGE,
       // ENQUIRY_VIEW retired (phase 7, 2026-10-14): enquiries are worked in the CRM. Kept in PERM for old tokens/rows.
@@ -77,7 +82,8 @@ export const PERMISSION_GROUPS: { label: string; perms: PermissionCode[] }[] = [
 
 // Default permission bundle when the backend hasn't yet attached permissions
 // to the JWT (legacy tokens). Maps role → permission list.
-const ADMIN_BUNDLE: PermissionCode[] = Object.values(PERM);
+// Revenue view and Costs manage are Super Admin only at first, so the legacy bundle leaves them out.
+const ADMIN_BUNDLE: PermissionCode[] = Object.values(PERM).filter((p) => p !== PERM.REVENUE_VIEW && p !== PERM.COSTS_MANAGE);
 const STAFF_BUNDLE: PermissionCode[] = [
   PERM.ORDER_VIEW,
   PERM.ORDER_VERIFY_PAYMENT,
