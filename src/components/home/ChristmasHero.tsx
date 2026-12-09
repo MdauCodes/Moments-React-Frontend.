@@ -2,70 +2,90 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import combos640 from "@/assets/christmas/hero-combos-640.webp";
 import combos1200 from "@/assets/christmas/hero-combos-1200.webp";
-import businesses640 from "@/assets/christmas/hero-businesses-640.webp";
-import businesses1200 from "@/assets/christmas/hero-businesses-1200.webp";
-import delivery640 from "@/assets/christmas/hero-delivery-640.webp";
-import delivery1200 from "@/assets/christmas/hero-delivery-1200.webp";
-import gifts640 from "@/assets/christmas/hero-gifts-640.webp";
-import gifts1200 from "@/assets/christmas/hero-gifts-1200.webp";
+import food from "@/assets/christmas/trade-food-560.webp";
+import drinks from "@/assets/christmas/trade-drinks-baking-560.webp";
+import shops from "@/assets/christmas/trade-shops-farms-560.webp";
+import hotels from "@/assets/christmas/trade-hotels-delivery-560.webp";
 
 interface Slide {
+  label: string;
   kicker: string;
   title: string;
-  line: string;
+  desc: string;
   cta: string;
-  to?: string;
-  scrollTo?: string;
-  small: string;
-  large: string;
-  wide: boolean;
+  to: string;
+  link: string;
+  linkTo: string;
+  src: string;
+  srcSet?: string;
+  pos: string;
 }
+
+const TRADE_DESC = "Ready-made combos for your trade, or browse every product.";
 
 const SLIDES: Slide[] = [
   {
+    label: "Christmas",
     kicker: "Christmas combos · until 6 Jan",
-    title: "Ready-made packaging kits for the festive rush",
-    line: "Everything your business needs, in one tap, at a saving.",
+    title: "Ready-made kits for the festive rush",
+    desc: "Everything your business needs, in one tap, at a saving.",
     cta: "Shop Christmas combos",
     to: "/combos",
-    small: combos640,
-    large: combos1200,
-    wide: true,
+    link: "Browse all products",
+    linkTo: "/products",
+    src: combos640,
+    srcSet: `${combos640} 640w, ${combos1200} 1200w`,
+    pos: "65% 30%",
   },
   {
-    kicker: "For every business",
-    title: "Packaging for the way you work",
-    line: "Restaurants, cafes, bakeries, shops, farms and hotels.",
-    cta: "Find your kit",
-    scrollTo: "for-your-business",
-    small: businesses640,
-    large: businesses1200,
-    wide: true,
+    label: "Restaurants",
+    kicker: "Restaurants and takeaways",
+    title: "Deli boxes, burger boxes, foil trays",
+    desc: TRADE_DESC,
+    cta: "Restaurant combos",
+    to: "/combos?kind=restaurant,takeaway,food",
+    link: "All food packaging",
+    linkTo: "/products?industry=food-and-beverage",
+    src: food,
+    pos: "50% 0%",
   },
   {
-    kicker: "Delivery in Nairobi",
-    title: "Order today, packed and on its way",
-    line: "Order early so it arrives before Christmas.",
-    cta: "Start an order",
-    to: "/products",
-    small: delivery640,
-    large: delivery1200,
-    wide: false,
+    label: "Cafes & bakeries",
+    kicker: "Cafes, juice bars and bakeries",
+    title: "Cups, lids, carriers, cake boxes",
+    desc: TRADE_DESC,
+    cta: "Cafe and bakery combos",
+    to: "/combos?kind=cafe,coffee,juice,bak",
+    link: "All food and drink packaging",
+    linkTo: "/products?industry=food-and-beverage",
+    src: drinks,
+    pos: "50% 0%",
   },
   {
-    kicker: "Gift and hamper packing",
-    title: "Make every gift look special",
-    line: "Kraft gift boxes, handled bags, jars and twine.",
-    cta: "Shop gift packaging",
-    to: "/products?q=gift",
-    small: gifts640,
-    large: gifts1200,
-    wide: false,
+    label: "Shops & farms",
+    kicker: "Shops, markets and farms",
+    title: "Carrier bags, ziplocks, honey jars",
+    desc: TRADE_DESC,
+    cta: "Shop and farm combos",
+    to: "/combos?kind=shop,supermarket,retail,farm,honey,market",
+    link: "Browse all products",
+    linkTo: "/products",
+    src: shops,
+    pos: "50% 0%",
+  },
+  {
+    label: "Hotels & gifts",
+    kicker: "Hotels, events and gifts",
+    title: "Plates, cutlery, parcels, gift bags",
+    desc: TRADE_DESC,
+    cta: "Hotel and event combos",
+    to: "/combos?kind=hotel,catering,event,gift",
+    link: "Browse all products",
+    linkTo: "/products",
+    src: hotels,
+    pos: "50% 0%",
   },
 ];
-
-const pill =
-  "mt-5 inline-flex w-fit items-center rounded-full bg-[#e8c878] px-6 py-2.5 text-sm font-semibold text-[#173023] hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 export function ChristmasHero() {
   const [index, setIndex] = useState(0);
@@ -88,8 +108,8 @@ export function ChristmasHero() {
   return (
     <section
       aria-roledescription="carousel"
-      aria-label="Christmas offers"
-      className="relative overflow-hidden bg-[#173023] text-white"
+      aria-label="Christmas offers and packaging by trade"
+      className="bg-[#173023] text-white"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -104,79 +124,83 @@ export function ChristmasHero() {
         if (Math.abs(dx) > 50) go(index + (dx < 0 ? 1 : -1));
       }}
     >
-      <div className="mx-auto max-w-[1400px]">
+      <div className="mx-auto max-w-7xl lg:px-8">
         {SLIDES.map((s, i) => {
           const active = i === index;
           return (
             <div
-              key={s.title}
+              key={s.label}
               role="group"
               aria-roledescription="slide"
               aria-label={`${i + 1} of ${SLIDES.length}`}
               aria-hidden={!active}
-              className={`${active ? "flex" : "hidden"} flex-col md:min-h-[460px] md:flex-row md:items-center md:justify-between`}
+              className={`${active ? "block" : "hidden"} relative h-[200px] overflow-hidden md:h-[260px]`}
             >
-              <div className="relative md:order-2 md:h-[460px] md:shrink-0">
-                <img
-                  src={s.small}
-                  srcSet={`${s.small} 640w, ${s.large} 1200w`}
-                  sizes={s.wide ? "(min-width: 768px) 720px, 100vw" : "(min-width: 768px) 560px, 100vw"}
-                  alt=""
-                  loading={i === 0 ? "eager" : "lazy"}
-                  fetchPriority={i === 0 ? "high" : "auto"}
-                  className={`aspect-[1/0.8] w-full object-cover object-[70%_40%] [mask-image:linear-gradient(to_bottom,#000_60%,transparent)] md:aspect-auto md:h-full md:object-center md:[mask-image:linear-gradient(to_right,transparent,#000_30%)] ${
-                    s.wide ? "md:w-[720px]" : "md:w-[560px]"
-                  }`}
-                />
-              </div>
-              <div className="px-5 pb-8 pt-2 md:order-1 md:max-w-md md:px-8 md:py-10 lg:max-w-lg lg:pl-12">
-                <p className="text-xs font-semibold uppercase tracking-widest text-[#e8c878]">{s.kicker}</p>
-                <h2 className="font-display mt-2 text-3xl font-semibold leading-tight text-white md:text-4xl">
+              <img
+                src={s.src}
+                srcSet={s.srcSet}
+                sizes="(min-width: 768px) 46vw, 45vw"
+                alt=""
+                loading={i === 0 ? "eager" : "lazy"}
+                fetchPriority={i === 0 ? "high" : "auto"}
+                style={{ objectPosition: s.pos }}
+                className="absolute inset-y-0 right-0 h-full w-[45%] object-cover [mask-image:linear-gradient(to_right,transparent,#000_45%)] md:w-[46%]"
+              />
+              <div className="relative z-10 flex h-full w-[58%] flex-col justify-center px-4 md:w-[54%] md:px-0">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e8c878] md:text-xs">{s.kicker}</p>
+                <h2 className="font-display mt-1 line-clamp-2 text-[19px] font-semibold leading-tight text-white md:text-[32px]">
                   {s.title}
                 </h2>
-                <p className="mt-3 text-sm text-white/85 md:text-base">{s.line}</p>
-                {s.to ? (
-                  <Link to={s.to} className={pill}>
-                    {s.cta}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    className={pill}
-                    onClick={() =>
-                      document.getElementById(s.scrollTo!)?.scrollIntoView({ behavior: "smooth", block: "start" })
-                    }
+                <p className="mt-2 hidden text-base text-white/80 md:block">{s.desc}</p>
+                <div className="mt-3 flex flex-col items-start gap-2 md:mt-4 md:flex-row md:items-center md:gap-5">
+                  <Link
+                    to={s.to}
+                    className="inline-flex h-9 w-fit items-center rounded-full bg-[#e8c878] px-5 text-sm font-semibold text-[#173023] hover:brightness-105"
                   >
                     {s.cta}
-                  </button>
-                )}
+                  </Link>
+                  <Link to={s.linkTo} className="text-xs text-white/80 underline underline-offset-2 md:text-sm">
+                    {s.link}
+                  </Link>
+                </div>
               </div>
             </div>
           );
         })}
-      </div>
-      <div className="flex justify-center gap-2 pb-4 md:absolute md:bottom-3 md:left-0 md:right-0 md:pb-0">
-        {SLIDES.map((s, i) => (
-          <button
-            key={s.title}
-            type="button"
-            aria-label={`Show slide ${i + 1} of ${SLIDES.length}`}
-            aria-current={i === index}
-            onClick={() => go(i)}
-            className={`h-2.5 rounded-full transition-all ${i === index ? "w-6 bg-[#e8c878]" : "w-2.5 bg-white/40"}`}
-          />
-        ))}
+        <div className="flex gap-4 overflow-x-auto px-4 pb-2 pt-1 md:px-0 [scrollbar-width:none]">
+          {SLIDES.map((s, i) => (
+            <button
+              key={s.label}
+              type="button"
+              aria-label={`Show ${s.label} offer`}
+              aria-current={i === index}
+              onClick={() => go(i)}
+              className={`flex h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-xs ${
+                i === index ? "font-semibold text-white" : "text-white/70"
+              }`}
+            >
+              <img
+                src={s.src}
+                alt=""
+                loading="lazy"
+                style={{ objectPosition: "50% 0%" }}
+                className={`h-8 w-8 rounded-full object-cover ${i === index ? "ring-2 ring-[#e8c878]" : ""}`}
+              />
+              {s.label}
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );
 }
 
-/** Soft fade from the hero's green into the page, so there is no hard edge. */
+/** Soft fade from the band's green into the page, so there is no hard edge. */
 export function ChristmasHeroFade() {
   return (
     <div
       aria-hidden="true"
-      className="h-14 md:h-20"
+      className="h-7 md:h-10"
       style={{ background: "linear-gradient(to bottom, #173023, var(--background))" }}
     />
   );

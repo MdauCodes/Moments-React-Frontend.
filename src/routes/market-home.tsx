@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { HomeCombos } from "@/components/combos/HomeCombos";
 import { ChristmasHero, ChristmasHeroFade } from "@/components/home/ChristmasHero";
-import { TradeRow } from "@/components/home/TradeRow";
 import { isChristmasSeason } from "@/lib/season";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
@@ -997,7 +996,6 @@ function MarketHomePage() {
             <>
               <ChristmasHero />
               <ChristmasHeroFade />
-              <TradeRow />
             </>
           )}
           <CategoryCircles />
