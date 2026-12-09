@@ -11,8 +11,6 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
-  Tag,
   TrendingUp,
   Truck,
   User,
@@ -272,7 +270,6 @@ function CampaignStrip({ deals }: { deals: Product[] | null }) {
   if (deals && deals.length > 0) {
     return (
       <Link to="/deals" className={base} style={{ background: GOLD, color: "var(--forest)" }}>
-        <Flame className="h-4 w-4 shrink-0" />
         <span className="truncate">
           {deals.length} deal{deals.length === 1 ? "" : "s"} on now
           {best > 0 ? ` — up to ${best}% off` : ""}
@@ -288,7 +285,6 @@ function CampaignStrip({ deals }: { deals: Product[] | null }) {
       className={base}
       style={{ background: GOLD, color: "var(--forest)" }}
     >
-      <Sparkles className="h-4 w-4 shrink-0" />
       <span className="truncate">1,000 reward coupons free when you sign up</span>
       <ArrowRight className="h-4 w-4 shrink-0" />
     </button>
@@ -318,22 +314,6 @@ function CategoryCircles() {
   return (
     <nav aria-label="Shop by category" className="mx-auto max-w-7xl px-4 pt-4 lg:px-8">
       <ul className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:gap-4 lg:mx-0 lg:gap-5 lg:px-0">
-        <li>
-          <Link to="/deals" className="flex flex-col items-center gap-1.5">
-            <span className={circle} style={{ background: "#7a2f22" }}>
-              <Tag className="h-7 w-7" style={{ color: GOLD }} />
-            </span>
-            <span className={label}>Deals</span>
-          </Link>
-        </li>
-        <li>
-          <Link to="/products?newArrivals=true" className="flex flex-col items-center gap-1.5">
-            <span className={circle} style={{ background: "var(--forest)" }}>
-              <Sparkles className="h-7 w-7" style={{ color: GOLD }} />
-            </span>
-            <span className={label}>New in</span>
-          </Link>
-        </li>
         {segments.map((seg, i) => (
           <li key={seg.id}>
             <Link
@@ -999,10 +979,13 @@ function MarketHomePage() {
             </>
           )}
           <CategoryCircles />
-          <div className="mx-auto mt-3 grid max-w-7xl gap-3 px-4 lg:grid-cols-[1fr_320px] lg:px-8">
-            <BannerCarousel deals={deals} />
-            <PopularSubcategories />
-          </div>
+          {/* One banner at a time: the Christmas band replaces the everyday offer banner in season. */}
+          {!xmas && (
+            <div className="mx-auto mt-3 grid max-w-7xl gap-3 px-4 lg:grid-cols-[1fr_320px] lg:px-8">
+              <BannerCarousel deals={deals} />
+              <PopularSubcategories />
+            </div>
+          )}
           <TrustLine />
           <HomeCombos />
           <Shelf

@@ -15,14 +15,12 @@ interface Slide {
   desc: string;
   cta: string;
   to: string;
-  link: string;
-  linkTo: string;
   src: string;
   srcSet?: string;
   pos: string;
 }
 
-const TRADE_DESC = "Ready-made combos for your trade, or browse every product.";
+const TRADE_DESC = "Ready-made packaging combos for your trade, at a saving.";
 
 const SLIDES: Slide[] = [
   {
@@ -32,8 +30,6 @@ const SLIDES: Slide[] = [
     desc: "Everything your business needs, in one tap, at a saving.",
     cta: "Shop Christmas combos",
     to: "/combos",
-    link: "Browse all products",
-    linkTo: "/products",
     src: combos640,
     srcSet: `${combos640} 640w, ${combos1200} 1200w`,
     pos: "65% 30%",
@@ -45,8 +41,6 @@ const SLIDES: Slide[] = [
     desc: TRADE_DESC,
     cta: "Restaurant combos",
     to: "/combos?kind=restaurant,takeaway,food",
-    link: "All food packaging",
-    linkTo: "/products?industry=food-and-beverage",
     src: food,
     pos: "50% 22%",
   },
@@ -57,8 +51,6 @@ const SLIDES: Slide[] = [
     desc: TRADE_DESC,
     cta: "Cafe combos",
     to: "/combos?kind=cafe,coffee,juice,bak",
-    link: "All food and drink packaging",
-    linkTo: "/products?industry=food-and-beverage",
     src: drinks,
     pos: "50% 22%",
   },
@@ -69,8 +61,6 @@ const SLIDES: Slide[] = [
     desc: TRADE_DESC,
     cta: "Shop combos",
     to: "/combos?kind=shop,supermarket,retail,farm,honey,market",
-    link: "Browse all products",
-    linkTo: "/products",
     src: shops,
     pos: "50% 22%",
   },
@@ -81,8 +71,6 @@ const SLIDES: Slide[] = [
     desc: TRADE_DESC,
     cta: "Hotel combos",
     to: "/combos?kind=hotel,catering,event,gift",
-    link: "Browse all products",
-    linkTo: "/products",
     src: hotels,
     pos: "50% 22%",
   },
@@ -147,15 +135,19 @@ export function ChristmasHero() {
                 style={{
                   objectPosition: s.pos,
                   // Soft left AND bottom edges, so the picture melts into the green with no hard line.
-                  maskImage: "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
-                  WebkitMaskImage: "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
+                  maskImage:
+                    "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
+                  WebkitMaskImage:
+                    "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
                   maskComposite: "intersect",
                   WebkitMaskComposite: "source-in",
                 }}
                 className="absolute inset-y-0 right-0 h-full w-[45%] object-cover md:w-[46%]"
               />
               <div className="relative z-10 flex h-full w-[58%] flex-col justify-center px-4 md:w-[54%] md:px-0">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e8c878] md:text-xs">{s.kicker}</p>
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e8c878] md:text-xs">
+                  {s.kicker}
+                </p>
                 <h2 className="font-display mt-1 line-clamp-2 text-[19px] font-semibold leading-tight text-white md:text-[32px]">
                   {s.title}
                 </h2>
@@ -167,9 +159,6 @@ export function ChristmasHero() {
                   >
                     {s.cta}
                     <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </Link>
-                  <Link to={s.linkTo} className="text-xs text-white/80 underline underline-offset-2 md:text-sm">
-                    {s.link}
                   </Link>
                 </div>
               </div>
