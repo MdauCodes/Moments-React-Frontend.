@@ -48,6 +48,20 @@ export interface ComboCard {
   fromValue?: number | null;
   /** Words to search by (a card may carry them). */
   description?: string | null;
+  /** When the combo went live (ISO instant), from the store. Missing or null: no "New" badge. */
+  newSince?: string | null;
+}
+
+/** A combo counts as new for this many days after it went live. */
+export const NEW_COMBO_DAYS = 14;
+
+/** True only when newSince is set, valid, not in the future, and within NEW_COMBO_DAYS of now. */
+export function isNewCombo(newSince: string | null | undefined, now: Date | number = Date.now()): boolean {
+  if (!newSince) return false;
+  const t = new Date(newSince).getTime();
+  if (Number.isNaN(t)) return false;
+  const age = (typeof now === "number" ? now : now.getTime()) - t;
+  return age >= 0 && age <= NEW_COMBO_DAYS * 86_400_000;
 }
 
 export interface ComboItemPreview {

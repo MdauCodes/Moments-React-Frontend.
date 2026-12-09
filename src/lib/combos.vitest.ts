@@ -19,6 +19,8 @@ import {
   rememberComboTotalSeen,
   type PickedProduct,
   type ComboCard,
+  isNewCombo,
+  NEW_COMBO_DAYS,
 } from "./combos";
 
 function card(over: Partial<ComboCard>): ComboCard {
@@ -191,4 +193,20 @@ describe("orderCombos", () => {
   it("falls back to Combo when the name is missing", () => {
     expect(orderCombos([{ orderComboId: "a", comboName: null }])[0].name).toBe("Combo");
   });
+});
+
+describe("isNewCombo", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const DAY = 86_400_000;
+  it("is new inside 14 days", () => expect(isNewCombo(ago(3 * DAY), now)).toBe(true));
+  it("is new exactly at the 14 day edge", () => expect(isNewCombo(ago(NEW_COMBO_DAYS * DAY), now)).toBe(true));
+  it("is not new just past the edge", () => expect(isNewCombo(ago(NEW_COMBO_DAYS * DAY + 1), now)).toBe(false));
+  it("is not new when older", () => expect(isNewCombo(ago(60 * DAY), now)).toBe(false));
+  it("is not new when the date is missing or bad", () => {
+    expect(isNewCombo(undefined, now)).toBe(false);
+    expect(isNewCombo(null, now)).toBe(false);
+    expect(isNewCombo("nonsense", now)).toBe(false);
+  });
+  it("is not new when it starts in the future", () => expect(isNewCombo(ago(-DAY), now)).toBe(false));
 });

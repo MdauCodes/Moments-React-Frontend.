@@ -1,3 +1,4 @@
+import { NewPill } from "@/components/combos/NewPill";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
@@ -49,6 +50,7 @@ function Featured({ c }: { c: ComboCard }) {
   return (
     <article aria-label={c.name} data-testid="home-featured" className="rounded-3xl bg-gradient-to-br from-[#f4e6c8] to-[#e3c991] p-5 sm:p-6">
       <span className="inline-block rounded-full bg-[#9b3a22] px-3 py-1 text-xs font-bold text-white">{featuredBadge(c)}</span>
+      <NewPill since={c.newSince} className="ml-2" />
       <h3 className="mt-3 font-display text-2xl font-bold leading-tight sm:text-4xl">{bannerHeadline(c)}</h3>
       <p className="mt-2 text-sm text-[#3d3a30]"><span className="font-semibold">{c.name}</span>{featuredLine(c).slice(c.name.length)}</p>
       <Thumbs c={c} />

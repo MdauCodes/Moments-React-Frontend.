@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ComboPicture } from "@/components/combos/ComboPicture";
+import { NewPill } from "@/components/combos/NewPill";
 import { SIZE_LABEL, fmtKes, forKindText, type ComboCard } from "@/lib/combos";
 
 /** A combo in the Combos page: picture, tag, saving sticker, words, price, button. */
@@ -12,6 +13,7 @@ export function ComboListCard({ card: c }: { card: ComboCard }) {
       <div className="relative aspect-[4/3] w-full bg-[#e8e4da]">
         <ComboPicture card={c} items={items} />
         <span className="absolute left-3 top-3 rounded-full bg-[#174d33] px-3 py-1 text-xs font-bold text-white">Combo</span>
+        <NewPill since={c.newSince} className="absolute left-3 top-12" />
         {pct > 0 && (
           <span className="absolute right-3 top-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#9b3a22] text-sm font-bold text-white shadow-md" data-testid="combo-sticker">-{pct}%</span>
         )}

@@ -1,3 +1,4 @@
+import { NewPill } from "@/components/combos/NewPill";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { comboApi } from "@/services/comboApi";
@@ -21,6 +22,7 @@ export function AlsoInACombo({ productId, productSlug }: { productId: string; pr
       <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((c) => (
           <li key={c.id} className="flex flex-col gap-2 rounded-2xl border border-[#d8e4db] bg-white p-4" data-testid="also-combo-card">
+            <NewPill since={c.newSince} className="self-start" />
             <p className="font-display text-lg font-semibold leading-tight">{c.name}</p>
             <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
               {c.price != null && <span className="font-semibold">{kesPlain(c.price)}</span>}

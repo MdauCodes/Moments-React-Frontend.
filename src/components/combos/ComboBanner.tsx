@@ -1,3 +1,4 @@
+import { NewPill } from "@/components/combos/NewPill";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -317,6 +318,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       className={`relative overflow-hidden rounded-3xl shadow-[0_18px_40px_-18px_oklch(0.2_0.03_60/0.55)] ${wide ? "flex items-stretch" : "flex flex-col"} ${className}`}
       style={{ background: t.background, color: t.headline, fontFamily: t.bodyFont }}
     >
+      <NewPill since={c.newSince} className="absolute right-3 top-3 z-10" />
       {words}
       {inside.length > 0 || wide ? rail : null}
       {wide && <div className="flex shrink-0 py-6 pl-3 pr-6">{box}</div>}
