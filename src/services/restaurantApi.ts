@@ -4,7 +4,7 @@
 // cookie session; the store decides on every call what they may see and do. Shapes mirror the
 // backend's RestaurantDtos / CatalogueDtos records.
 // ----------------------------------------------------------------------------
-import { apiUrl, getSessionId } from "@/config/api";
+import { apiCredentials, apiUrl, getSessionId } from "@/config/api";
 import { PRIVACY_POLICY_VERSION } from "@/lib/policyVersion";
 import { authFetch } from "@/contexts/AuthContext";
 import type { AuthUser } from "@/contexts/AuthContext";

@@ -14,6 +14,11 @@ import {
   isStaffRoles,
   isUseStaffLinkError,
   parseCallbackHash,
+  parseTestGo,
+  safeLocalNext,
+  staffGoUrl,
+  testCallbackUrl,
+  testGoUrl,
   resolveNext,
   safeAdminNext,
   staffLinkUrl,
@@ -29,6 +34,67 @@ describe("staff mode detection", () => {
     assert.equal(isStaffMode("momentspackaging.com"), false);
     assert.equal(isStaffMode("localhost", "shop"), false);
     assert.equal(isStaffMode("notstaff.example.com"), false);
+  });
+  it("staff-test. is the staff site, shop-test. the shop", () => {
+    assert.equal(isStaffMode("staff-test.momentspackaging.com"), true);
+    assert.equal(isStaffMode("shop-test.momentspackaging.com"), false);
+  });
+});
+
+describe("test pages deep link (?go=&path=)", () => {
+  it("accepts the four targets, with a valid path", () => {
+    assert.deepEqual(parseTestGo("?go=test-crm"), { go: "test-crm" });
+    assert.deepEqual(parseTestGo("?go=test-shop&path=%2Fcombos%2Fx"), { go: "test-shop", path: "/combos/x" });
+    assert.deepEqual(parseTestGo("?go=test-shop-admin&path=/admin/orders"), {
+      go: "test-shop-admin",
+      path: "/admin/orders",
+    });
+    assert.deepEqual(parseTestGo("?go=combos-test"), { go: "combos-test" });
+  });
+  it("rejects unknown targets and drops bad paths", () => {
+    assert.equal(parseTestGo("?go=crm"), null);
+    assert.equal(parseTestGo("?go="), null);
+    assert.equal(parseTestGo(""), null);
+    assert.deepEqual(parseTestGo("?go=test-shop&path=https://evil.com"), { go: "test-shop" });
+    assert.deepEqual(parseTestGo("?go=test-shop&path=//evil.com"), { go: "test-shop" });
+    assert.deepEqual(parseTestGo("?go=test-shop&path=deals"), { go: "test-shop" });
+  });
+  it("builds each target's landing address", () => {
+    assert.equal(
+      testGoUrl({ go: "test-crm" }, "C1", A),
+      "https://crm-test.momentspackaging.com/auth/callback#code=C1",
+    );
+    assert.equal(
+      testGoUrl({ go: "test-shop-admin" }, "C1", A),
+      "https://staff-test.momentspackaging.com/auth/test-callback#code=C1&next=%2Fadmin",
+    );
+    assert.equal(
+      testGoUrl({ go: "test-shop-admin", path: "/admin/orders" }, "C1", A),
+      "https://staff-test.momentspackaging.com/auth/test-callback#code=C1&next=%2Fadmin%2Forders",
+    );
+    assert.equal(
+      testGoUrl({ go: "combos-test" }, "C1", A),
+      "https://staff-test.momentspackaging.com/auth/test-callback#code=C1&next=%2Fcombos-test",
+    );
+    assert.equal(
+      testGoUrl({ go: "test-shop" }, "C1", A),
+      "https://shop-test.momentspackaging.com/auth/test-callback#code=C1&next=%2Fdeals",
+    );
+  });
+  it("staffGoUrl and the callback helpers", () => {
+    assert.equal(
+      staffGoUrl("https://staff.momentspackaging.com/", "test-shop", "/deals"),
+      "https://staff.momentspackaging.com/?go=test-shop&path=%2Fdeals",
+    );
+    assert.equal(staffGoUrl(A.staffUrl, "combos-test"), "https://staff.momentspackaging.com/?go=combos-test");
+    assert.equal(
+      testCallbackUrl("https://staff-test.momentspackaging.com/", "X", "/admin"),
+      "https://staff-test.momentspackaging.com/auth/test-callback#code=X&next=%2Fadmin",
+    );
+    assert.equal(safeLocalNext("/admin"), "/admin");
+    assert.equal(safeLocalNext("//evil.com"), "/");
+    assert.equal(safeLocalNext("https://evil.com"), "/");
+    assert.equal(safeLocalNext(null), "/");
   });
 });
 
@@ -47,6 +113,11 @@ describe("next origin checks", () => {
     );
     assert.equal(shop?.target, "STORE_ADMIN");
     assert.equal(shop?.path, "/admin/orders");
+  });
+  it("accepts the test CRM as TEST_CRM", () => {
+    const t = resolveNext("https://crm-test.momentspackaging.com/home", A, "staff.momentspackaging.com");
+    assert.equal(t?.target, "TEST_CRM");
+    assert.equal(t?.path, "/home");
   });
   it("rejects other origins, lookalikes, junk and non-http", () => {
     for (const bad of [
@@ -224,5 +295,25 @@ describe("staff detection from token claims", () => {
     assert.equal(isStaffAccount({ roles: ["ROLE_CUSTOMER"], accountType: "BUSINESS" }), false);
     assert.equal(isStaffAccount({ accessToken: jwt({ isStaff: false }), roles: ["ROLE_STAFF"] }), true);
     assert.equal(isStaffAccount({ accessToken: jwt({ isStaff: false }), roles: ["ROLE_CUSTOMER"] }), false);
+  });
+});
+
+describe("credentialsFor", async () => {
+  const { credentialsFor } = await import("./staffLink.ts");
+  it("omits cookies only while guest-only", () => {
+    assert.equal(credentialsFor(true), "omit");
+    assert.equal(credentialsFor(false), "include");
+  });
+});
+
+describe("shouldIgnoreRestoredUser", async () => {
+  const { shouldIgnoreRestoredUser } = await import("./staffLink.ts");
+  it("shop ignores a restored staff user; staff site and customers unaffected", () => {
+    const staff = { roles: ["ROLE_STAFF"], accountType: "STAFF" };
+    const cust = { roles: ["ROLE_CUSTOMER"], accountType: "BUSINESS" };
+    assert.equal(shouldIgnoreRestoredUser(false, staff), true);
+    assert.equal(shouldIgnoreRestoredUser(false, { isStaff: true }), true);
+    assert.equal(shouldIgnoreRestoredUser(true, staff), false);
+    assert.equal(shouldIgnoreRestoredUser(false, cust), false);
   });
 });

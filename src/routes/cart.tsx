@@ -1,11 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ArrowRight, MessageCircle, Trash2, ShoppingBag } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { RewardDeliveryBanners, REWARD_BANNER_SPACER_CLASS } from "@/components/RewardDeliveryBanners";
 import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
-import { useCart, type CartItem } from "@/contexts/CartContext";
+import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext";
+import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
+import { ComboPicture } from "@/components/combos/ComboPicture";
+import { comboApi } from "@/services/comboApi";
+import { rememberComboTotalSeen, swapLine, fmtPercent, kesPlain, leftOutText, lineKey, type ComboDetail, type LineInput } from "@/lib/combos";
 import { WHATSAPP_NUMBER } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { LidSuggestions } from "@/components/LidSuggestions";
@@ -25,11 +30,141 @@ function unavailableReason(it: CartItem): string | null {
   return `Only ${it.unitsInStock.toLocaleString()} unit${it.unitsInStock === 1 ? "" : "s"} left — lower the quantity to continue.`;
 }
 
+/** Why a combo group cannot go to checkout now, or null. */
+function comboBlockReason(g: ComboGroup): string | null {
+  if (!g.available) {
+    if (g.unavailableMessage) return g.unavailableMessage;
+    if (g.unavailableReason === "PACK_NO_LONGER_SOLD") return "A pack in this combo is no longer sold. Please remove the combo.";
+    return "This combo is no longer on offer. Please remove it.";
+  }
+  if (g.result && !g.result.sellable) return "A product in this combo is out of stock. Swap it to continue.";
+  if (g.lines.some((l) => l.purchasable === false)) return "A product in this combo is out of stock. Swap it to continue.";
+  return null;
+}
+
+function ComboGroupCard({ g }: { g: ComboGroup }) {
+  const { replaceComboLines, removeCombo } = useCart();
+  const [busy, setBusy] = useState(false);
+  const reason = comboBlockReason(g);
+  const r = g.result;
+  // One line per slot, as the store sent them: comboItemId says which slot a line fills.
+  const lines: LineInput[] = g.lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity ?? 1, quantity: l.quantity }));
+  const outIds = new Set(r?.unavailableProducts ?? []);
+
+  // An editable combo (customers may change it): the combo's own answer tells us what it started with.
+  const [info, setInfo] = useState<ComboDetail | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => comboApi.detail(g.slug)).then((d) => { if (!cancelled && d?.combo?.editable) setInfo(d); }).catch(() => { /* a normal combo, or the store is slow: show it as before */ });
+    return () => { cancelled = true; };
+  }, [g.slug]);
+  const startQty = new Map<string, number>();
+  for (const it of info?.items ?? []) startQty.set(lineKey({ comboItemId: it.comboItemId, productId: it.productId, packQuantity: it.packQuantity ?? 1 }), it.quantity);
+  const nowQty = new Map<string, number>();
+  for (const l of g.lines) nowQty.set(lineKey({ comboItemId: l.comboItemId ?? "", productId: l.productId, packQuantity: l.packQuantity ?? 1 }), (nowQty.get(lineKey({ comboItemId: l.comboItemId ?? "", productId: l.productId, packQuantity: l.packQuantity ?? 1 })) ?? 0) + l.quantity);
+  const edited = !!info && (startQty.size !== nowQty.size || [...nowQty].some(([k, q]) => startQty.get(k) !== q));
+
+  async function swap(i: number, to: { productId: string; packQuantity: number | null }) {
+    setBusy(true);
+    const out = await replaceComboLines(g.id, swapLine(lines, i, to));
+    setBusy(false);
+    if (!out.ok) toast.error(out.message ?? "Could not swap that.");
+  }
+  async function remove() {
+    setBusy(true);
+    const out = await removeCombo(g.id);
+    setBusy(false);
+    if (!out.ok) toast.error(out.message ?? "Could not remove the combo.");
+  }
+
+  return (
+    <li className="overflow-hidden rounded-2xl border border-border border-t-4 border-t-accent bg-card" data-testid="cart-combo">
+      <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
+        <div className="flex gap-3">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-secondary" data-testid="cart-combo-picture">
+            <ComboPicture card={{ pictureUrl: g.pictureUrl, name: g.name }} items={g.lines.map((l) => ({ name: l.productName, imageUrl: l.primaryImageUrl || null }))} />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-accent">Combo</p>
+            <h3 className="font-display text-base">{g.name}</h3>
+            {edited && (
+              <p className="mt-1 inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900" data-testid="cart-edited">
+                Edited, still a combo, {fmtPercent(r?.percent ?? info?.combo.percent ?? 0)} off
+              </p>
+            )}
+          </div>
+        </div>
+        <button type="button" disabled={busy} onClick={remove} aria-label={`Remove ${g.name}`}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50">
+          <Trash2 className="h-4 w-4" /> Remove combo
+        </button>
+      </div>
+      {g.offerChanged && (
+        <p className="mx-4 mb-2 rounded-lg bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900 sm:mx-5" role="status">
+          The offer on this combo changed. Please check the new price below.
+        </p>
+      )}
+      {reason && <p className="mx-4 mb-2 text-xs font-semibold text-destructive sm:mx-5">{reason}</p>}
+      {leftOutText(g.leftOut) && <p className="mx-4 mb-2 text-xs text-amber-900 sm:mx-5" data-testid="cart-left-out">{leftOutText(g.leftOut)}</p>}
+      <ul className="divide-y divide-border border-t border-border">
+        {g.lines.map((l, i) => {
+          const out = outIds.has(l.productId) || l.purchasable === false;
+          return (
+            <li key={l.id} className={`px-4 py-3 sm:px-5 ${out ? "bg-amber-50" : ""}`}>
+              <div className="flex items-start justify-between gap-3 text-sm">
+                <div>
+                  <p className="font-medium">{l.productName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {l.collectionName ? `${l.collectionName} · ` : ""}Quantity {l.quantity}
+                  </p>
+                  {info && (() => {
+                    const was = startQty.get(lineKey({ comboItemId: l.comboItemId ?? "", productId: l.productId, packQuantity: l.packQuantity ?? 1 }));
+                    return was !== l.quantity ? <p className="text-xs font-semibold text-emerald-700" data-testid="cart-was">{was == null ? "Added by you" : `Was ${was}`}</p> : null;
+                  })()}
+                </div>
+                <p>{fmt(l.lineTotal)}</p>
+              </div>
+              <ComboSwapControl
+                slug={g.slug}
+                comboItemId={l.comboItemId ?? ""}
+                current={{ productId: l.productId, packQuantity: l.packQuantity ?? 1 }}
+                highlight={out}
+                disabled={busy}
+                onPick={(to) => swap(i, to)}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      {r && (
+        <dl className="space-y-1 border-t border-border bg-secondary/40 p-4 text-sm sm:p-5">
+          <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{fmt(r.normalTotal)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(r.percent)} off</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{fmt(r.saving)}</dd></div>
+          <div className="flex justify-between font-display text-base"><dt>Combo total</dt><dd>{fmt(r.totalToPay)}</dd></div>
+        </dl>
+      )}
+      {info && (
+        <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm sm:px-5">
+          <div>
+            <Link to={`/combos/${g.slug}?cart=${encodeURIComponent(g.id)}`} className="font-semibold text-accent underline" data-testid="cart-edit-combo">Edit combo</Link>
+            {info.combo.lowestValue != null && <p className="mt-0.5 text-xs text-muted-foreground">Value stays at or above {kesPlain(info.combo.lowestValue)}.</p>}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
 function CartPage() {
-  const { items, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart } = useCart();
+  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart } = useCart();
   const cartProductIds = new Set(items.map((i) => i.productId));
+  // The combo total shown here is what checkout sends back as comboTotalShown (see readComboTotalSeen).
+  useEffect(() => {
+    if (!cartLoading) rememberComboTotalSeen(combos.length > 0 ? comboTotal : null);
+  }, [cartLoading, combos.length, comboTotal]);
   const navigate = useNavigate();
-  const blocked = items.filter((it) => unavailableReason(it) !== null).length;
+  const blocked = items.filter((it) => unavailableReason(it) !== null).length + combos.filter((g) => comboBlockReason(g) !== null).length;
 
   // Stock and prices move every few minutes; show what's true now, not what was true when the
   // site first loaded.
@@ -65,7 +200,7 @@ function CartPage() {
     );
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && combos.length === 0) {
     return (
       <SiteLayout>
         <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28">
@@ -90,7 +225,7 @@ function CartPage() {
       <section className="mx-auto max-w-7xl bg-gradient-to-b from-cream/70 via-cream/25 to-transparent px-5 py-10 sm:py-14 lg:px-8">
         <h1 className="font-display text-3xl sm:text-4xl">Your cart</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {items.length} item{items.length !== 1 ? "s" : ""} · review and proceed to checkout.
+          {items.length + combos.length} item{items.length + combos.length !== 1 ? "s" : ""} · review and proceed to checkout.
         </p>
 
         <RewardDeliveryBanners />
@@ -99,6 +234,12 @@ function CartPage() {
         <div className="mt-8 grid gap-8 lg:grid-cols-3">
           {/* Items */}
           <div className="lg:col-span-2">
+            {combos.length > 0 && (
+              <ul className="mb-5 space-y-4" aria-label="Combos in your cart">
+                {combos.map((g) => <ComboGroupCard key={g.id} g={g} />)}
+              </ul>
+            )}
+            {items.length > 0 && (
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border border-t-4 border-t-kraft bg-card">
               {items.map((it) => (
                 <li key={it.id} className="flex gap-4 p-4 sm:p-5">
@@ -201,6 +342,7 @@ function CartPage() {
                 </li>
               ))}
             </ul>
+            )}
 
 
             <Link to="/products" className="mt-4 inline-flex items-center gap-1 text-sm text-accent hover:underline">

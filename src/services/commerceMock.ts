@@ -34,6 +34,12 @@ export interface OrderItem {
   /** Optional colour/style preference the customer typed on the checkout Confirm-items step. */
   variantNote?: string;
   lineTotal?: number;
+  /** Combo lines only: which combo on this order the line belongs to, and how staff see that combo. */
+  orderComboId?: string | null;
+  comboId?: string | null;
+  comboName?: string | null;
+  comboPictureUrl?: string | null;
+  comboImageUrls?: string[] | null;
 }
 
 export interface OrderRecord {

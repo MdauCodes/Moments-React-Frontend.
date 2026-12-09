@@ -57,6 +57,8 @@ const OWN_HOSTS = new Set([
   "momentspackaging.com",
   "www.momentspackaging.com",
   "staging.momentspackaging.com",
+  "shop-test.momentspackaging.com",
+  "staff-test.momentspackaging.com",
   "moments-staging.onrender.com",
   "moments-demo.site",
 ]);

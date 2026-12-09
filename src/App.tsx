@@ -16,6 +16,8 @@ import { AdminAuthProvider } from "@/contexts/AdminAuthContext";
 import { PersonaProvider } from "@/contexts/PersonaContext";
 import { EnquiryProvider } from "@/contexts/EnquiryContext";
 import { AdminProtectedRoute } from "@/components/admin/AdminProtectedRoute";
+import { isTestHost } from "@/lib/apiHost";
+import { isLocalHost } from "@/lib/staffLink";
 import { SiteLockOverlay } from "@/components/SiteLockOverlay";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { MetaPixel } from "@/components/MetaPixel";
@@ -47,6 +49,8 @@ const HomePage = lazy(() => import("@/routes/index"));
 const LaunchCountdownPage = lazy(() => import("@/routes/launch"));
 const AboutPage = lazy(() => import("@/routes/about"));
 const ContactPage = lazy(() => import("@/routes/contact"));
+const CombosIndexPage = lazy(() => import("@/routes/combos.index"));
+const ComboDetailPage = lazy(() => import("@/routes/combos.$slug"));
 const CartPage = lazy(() => import("@/routes/cart"));
 const CheckoutPage = lazy(() => import("@/routes/checkout"));
 const CompanyProfilePage = lazy(() => import("@/routes/company-profile"));
@@ -180,6 +184,14 @@ const AdminPaymentsLogPage = lazy(() => import("@/routes/_adminAuth.admin.paymen
 const AdminFailedPaymentsPage = lazy(() => import("@/routes/_adminAuth.admin.failed-payments"));
 const AdminDeliverySettingsPage = lazy(() => import("@/routes/_adminAuth.admin.delivery-settings"));
 const AdminRefundRequestsPage = lazy(() => import("@/routes/_adminAuth.admin.refund-requests"));
+const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos.index"));
+const AdminComboEditPage = lazy(() => import("@/routes/_adminAuth.admin.combos.$id"));
+const AdminComboKindsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.kinds"));
+const AdminComboLimitsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.limits"));
+const CombosTestPage = lazy(() => import("@/routes/_adminAuth.combos-test"));
+// The combos test page exists only on the test hosts (staff-test) and locally, never on a live host.
+const COMBOS_TEST_HERE =
+  typeof window !== "undefined" && (isTestHost(window.location.hostname) || isLocalHost(window.location.hostname));
 const AdminProductsIndexPage = lazy(() => import("@/routes/_adminAuth.admin.products.index"));
 const AdminDeletedProductsPage = lazy(() => import("@/routes/_adminAuth.admin.products.deleted"));
 const AdminProductEditPage = lazy(() => import("@/routes/_adminAuth.admin.products.$id"));
@@ -273,6 +285,8 @@ export default function App() {
                     {LAUNCH_PAGE_ENABLED && <Route path="/launch" element={<LaunchCountdownPage />} />}
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/combos" element={<CombosIndexPage />} />
+                    <Route path="/combos/:slug" element={<ComboDetailPage />} />
                     <Route path="/cart" element={<CartPage />} />
                     <Route path="/checkout" element={<CheckoutPage />} />
                     <Route path="/company-profile" element={<CompanyProfilePage />} />
@@ -419,6 +433,11 @@ export default function App() {
                       <Route path="/admin/failed-payments" element={<Suspense fallback={<AdminRouteFallback />}><AdminFailedPaymentsPage /></Suspense>} />
                       <Route path="/admin/delivery-settings" element={<Suspense fallback={<AdminRouteFallback />}><AdminDeliverySettingsPage /></Suspense>} />
                       <Route path="/admin/refund-requests" element={<Suspense fallback={<AdminRouteFallback />}><AdminRefundRequestsPage /></Suspense>} />
+                      <Route path="/admin/combos" element={<Suspense fallback={<AdminRouteFallback />}><AdminCombosIndexPage /></Suspense>} />
+                      <Route path="/admin/combos/kinds" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboKindsPage /></Suspense>} />
+                      <Route path="/admin/combos/limits" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboLimitsPage /></Suspense>} />
+                      <Route path="/admin/combos/:id" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboEditPage /></Suspense>} />
+                      {COMBOS_TEST_HERE && <Route path="/combos-test" element={<Suspense fallback={<AdminRouteFallback />}><CombosTestPage /></Suspense>} />}
                       <Route path="/admin/products" element={<Suspense fallback={<AdminRouteFallback />}><AdminProductsIndexPage /></Suspense>} />
                       <Route path="/admin/products/new" element={<Suspense fallback={<AdminRouteFallback />}><AdminProductNewPage /></Suspense>} />
                       <Route path="/admin/products/deleted" element={<Suspense fallback={<AdminRouteFallback />}><AdminDeletedProductsPage /></Suspense>} />

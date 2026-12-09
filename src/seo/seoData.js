@@ -40,7 +40,7 @@ export const BUSINESS = {
   phoneIntl: "+254119556688",
   whatsappUrl: "https://wa.me/254119556688",
   email: "info@momentspackaging.com",
-  hoursText: "Monday to Friday, 8am to 5pm, and Saturday mornings",
+  hoursText: "Monday to Saturday, 8:20am to 6pm (closed on Sundays)",
 };
 
 export const DEFAULT_SEO = {
@@ -363,7 +363,7 @@ export const FAQ_GROUPS = [
     items: [
       {
         q: "Where is the Moments Packaging shop?",
-        a: "Weithaga Building, along Ukwala Road, OTC, Nairobi CBD. It's open Monday to Friday, 8am to 5pm, and on Saturday mornings.",
+        a: "Weithaga Building, along Ukwala Road, OTC, Nairobi CBD. It's open Monday to Saturday, 8:20am to 6pm, and closed on Sundays.",
       },
       {
         q: "Can I buy packaging in person instead of online?",

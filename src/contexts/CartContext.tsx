@@ -1,7 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { metaAddToCart } from "@/lib/metaEvents";
+import { comboApi, ComboApiError } from "@/services/comboApi";
+import { rememberComboTotalSeen, sameLine, type ComboPriceResult, type LineInput } from "@/lib/combos";
 
 export interface CartItem {
   id: string;
@@ -29,6 +32,41 @@ export interface CartItem {
   unitsInStock?: number | null;
   /** False when checkout would refuse this line (out of stock, removed, or more than is in stock). */
   purchasable?: boolean;
+  /** Combo lines only: the slot of the combo this line fills, and the pack size (1 = single unit). */
+  comboItemId?: string | null;
+  packQuantity?: number | null;
+}
+
+/** A combo in the cart: one group with its lines. Every money figure is the server's. */
+export interface ComboGroup {
+  id: string;
+  comboId: string;
+  slug: string;
+  name: string;
+  pictureUrl: string | null;
+  /** The number the next change must send back as seenVersion. */
+  revision: number;
+  comboVersion: number;
+  /** The server says the offer on this combo changed since the customer last saw it. */
+  offerChanged: boolean;
+  /** False when the combo is no longer on offer. */
+  available: boolean;
+  /** Why the combo cannot be bought now (PACK_NO_LONGER_SOLD, OUT_OF_STOCK...), with the store's words. */
+  unavailableReason: string | null;
+  unavailableMessage: string | null;
+  /** Names of products the combo goes without for now (never a stock number). */
+  leftOut: string[];
+  lines: CartItem[];
+  result: ComboPriceResult | null;
+}
+
+export interface ComboCartOutcome {
+  ok: boolean;
+  /** The group was changed somewhere else; the cart now shows the latest. */
+  stale?: boolean;
+  /** Set with ok: true when the combo is in the cart but something needs the customer's attention. */
+  note?: string;
+  message?: string;
 }
 
 /** What to show in the just-added mini-cart (CartAddedSheet) — deliberately NOT the full merged
@@ -49,9 +87,25 @@ export interface LastAddedInfo {
 interface CartContextValue {
   items: CartItem[];
   itemCount: number;
+  /** Plain lines plus the combos' total to pay. */
   cartTotal: number;
+  /** Only the lines outside combos (promo codes and points apply to these only). */
+  plainTotal: number;
+  /** What a promo code may apply to: the server's promoEligibleSubtotal (the same base checkout uses). */
+  promoEligibleSubtotal: number;
+  /** What reward points can be spent against: the store's pointsEligibleAmount, else the lines outside combos (promoEligibleSubtotal). Combos never take points. */
+  pointsEligibleAmount: number;
+  combos: ComboGroup[];
+  /** What the server says the combos cost: send it back at checkout as comboTotalShown. */
+  comboTotal: number;
+  /** sendLines: an editable combo, so the lines go with the add and the store checks them (the starting contents are not used). */
+  addCombo: (slug: string, lines?: LineInput[], opts?: { sendLines?: boolean }) => Promise<ComboCartOutcome>;
+  replaceComboLines: (groupId: string, lines: LineInput[]) => Promise<ComboCartOutcome>;
+  removeCombo: (groupId: string) => Promise<ComboCartOutcome>;
   cartId: string | null;
   cartLoading: boolean;
+  /** False until the store's own cart (with its combos) has answered, or failed. cartLoading clears earlier, after the local copy. */
+  storeCartSynced?: boolean;
   lastAdded: LastAddedInfo | null;
   addItem: (item: Omit<CartItem, "id" | "lineTotal">) => void;
   removeItem: (id: string) => void;
@@ -86,6 +140,29 @@ function isBackendId(id: string): boolean {
 function computeLineTotal(quantity: number, unitPrice: number, collectionQuantity?: number): number {
   const packSize = collectionQuantity && collectionQuantity > 0 ? collectionQuantity : 1;
   return quantity * unitPrice * packSize;
+}
+
+/** Reads the combo groups of a backend cart payload (empty when there are none). */
+export function parseComboGroups(data: unknown): ComboGroup[] {
+  if (!data || typeof data !== "object") return [];
+  const raw = (data as Record<string, unknown>).combos;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((g: any) => ({
+    id: String(g.id),
+    comboId: String(g.comboId ?? ""),
+    slug: String(g.slug ?? ""),
+    name: String(g.name ?? "Combo"),
+    pictureUrl: g.pictureUrl ?? null,
+    revision: Number(g.revision ?? 1),
+    comboVersion: Number(g.comboVersion ?? 1),
+    offerChanged: g.offerChanged === true,
+    available: g.available !== false,
+    unavailableReason: typeof g.unavailableReason === "string" ? g.unavailableReason : null,
+    unavailableMessage: typeof g.unavailableMessage === "string" ? g.unavailableMessage : null,
+    leftOut: Array.isArray(g.leftOut) ? g.leftOut.filter((x: unknown): x is string => typeof x === "string") : [],
+    lines: parseBackendCart({ items: g.lines }) ?? [],
+    result: (g.result as ComboPriceResult | null) ?? null,
+  }));
 }
 
 /** Best-effort normalization of a backend cart payload into CartItem[]. */
@@ -127,17 +204,43 @@ function parseBackendCart(data: unknown): CartItem[] | null {
       stockStatus: it.stockStatus ?? undefined,
       unitsInStock: it.unitsInStock != null ? Number(it.unitsInStock) : null,
       purchasable: it.purchasable !== false,
+      comboItemId: it.comboItemId ?? null,
+      packQuantity: it.packQuantity != null ? Number(it.packQuantity) : null,
     });
   }
   return items;
 }
 
+/** Told to the customer after a COMBO_GROUP_CHANGED 409 (the combo was changed in another tab or device first). */
+export const STALE_COMBO_MESSAGE = "This combo was changed in another tab or on another device. Your cart has been reloaded with the latest, please check it and try again.";
+
+function addedAsLines(g: ComboGroup): LineInput[] {
+  return g.lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity ?? l.collectionQuantity ?? 1, quantity: l.quantity }));
+}
+
+/** Same product and pack in each slot. */
+function sameLines(a: LineInput[], b: LineInput[]): boolean {
+  if (a.length !== b.length) return false;
+  const left = [...b];
+  for (const l of a) {
+    const i = left.findIndex((x) => (x.comboItemId ?? null) === (l.comboItemId ?? null) && sameLine(x, l) && x.quantity === l.quantity);
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  return true;
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [combos, setCombos] = useState<ComboGroup[]>([]);
+  const [comboTotalServer, setComboTotalServer] = useState(0);
+  // The server's own cartTotal and promoEligibleSubtotal, good only while `items` is the list they were read with.
+  const [serverTotals, setServerTotals] = useState<{ items: CartItem[]; cartTotal: number; promoEligible: number; pointsEligible: number } | null>(null);
   const [lastAdded, setLastAdded] = useState<LastAddedInfo | null>(null);
   const [cartId, setCartId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [cartLoading, setCartLoading] = useState(true);
+  const [storeCartSynced, setStoreCartSynced] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -159,13 +262,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCartId(id);
 
     // 1) Hydrate immediately from localStorage so a reload never shows an empty cart.
-    let localItems: CartItem[] = [];
     try {
       const stored = window.localStorage.getItem(CART_ITEMS_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          localItems = parsed;
           setItems(parsed);
         }
       }
@@ -175,7 +276,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
     setCartLoading(false);
 
-    // 2) Best-effort backend sync.
+  }, []);
+
+  // 2) Best-effort backend sync. Waits for AuthContext's first check so the guest-only flag
+  // (shop + staff session in shared cookies) is already decided: otherwise the staff account's
+  // cart would be fetched/shown and local guest items pushed into it.
+  const { authChecked } = useAuth();
+  useEffect(() => {
+    if (typeof window === "undefined" || !authChecked) return;
+    let localItems: CartItem[] = [];
+    try {
+      const stored = window.localStorage.getItem(CART_ITEMS_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) localItems = parsed;
+      }
+    } catch {
+      /* ignore */
+    }
     void (async () => {
       try {
         const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
@@ -183,8 +301,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const data = await res.json();
         const parsed = parseBackendCart(data);
         if (!parsed) return;
-        if (parsed.length > 0) {
+        const groups = parseComboGroups(data);
+        if (parsed.length > 0 || groups.length > 0) {
           setItems(parsed);
+          applyCombos(data, parsed);
         } else if (localItems.length > 0) {
           for (const it of localItems) {
             try {
@@ -209,9 +329,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         /* keep local state */
+      } finally {
+        setStoreCartSynced(true);
       }
     })();
-  }, []);
+  }, [authChecked]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -221,6 +343,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
       /* ignore */
     }
   }, [items, hydrated]);
+
+  /** Takes the combo groups and their total from a server cart answer. */
+  function applyCombos(data: unknown, itemsRead?: CartItem[] | null) {
+    const groups = parseComboGroups(data);
+    setCombos(groups);
+    const rec = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    const t = Number(rec.comboTotal ?? 0);
+    setComboTotalServer(groups.length > 0 && Number.isFinite(t) ? t : 0);
+    const ct = rec.cartTotal == null ? NaN : Number(rec.cartTotal);
+    const pe = rec.promoEligibleSubtotal == null ? NaN : Number(rec.promoEligibleSubtotal);
+    const pt = rec.pointsEligibleAmount == null ? NaN : Number(rec.pointsEligibleAmount);
+    setServerTotals(itemsRead && Number.isFinite(ct) && Number.isFinite(pe) ? { items: itemsRead, cartTotal: ct, promoEligible: pe, pointsEligible: Number.isFinite(pt) ? pt : pe } : null);
+  }
+
+  /** A combo call answered with the whole cart: show it. */
+  function applyServerCart(data: unknown) {
+    const parsed = parseBackendCart(data);
+    if (parsed) setItems(parsed);
+    applyCombos(data, parsed);
+    // The customer just changed the cart and sees this answer. A plain re-read (checkout's) does not count as seen.
+    const groups = parseComboGroups(data);
+    const t = Number((data as Record<string, unknown> | null)?.comboTotal ?? NaN);
+    rememberComboTotalSeen(groups.length > 0 && Number.isFinite(t) ? t : null);
+  }
 
   const addItem: CartContextValue["addItem"] = (input) => {
     const collectionQuantity = input.collectionQuantity;
@@ -299,8 +445,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       .then(async (res) => {
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
-        const parsed = parseBackendCart(data);
-        if (parsed) setItems(parsed);
+        applyServerCart(data);
       })
       .catch(() => {
         /* keep local cart even if backend rejects */
@@ -321,8 +466,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         });
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
-        const parsed = parseBackendCart(data);
-        if (parsed) setItems(parsed);
+        applyServerCart(data);
       } catch {
         /* keep local state */
       }
@@ -367,8 +511,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return;
         }
         const data = await res.json().catch(() => null);
-        const parsed = parseBackendCart(data);
-        if (parsed) setItems(parsed);
+        applyServerCart(data);
       } catch {
         /* keep local state -- a network hiccup, not a real rejection */
       }
@@ -377,6 +520,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clearCart = () => {
     setItems([]);
+    setCombos([]);
+    setComboTotalServer(0);
+    setServerTotals(null);
     void apiFetch("/api/v1/cart", {
       method: "DELETE",
       session: true,
@@ -392,22 +538,96 @@ export function CartProvider({ children }: { children: ReactNode }) {
     try {
       const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
       if (!res.ok) return;
-      const parsed = parseBackendCart(await res.json());
-      if (parsed && parsed.length > 0) setItems(parsed);
+      const data = await res.json();
+      const parsed = parseBackendCart(data);
+      const groups = parseComboGroups(data);
+      const take = !!parsed && (parsed.length > 0 || groups.length > 0);
+      if (take) setItems(parsed);
+      applyCombos(data, take ? parsed : null);
     } catch {
       /* keep local state */
     }
   };
 
-  const { itemCount, cartTotal } = useMemo(() => {
+  const addCombo: CartContextValue["addCombo"] = async (slug, lines, opts) => {
+    const before = new Set(combos.map((g) => g.id));
+    try {
+      if (opts?.sendLines && lines && lines.length > 0) {
+        applyServerCart(await comboApi.cartAdd(slug, lines));
+        return { ok: true };
+      }
+      const data = await comboApi.cartAdd(slug);
+      applyServerCart(data);
+      // The server adds the combo as staff made it. If the customer already swapped something, send that now.
+      const added = parseComboGroups(data).find((g) => g.slug === slug && !before.has(g.id));
+      if (added && lines && lines.length > 0 && !sameLines(addedAsLines(added), lines)) {
+        try {
+          const next = await comboApi.cartReplace(added.id, lines, added.revision);
+          applyServerCart(next);
+        } catch {
+          // The combo is in the cart as staff made it but the customer's change did not save. Never leave that unsaid.
+          try {
+            applyServerCart(await comboApi.cartRemove(added.id));
+            return { ok: false, message: "The combo was not added because your changes did not save. Please try again." };
+          } catch {
+            return { ok: true, note: "Combo added; the swap did not save, change it in your cart." };
+          }
+        }
+      }
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof ComboApiError && e.status === 409 && e.code === "COMBO_GROUP_CHANGED") {
+        if (e.data?.cart) applyServerCart(e.data.cart);
+        else await refreshCart();
+        return { ok: false, stale: true, message: STALE_COMBO_MESSAGE };
+      }
+      return { ok: false, message: e instanceof Error ? e.message : "Could not add the combo." };
+    }
+  };
+
+  const replaceComboLines: CartContextValue["replaceComboLines"] = async (groupId, lines) => {
+    const group = combos.find((g) => g.id === groupId);
+    if (!group) return { ok: false, message: "That combo is not in your cart any more." };
+    try {
+      applyServerCart(await comboApi.cartReplace(groupId, lines, group.revision));
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof ComboApiError && e.status === 409 && e.code === "COMBO_GROUP_CHANGED") {
+        // Another tab changed this combo first: show the latest instead of overwriting it.
+        if (e.data?.cart) applyServerCart(e.data.cart);
+        else await refreshCart();
+        return { ok: false, stale: true, message: STALE_COMBO_MESSAGE };
+      }
+      return { ok: false, message: e instanceof Error ? e.message : "Could not change the combo." };
+    }
+  };
+
+  const removeCombo: CartContextValue["removeCombo"] = async (groupId) => {
+    try {
+      applyServerCart(await comboApi.cartRemove(groupId));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : "Could not remove the combo." };
+    }
+  };
+
+  const { itemCount, plainTotal, cartTotal, promoEligibleSubtotal, pointsEligibleAmount } = useMemo(() => {
     let count = 0;
     let total = 0;
     for (const it of items) {
       count += it.quantity;
       total += it.lineTotal;
     }
-    return { itemCount: count, cartTotal: total };
-  }, [items]);
+    // The server's figures while the lines are the ones it priced; the same sums from the lines once they are edited here.
+    const fresh = serverTotals && serverTotals.items === items ? serverTotals : null;
+    return {
+      itemCount: count + combos.length,
+      plainTotal: total,
+      promoEligibleSubtotal: fresh ? fresh.promoEligible : total,
+      pointsEligibleAmount: fresh ? fresh.pointsEligible : total,
+      cartTotal: fresh ? fresh.cartTotal : total + comboTotalServer,
+    };
+  }, [items, combos, comboTotalServer, serverTotals]);
 
   return (
     <CartContext.Provider
@@ -415,8 +635,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
         items,
         itemCount,
         cartTotal,
+        plainTotal,
+        promoEligibleSubtotal,
+        pointsEligibleAmount,
+        combos,
+        comboTotal: comboTotalServer,
+        addCombo,
+        replaceComboLines,
+        removeCombo,
         cartId,
         cartLoading,
+        storeCartSynced,
         lastAdded,
         addItem,
         removeItem,
@@ -434,4 +663,9 @@ export function useCart() {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error("useCart must be used within CartProvider");
   return ctx;
+}
+
+/** Like useCart, but null outside the cart provider (staff previews). */
+export function useOptionalCart() {
+  return useContext(CartContext) ?? null;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { AgeBadge, formatKes } from "@/components/admin/commerceUi";
+import { AgeBadge, CustomerNoteBadge, formatKes } from "@/components/admin/commerceUi";
 import { GenericNextActionButton } from "@/components/admin/GenericNextActionButton";
 import { TumaBodaOtpChip } from "@/components/admin/TumaBodaOtpCard";
 import { resolveStatusDisplay } from "@/lib/orderStatusV2";
@@ -58,7 +59,7 @@ function AllOrdersCard({
               aria-label={`Select ${order.reference}`}
             />
           )}
-          <b>{order.reference}</b>
+          <b>{order.reference}</b><ComboOrderBadge items={order.items} />
         </span>
         {/* Same treatment as FulfillmentBoard's own cards: badge time-since-completion, not
          *  time-since-creation, once an order is done — otherwise an order that took days to
@@ -73,6 +74,7 @@ function AllOrdersCard({
         <span className="admin-board-card-truncate">{order.customerName}</span>
         <span style={{ fontWeight: 600, color: "var(--admin-text)" }}>{formatKes(order.total)}</span>
       </div>
+      <CustomerNoteBadge items={order.items} />
       <div className="admin-card-row" style={{ fontSize: 10.5 }}>
         <span
           style={{

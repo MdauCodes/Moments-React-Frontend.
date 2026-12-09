@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { ChristmasBar } from "@/components/christmas/ChristmasBar";
 import { Eye } from "lucide-react";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
@@ -39,7 +40,8 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         {isImpersonating && (
           <div className="flex flex-wrap items-center justify-center gap-2 bg-accent px-4 py-2 text-center text-xs font-semibold text-accent-foreground sm:text-sm">
             <Eye className="h-3.5 w-3.5 shrink-0" />
-            Previewing as {user ? `${user.firstName} ${user.lastName}`.trim() : "this customer"} — admin session
+            Previewing as {user ? `${user.firstName} ${user.lastName}`.trim() : "this customer"} —
+            admin session
             <button
               type="button"
               onClick={exitImpersonation}
@@ -50,6 +52,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
         )}
         <DashboardHeader />
+        <ChristmasBar />
         <main className="flex-1">{children}</main>
         <WhatsAppFloat />
         <CookieConsent />

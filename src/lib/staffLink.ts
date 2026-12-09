@@ -5,15 +5,24 @@ export interface StaffAddresses {
   crmUrl: string;
   shopUrl: string;
   staffUrl: string;
+  /** The test CRM (the Testing card on the staff site). */
+  testCrmUrl: string;
+  /** The test staff site (test shop admin and the combos test, against the test store). */
+  testStaffUrl: string;
+  /** The test shop (customer side, against the test store). */
+  testShopUrl: string;
 }
 
 export const DEFAULT_ADDRESSES: StaffAddresses = {
   crmUrl: "https://crm.momentspackaging.com",
   shopUrl: "https://momentspackaging.com",
   staffUrl: "https://staff.momentspackaging.com",
+  testCrmUrl: "https://crm-test.momentspackaging.com",
+  testStaffUrl: "https://staff-test.momentspackaging.com",
+  testShopUrl: "https://shop-test.momentspackaging.com",
 };
 
-export type HandoffTarget = "CRM" | "STORE_ADMIN";
+export type HandoffTarget = "CRM" | "STORE_ADMIN" | "TEST_CRM";
 
 export const STAFF_LINK_USED_KEY = "moments_staff_link_used";
 
@@ -21,7 +30,9 @@ export const STAFF_LINK_USED_KEY = "moments_staff_link_used";
 export const STAFF_REDIRECT_TEXT = "Taking you to the staff sign-in…";
 
 export function isStaffMode(hostname: string, appMode?: string): boolean {
-  return appMode === "staff" || hostname.toLowerCase().startsWith("staff.");
+  const h = hostname.toLowerCase();
+  // staff-test. is the test staff site (test store); shop-test. stays the shop.
+  return appMode === "staff" || h.startsWith("staff.") || h.startsWith("staff-test.");
 }
 
 export function isLocalHost(hostname: string): boolean {
@@ -47,7 +58,7 @@ export interface ResolvedNext {
 }
 
 /**
- * `?next=<full address>` is honoured only when its origin is the CRM or the shop (and, when
+ * `?next=<full address>` is honoured only when its origin is the CRM, the test CRM or the shop (and, when
  * running locally, any localhost origin). Anything else returns null (ignored).
  */
 export function resolveNext(
@@ -70,6 +81,8 @@ export function resolveNext(
   const shopOrigins = new Set<string>(shop ? [shop] : []);
   if (shop === "https://momentspackaging.com") shopOrigins.add("https://www.momentspackaging.com");
   if (u.origin === crm) return { target: "CRM", origin: u.origin, path };
+  const testCrm = originOf(addr.testCrmUrl);
+  if (testCrm && u.origin === testCrm) return { target: "TEST_CRM", origin: u.origin, path };
   if (shopOrigins.has(u.origin)) return { target: "STORE_ADMIN", origin: u.origin, path };
   if (isLocalHost(currentHostname) && isLocalHost(u.hostname)) {
     return {
@@ -89,10 +102,66 @@ export function callbackUrl(
   nextPath?: string,
 ): string {
   const base = origin.replace(/\/+$/, "");
-  const callback = target === "CRM" ? "/auth/callback" : "/admin/auth/callback";
+  // The test CRM uses the same callback as the live CRM.
+  const callback = target === "STORE_ADMIN" ? "/admin/auth/callback" : "/auth/callback";
   const params = new URLSearchParams({ code });
   if (nextPath && nextPath !== "/") params.set("next", nextPath);
   return `${base}${callback}#${params.toString()}`;
+}
+
+/** The test staff site's callback: `/auth/test-callback#code=...&next=/admin`. */
+export function testCallbackUrl(testStaffUrl: string, code: string, nextPath: string): string {
+  const params = new URLSearchParams({ code, next: nextPath });
+  return `${testStaffUrl.replace(/\/+$/, "")}/auth/test-callback#${params.toString()}`;
+}
+
+// ── Test pages deep link: https://staff.momentspackaging.com/?go=<target>&path=<path> ──────────
+
+export const TEST_GO_TARGETS = ["test-crm", "test-shop", "test-shop-admin", "combos-test"] as const;
+export type TestGo = (typeof TEST_GO_TARGETS)[number];
+
+export interface TestGoRequest {
+  go: TestGo;
+  /** A path on the target site ("/..."), when given and valid. */
+  path?: string;
+}
+
+/** `?go=` (one of the four targets) and an optional `&path=` that must start with "/" (not "//"). */
+export function parseTestGo(search: string): TestGoRequest | null {
+  const params = new URLSearchParams(search);
+  const go = params.get("go");
+  if (!go || !(TEST_GO_TARGETS as readonly string[]).includes(go)) return null;
+  const rawPath = params.get("path");
+  const path = rawPath && safeLocalNext(rawPath) === rawPath && rawPath !== "/" ? rawPath : undefined;
+  return path ? { go: go as TestGo, path } : { go: go as TestGo };
+}
+
+/** Where a test-page hand-over lands, given the TEST_CRM code from the store. */
+export function testGoUrl(req: TestGoRequest, code: string, addr: StaffAddresses): string {
+  switch (req.go) {
+    case "test-crm":
+      return callbackUrl(addr.testCrmUrl, "TEST_CRM", code, req.path);
+    case "test-shop-admin":
+      return testCallbackUrl(addr.testStaffUrl, code, req.path ?? "/admin");
+    case "combos-test":
+      return testCallbackUrl(addr.testStaffUrl, code, "/combos-test");
+    case "test-shop":
+      return testCallbackUrl(addr.testShopUrl, code, req.path ?? "/deals");
+  }
+}
+
+/** The staff site deep link that signs in (if needed) and goes straight to a test page. */
+export function staffGoUrl(staffUrl: string, go: TestGo, path?: string): string {
+  const params = new URLSearchParams({ go });
+  if (path && path !== "/") params.set("path", path);
+  return `${staffUrl.replace(/\/+$/, "")}/?${params.toString()}`;
+}
+
+/** Where the test callback may go: a path on this site ("/..." but not "//..."), else "/". */
+export function safeLocalNext(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/";
+  if (next.includes("\\") || hasControlChar(next)) return "/";
+  return next;
 }
 
 /** Parse `#code=...&next=...` from the callback address. */
@@ -202,6 +271,19 @@ export function withoutSignedOut(pathname: string, search: string, hash = ""): s
   return `${pathname}${q ? `?${q}` : ""}${hash}`;
 }
 
+/**
+ * On the shop (not staff mode) the sign-in cookies are shared with the staff site, so a restored
+ * staff user must be treated as signed out there (without logging them out of the staff site).
+ */
+export function shouldIgnoreRestoredUser(staffMode: boolean, e: StaffEvidence): boolean {
+  return !staffMode && isStaffAccount(e);
+}
+
+/** Fetch credentials mode for store API calls: a shop that spotted a staff session goes as a true guest. */
+export function credentialsFor(guestOnly: boolean): "omit" | "include" {
+  return guestOnly ? "omit" : "include";
+}
+
 /** USE_STAFF_LINK 403 from /auth/login. */
 export function isUseStaffLinkError(status: number | undefined, code: string | undefined): boolean {
   return code === "USE_STAFF_LINK" && (status === undefined || status === 403);
@@ -217,6 +299,18 @@ function permBare(p: string): string {
 export function storeAdminTileOpen(permissions: readonly string[] | undefined | null): boolean {
   if (!permissions || permissions.length === 0) return false;
   return permissions.some((p) => !permBare(String(p)).startsWith("ENQUIRY_"));
+}
+
+function normPerm(p: string): string {
+  return p.trim().toUpperCase().replace(/^PERM[._]/, "").replace(/^ROLE_/, "");
+}
+
+/**
+ * Show the Testing card? Yes for every signed-in staff member, whatever their role (owner, 05 Dec 2026).
+ * The store hands out test codes to all staff too. The arguments stay so callers need no change.
+ */
+export function testingCardOpen(..._signInDetails: unknown[]): boolean {
+  return true;
 }
 
 /** CRM tile: Core's /auth/me answer. 401/403, a missing role or role NONE means faded. */

@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
+import { ComboThumb } from "@/components/admin/combos/ComboThumb";
+import { groupOrderLines } from "@/lib/combos";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +17,7 @@ import {
   formatKes,
   formatDate,
   ORDER_STATUS_OPTIONS,
+  CustomerItemNote,
 } from "@/components/admin/commerceUi";
 import { tumaBodaOrderIsReadyOrBeyond } from "@/components/admin/TumaBodaFulfillmentPanel";
 import { FULFILLMENT_MODES, type FulfillmentModeKey } from "@/lib/fulfillmentModes";
@@ -293,7 +297,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
             <Skeleton className="h-32 w-full" />
           </div>
         ) : (
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             {/* Header — sticky, so the status and what-to-do-next hint stay visible even after
                 scrolling down to Payment/Manual override, instead of only living in the
                 fulfillment-mode section further down. */}
@@ -301,7 +305,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
               <div className="flex items-center gap-3">
                 <div>
                   <div className="text-xs text-muted-foreground">Order reference</div>
-                  <div className="font-mono text-base font-semibold">{o.reference}</div>
+                  <div className="font-mono text-base font-semibold">{o.reference}<ComboOrderBadge items={o.items} showNames /></div>
                 </div>
                 <OrderStatusBadge status={o.status} fulfillmentType={o.fulfillmentType} statusV2={o.statusV2} />
                 {o.isTestOrder && (
@@ -359,17 +363,27 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                       </tr>
                     </thead>
                     <tbody>
-                      {(o.items ?? []).map((it: any, i: number) => (
+                      {groupOrderLines<any>(o.items ?? []).map((g) => (
+                        <Fragment key={g.key}>
+                        {g.combo && (
+                          <tr className="border-b bg-muted/40" data-testid="order-combo-group">
+                            <td colSpan={6} className="py-2 pr-3">
+                              <div className="flex items-center gap-2">
+                                <ComboThumb name={g.combo.name} pictureUrl={g.combo.pictureUrl} imageUrls={g.combo.imageUrls} size={40} />
+                                <b>Combo: {g.combo.name}</b>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {g.lines.map(({ item: it, index: i }) => (
                         <tr key={i} className="border-b last:border-0">
-                          <td className="py-2 pr-3 font-medium">{it.name}</td>
+                          <td className="py-2 pr-3 font-medium">
+                            {it.name}
+                            <CustomerItemNote note={it.variantNote} />
+                          </td>
                           <td className="py-2 pr-3 text-muted-foreground">{it.category ?? "—"}</td>
                           <td className="py-2 pr-3 text-muted-foreground text-xs">
                             {[it.size, it.material, it.finish].filter(Boolean).join(" · ") || "—"}
-                            {it.variantNote && (
-                              <div className="mt-1 rounded bg-amber-50 px-1.5 py-1 italic text-amber-800">
-                                "{it.variantNote}"
-                              </div>
-                            )}
                           </td>
                           <td className="py-2 pr-3 text-right">{Number(it.qty ?? 0)}</td>
                           <td className="py-2 pr-3 text-right">{formatKes(it.unitPrice)}</td>
@@ -377,6 +391,8 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                             {formatKes(it.lineTotal ?? Number(it.unitPrice) * Number(it.qty))}
                           </td>
                         </tr>
+                        ))}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>

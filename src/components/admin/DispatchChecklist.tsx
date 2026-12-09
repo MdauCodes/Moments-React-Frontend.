@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { Loader2, X, Printer, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { reportAdminError } from "@/lib/adminErrorToast";
@@ -154,7 +155,7 @@ export function DispatchChecklist({ order, onClose, onDispatched }: Props) {
                   Dispatch checklist
                 </div>
                 <h2 style={{ fontFamily: "var(--font-display)", fontSize: 22, margin: "0 0 4px" }}>
-                  {order.reference}
+                  {order.reference}<ComboOrderBadge items={order.items} />
                 </h2>
                 <div style={{ display: "inline-block", padding: "2px 8px", borderRadius: 999, background: isDispatched ? "#dcfce7" : "#fef3c7", color: isDispatched ? "#166534" : "#92400e", fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
                   {order.status.replace(/_/g, " ")}

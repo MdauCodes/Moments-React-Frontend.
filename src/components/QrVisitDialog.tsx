@@ -25,7 +25,7 @@ import { GOOGLE_REVIEW_URL } from "@/lib/businessLinks";
  * dealt with, so a refresh does not show it again; the utm tags stay.
  */
 
-const SKIP_PREFIXES = ["/admin", "/staff", "/cart", "/checkout", "/login"];
+const SKIP_PREFIXES = ["/admin", "/combos-test", "/staff", "/cart", "/checkout", "/login"];
 const SPLASH_SELECTOR = '[data-mpk-overlay="splash"]';
 const SPLASH_WAIT_MS = 8000;
 const POLL_MS = 250;

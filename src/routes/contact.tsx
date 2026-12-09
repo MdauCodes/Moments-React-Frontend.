@@ -544,7 +544,7 @@ function SuccessPanel({
       <h2 className="mt-6 font-display text-2xl text-foreground">Got it, {firstName} — thank you</h2>
       <p className="mt-3 text-muted-foreground">
         Your message is with our team and we will get back to you {how} within one working day. We are
-        here Monday to Friday, 8am to 5pm, and Saturday mornings.
+        here Monday to Saturday, 8:20am to 6pm, and closed on Sundays.
       </p>
       {email.trim() && (
         <p className="mt-2 text-sm text-muted-foreground">

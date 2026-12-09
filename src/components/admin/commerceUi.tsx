@@ -95,6 +95,58 @@ export function OrderStatusBadge({
 }
 
 /**
+ * The colour, size or model the customer typed for one item on the checkout confirm step. Goes
+ * directly under the product name, labelled, so whoever packs the order can't take it for part of
+ * the product's own description.
+ */
+export function CustomerItemNote({ note }: { note: string | null | undefined }) {
+  if (!note?.trim()) return null;
+  return (
+    <div
+      style={{
+        marginTop: 4,
+        padding: "4px 8px",
+        borderLeft: "3px solid #d97706",
+        borderRadius: 4,
+        background: "#fef3c7",
+        color: "#78350f",
+        fontSize: 12.5,
+        fontWeight: 600,
+        minWidth: 170,
+        maxWidth: 360,
+        overflowWrap: "anywhere",
+      }}
+    >
+      <span style={{ fontWeight: 400 }}>Customer asked for:</span> {note.trim()}
+    </div>
+  );
+}
+
+/** Marks an order on the list and boards when any of its items carries a CustomerItemNote. */
+export function CustomerNoteBadge({ items }: { items: { name: string; variantNote?: string | null }[] | undefined }) {
+  const noted = (items ?? []).filter((it) => it.variantNote?.trim());
+  if (noted.length === 0) return null;
+  return (
+    <span
+      title={noted.map((it) => `${it.name}: ${it.variantNote!.trim()}`).join("\n")}
+      style={{
+        display: "inline-flex",
+        padding: "1px 7px",
+        justifySelf: "start",
+        borderRadius: 999,
+        background: "#fef3c7",
+        color: "#78350f",
+        fontSize: 10.5,
+        fontWeight: 700,
+        whiteSpace: "nowrap",
+      }}
+    >
+      Customer note
+    </span>
+  );
+}
+
+/**
  * Elapsed time since a timestamp, color-coded so a stuck order is visible at
  * a glance instead of requiring staff to notice a plain date. Default
  * thresholds (6h / 24h) are tuned for same-day-Nairobi / up-to-3-day delivery

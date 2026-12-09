@@ -1,10 +1,13 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { useEffect, useState } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
+import { Fragment, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { reportAdminError, reportTumaBodaBookingFailure } from "@/lib/adminErrorToast";
 import { AdminLayout } from "@/layouts/AdminLayout";
+import { ComboThumb } from "@/components/admin/combos/ComboThumb";
+import { groupOrderLines } from "@/lib/combos";
 import {
   GatewayChip,
   MockBanner,
@@ -13,6 +16,7 @@ import {
   PaymentStatusBadge,
   formatDate,
   formatKes,
+  CustomerItemNote,
 } from "@/components/admin/commerceUi";
 import { getNextActionV2 } from "@/lib/orderStatusV2";
 import {
@@ -248,6 +252,7 @@ function AdminOrderDetailPage() {
           <OrderStatusBadge status={order.status} fulfillmentType={order.fulfillmentType} statusV2={order.statusV2} />
           <PaymentStatusBadge status={order.paymentStatus} />
           <GatewayChip gateway={order.paymentGateway} />
+          <ComboOrderBadge items={order.items} showNames />
           <span style={{ color: "var(--admin-muted)", fontSize: 12 }}>Created {formatDate(order.createdAt)}</span>
         </div>
 
@@ -266,13 +271,26 @@ function AdminOrderDetailPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {order.items.map((it, idx) => (
+                  {groupOrderLines(order.items).map((g) => (
+                    <Fragment key={g.key}>
+                      {g.combo && (
+                        <tr data-testid="order-combo-group">
+                          <td colSpan={4} style={{ background: "var(--admin-bg)" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <ComboThumb name={g.combo.name} pictureUrl={g.combo.pictureUrl} imageUrls={g.combo.imageUrls} size={40} />
+                              <b>Combo: {g.combo.name}</b>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      {g.lines.map(({ item: it, index: idx }) => (
                     <tr key={it.productId ?? idx}>
                       <td>
                         <b>{it.name}</b>
                         <div style={{ color: "var(--admin-muted)", fontSize: 11 }}>
                           {[it.size, it.material, it.finish].filter(Boolean).join(" · ") || it.productId}
                         </div>
+                        <CustomerItemNote note={it.variantNote} />
                       </td>
                       <td>{it.qty}</td>
                       <td>{formatKes(it.unitPrice)}</td>
@@ -280,6 +298,8 @@ function AdminOrderDetailPage() {
                         <b>{formatKes((it as any).lineTotal ?? it.qty * it.unitPrice)}</b>
                       </td>
                     </tr>
+                      ))}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

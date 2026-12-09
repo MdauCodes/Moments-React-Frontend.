@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -11,13 +12,14 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
-  Tag,
   TrendingUp,
   Truck,
   User,
   Wallet,
 } from "lucide-react";
+import { HomeCombos } from "@/components/combos/HomeCombos";
+import { ChristmasHero, ChristmasHeroFade } from "@/components/home/ChristmasHero";
+import { useChristmas } from "@/hooks/useChristmas";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { PageProgressBar } from "@/components/PageProgressBar";
@@ -184,13 +186,16 @@ function MarketHeader() {
           aria-label="Moments Packaging Kenya — Home"
           className="flex shrink-0 items-center"
         >
-          <img
-            src={logoUrl}
-            alt="Moments Packaging Kenya logo"
-            width={160}
-            height={40}
-            className="h-8 w-auto sm:h-9"
-          />
+          <span className="relative inline-block">
+            <img
+              src={logoUrl}
+              alt="Moments Packaging Kenya logo"
+              width={160}
+              height={40}
+              className="h-8 w-auto sm:h-9"
+            />
+            <SantaHat />
+          </span>
         </Link>
         <div className="hidden min-w-0 flex-1 md:block">{searchBox}</div>
         <nav
@@ -269,7 +274,6 @@ function CampaignStrip({ deals }: { deals: Product[] | null }) {
   if (deals && deals.length > 0) {
     return (
       <Link to="/deals" className={base} style={{ background: GOLD, color: "var(--forest)" }}>
-        <Flame className="h-4 w-4 shrink-0" />
         <span className="truncate">
           {deals.length} deal{deals.length === 1 ? "" : "s"} on now
           {best > 0 ? ` — up to ${best}% off` : ""}
@@ -285,7 +289,6 @@ function CampaignStrip({ deals }: { deals: Product[] | null }) {
       className={base}
       style={{ background: GOLD, color: "var(--forest)" }}
     >
-      <Sparkles className="h-4 w-4 shrink-0" />
       <span className="truncate">1,000 reward coupons free when you sign up</span>
       <ArrowRight className="h-4 w-4 shrink-0" />
     </button>
@@ -315,22 +318,6 @@ function CategoryCircles() {
   return (
     <nav aria-label="Shop by category" className="mx-auto max-w-7xl px-4 pt-4 lg:px-8">
       <ul className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:gap-4 lg:mx-0 lg:gap-5 lg:px-0">
-        <li>
-          <Link to="/deals" className="flex flex-col items-center gap-1.5">
-            <span className={circle} style={{ background: "#7a2f22" }}>
-              <Tag className="h-7 w-7" style={{ color: GOLD }} />
-            </span>
-            <span className={label}>Deals</span>
-          </Link>
-        </li>
-        <li>
-          <Link to="/products?newArrivals=true" className="flex flex-col items-center gap-1.5">
-            <span className={circle} style={{ background: "var(--forest)" }}>
-              <Sparkles className="h-7 w-7" style={{ color: GOLD }} />
-            </span>
-            <span className={label}>New in</span>
-          </Link>
-        </li>
         {segments.map((seg, i) => (
           <li key={seg.id}>
             <Link
@@ -960,6 +947,7 @@ function AboutBlurb() {
 function MarketHomePage() {
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const onConfigure: Configure = (p) => setConfiguring(p);
+  const xmas = useChristmas();
 
   const deals = useProducts(api.getDeals);
   const trending = useProducts(api.getRecommended);
@@ -987,12 +975,22 @@ function MarketHomePage() {
           <h1 className="sr-only">
             Packaging supplies and custom packaging in Nairobi — Moments Packaging Kenya
           </h1>
+          {xmas && (
+            <>
+              <ChristmasHero />
+              <ChristmasHeroFade />
+            </>
+          )}
           <CategoryCircles />
-          <div className="mx-auto mt-3 grid max-w-7xl gap-3 px-4 lg:grid-cols-[1fr_320px] lg:px-8">
-            <BannerCarousel deals={deals} />
-            <PopularSubcategories />
-          </div>
+          {/* One banner at a time: the Christmas band replaces the everyday offer banner in season. */}
+          {!xmas && (
+            <div className="mx-auto mt-3 grid max-w-7xl gap-3 px-4 lg:grid-cols-[1fr_320px] lg:px-8">
+              <BannerCarousel deals={deals} />
+              <PopularSubcategories />
+            </div>
+          )}
           <TrustLine />
+          <HomeCombos />
           <Shelf
             id="deals"
             icon={Flame}

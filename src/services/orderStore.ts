@@ -18,6 +18,7 @@
 import { apiUrl, apiFetch } from "@/config/api";
 import { authFetch, getAccessToken } from "@/contexts/AuthContext";
 import type { CartItem } from "@/contexts/CartContext";
+import { ComboPriceChangedError, parseComboPriceConflict } from "@/lib/combos";
 import { getCheckoutAttribution } from "@/lib/marketingAttribution";
 import { metaPurchase } from "@/lib/metaEvents";
 import type { RefundRequest, RefundDesiredAction } from "@/services/refundStore";
@@ -47,6 +48,13 @@ export interface CustomerOrderItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** Combo lines only: which combo (on this order) the line belongs to, its name, and this line's share of the combo saving, when the store sends them. */
+  orderComboId?: string | null;
+  comboId?: string | null;
+  comboName?: string | null;
+  comboPictureUrl?: string | null;
+  comboImageUrls?: string[] | null;
+  comboDiscount?: number | null;
   variantLabel?: string;
   sku?: string;
 }
@@ -86,6 +94,9 @@ export interface CustomerOrder {
   subtotal: number;
   shippingFee: number;
   discount?: number;
+  /** All combo savings on this order, when the store sends the figure. */
+  comboSaving?: number;
+  promoCode?: string | null;
   total: number;
   /** VAT-exclusive taxable amount and the VAT charged on it — present on the raw checkout response. */
   taxableAmount?: number;
@@ -130,12 +141,14 @@ export interface CustomerOrder {
    *  the backend's BusinessHoursConfig. Payment still works 24/7; this only affects when staff
    *  actually start on it. */
   placedOutsideBusinessHours?: boolean;
-  /** Pre-formatted, ready-to-toast message — null unless placedOutsideBusinessHours is true.
-   *  Formatted server-side so the frontend never needs its own copy of the day-of-week logic. */
+  /** Full sentence written by the server at payment time — null until the order is paid (and
+   *  when paid during opening hours). Display only; never compute hours client-side. */
   outsideHoursMessage?: string | null;
 }
 
 export interface PlaceOrderInput {
+  /** The combos' total the customer was shown (from the server). The server answers 409 if it differs now. */
+  comboTotalShown?: number;
   /** variantNote is optional and lives only on this submission shape, not on CartItem itself —
    *  it's checkout-step state (see checkout.tsx's itemNotes), never part of the persisted/synced
    *  cart. */
@@ -281,7 +294,15 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
       quantity: it.quantity ?? 0,
       unitPrice: it.unitPrice ?? 0,
       lineTotal: it.lineTotal ?? 0,
+      orderComboId: it.orderComboId ?? null,
+      comboId: it.comboId ?? null,
+      comboName: it.comboName ?? null,
+      comboPictureUrl: it.comboPictureUrl ?? null,
+      comboImageUrls: Array.isArray(it.comboImageUrls) ? it.comboImageUrls : null,
+      comboDiscount: it.comboDiscount == null ? null : Number(it.comboDiscount),
     })),
+    comboSaving: raw.comboSaving == null ? undefined : Number(raw.comboSaving),
+    promoCode: raw.promoCode ?? null,
     subtotal: raw.subtotal ?? raw.totalAmount ?? 0,
     shippingFee: raw.deliveryFee ?? raw.shippingFee ?? 0,
     total: raw.totalAmount ?? raw.total ?? 0,
@@ -298,6 +319,7 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
     taxInvoiceAvailable: raw.taxInvoiceAvailable ?? false,
     taxInvoiceAvailableUntil: raw.taxInvoiceAvailableUntil ?? undefined,
     etrAvailable: raw.etrAvailable ?? false,
+    outsideHoursMessage: raw.outsideHoursMessage ?? null,
     currency: "KES",
     createdAt: raw.createdAt ?? new Date().toISOString(),
     updatedAt: raw.updatedAt ?? new Date().toISOString(),
@@ -385,6 +407,7 @@ export const orderStore = {
     if (input.promoCode) body.promoCode = input.promoCode;
     if (input.redeemPoints) body.redeemPoints = input.redeemPoints;
     if (input.couponToken) body.couponToken = input.couponToken;
+    if (input.comboTotalShown != null) body.comboTotalShown = input.comboTotalShown;
     if (input.sessionId) body.sessionId = input.sessionId;
     // How this visitor arrived (ad, search, ...). Optional server-side; recorded after the order commits.
     body.attribution = getCheckoutAttribution();
@@ -408,6 +431,9 @@ export const orderStore = {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}) as { message?: string; error?: string });
+      // The combos cost something else now: nothing was charged; the page shows the new figures and asks first.
+      const comboConflict = parseComboPriceConflict(res.status, err);
+      if (comboConflict) throw new ComboPriceChangedError(comboConflict);
       const msg =
         (err as any).message ??
         (err as any).error ??
@@ -445,6 +471,7 @@ export const orderStore = {
     orderId: string,
     phone: string,
     paymentMethod: CheckoutPaymentMethod = "MPESA",
+    expectedTotal?: number,
   ): Promise<{ success: boolean; message?: string; errorCode?: string }> {
     let res: Response;
     try {
@@ -452,7 +479,7 @@ export const orderStore = {
         method: "POST",
         session: true,
         auth: true,
-        json: { orderId, paymentMethod, phone },
+        json: expectedTotal != null && Number.isFinite(expectedTotal) ? { orderId, paymentMethod, phone, expectedTotal } : { orderId, paymentMethod, phone },
       });
     } catch {
       return {

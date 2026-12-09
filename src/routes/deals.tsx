@@ -5,6 +5,10 @@ import { ProductCard } from "@/components/ProductCard";
 import { ConfiguratorModal } from "@/components/ConfiguratorModal";
 import { api } from "@/services/api";
 import type { Product } from "@/data/products";
+import { Link } from "react-router-dom";
+import { ComboBannerRail } from "@/components/combos/ComboBannerRail";
+import { comboApi } from "@/services/comboApi";
+import type { ComboCard } from "@/lib/combos";
 
 /**
  * Genuine markdowns (Product.isDiscount) mixed with cosmetic slow-mover picks (dealType COSMETIC
@@ -17,6 +21,8 @@ function DealsPage() {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const [preTier, setPreTier] = useState<string | null>(null);
+  // Combos sit first. A store without combos (or a failed call) just leaves the section out.
+  const [combos, setCombos] = useState<ComboCard[] | null>(null);
 
   useEffect(() => { document.title = "Deals — Moments Packaging Kenya"; }, []);
 
@@ -25,6 +31,9 @@ function DealsPage() {
     api.getDeals()
       .then((data) => { if (!cancelled) setProducts(data); })
       .catch(() => { if (!cancelled) setProducts([]); });
+    comboApi.list()
+      .then((data) => { if (!cancelled) setCombos(data); })
+      .catch(() => { if (!cancelled) setCombos([]); });
     return () => { cancelled = true; };
   }, []);
 
@@ -44,6 +53,22 @@ function DealsPage() {
           it's gone.
         </p>
 
+        {combos === null ? (
+          <div className="mt-8 h-72 animate-pulse rounded-3xl bg-secondary" aria-hidden="true" />
+        ) : combos.length > 0 ? (
+          <section id="combos" aria-labelledby="combo-deals-title" className="mt-8 scroll-mt-24">
+            <div className="mb-4 flex items-end justify-between gap-3">
+              <div>
+                <h2 id="combo-deals-title" className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Combo deals</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Ready-made sets for your kind of business, cheaper together.</p>
+              </div>
+              <Link to="/combos" className="shrink-0 text-sm font-semibold text-accent-ink underline underline-offset-4">All combos</Link>
+            </div>
+            <ComboBannerRail cards={combos} label="Combo deals" />
+          </section>
+        ) : null}
+
+        {combos && combos.length > 0 && <h2 className="mt-12 font-display text-2xl font-semibold text-foreground">More deals</h2>}
         <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
           {products === null ? (
             Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)

@@ -69,6 +69,7 @@ const NEVER_PROMPT_PREFIXES = [
   "/checkout",
   "/login",
   "/admin",
+  "/combos-test",
   "/launch",
   "/orders/track",
   "/account/login",

@@ -10,7 +10,7 @@
 import { apiUrl } from "@/config/api";
 import type { AuthUser } from "@/contexts/AuthContext";
 
-type Result<T = undefined> = { ok: boolean; message?: string; data?: T };
+type Result<T = undefined> = { ok: boolean; message?: string; data?: T; status?: number; code?: string };
 
 async function post<T = unknown>(path: string, body: unknown): Promise<Result<T>> {
   try {
@@ -24,6 +24,8 @@ async function post<T = unknown>(path: string, body: unknown): Promise<Result<T>
     if (res.ok) return { ok: true, data: data as T, message: (data as { message?: string }).message };
     return {
       ok: false,
+      status: res.status,
+      code: (data as { code?: string }).code,
       message: (data as { message?: string; error?: string }).message ?? (data as { error?: string }).error ?? `Request failed (${res.status})`,
     };
   } catch {

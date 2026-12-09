@@ -82,8 +82,8 @@ export function AdminDashboardPage() {
       tone: "default" as const,
     },
     showOrderCounts && typeof stats.ordersPending === "number" && {
-      label: "Pending orders value", value: String(stats.ordersPending), sub: "orders awaiting payment",
-      note: "Revenue confirmed once paid",
+      label: "Orders awaiting payment", value: String(stats.ordersPending), sub: "orders placed but not paid yet",
+      note: "Counted in revenue once paid",
       tone: "muted" as const,
     },
     showOrderCounts && typeof stats.ordersToday === "number" && {

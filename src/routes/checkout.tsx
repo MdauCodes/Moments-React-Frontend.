@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
+import { ComboPriceChangedError, pointsBase, readComboTotalSeen, totalDiffers, type ComboPriceConflict } from "@/lib/combos";
 import { useAuth, authFetch } from "@/contexts/AuthContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
@@ -41,6 +42,11 @@ import { buildReceiptPdfBlob } from "@/lib/pdf";
 import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
+import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
+import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
+import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
+import { carryRiderPhone, isValidKenyanPhone, normalizePhone } from "@/lib/kenyanPhone";
+import { focusFirstError } from "@/lib/formFocus";
 
 const tumaBodaPartner = getDeliveryPartner("tumaboda");
 
@@ -199,21 +205,6 @@ function fmt(n: number) {
   }).format(n);
 }
 
-function normalizePhone(p: string): string {
-  const digits = p.replace(/\D/g, "");
-  if (digits.startsWith("254")) return `+${digits}`;
-  if (digits.startsWith("0")) return `+254${digits.slice(1)}`;
-  if (digits.startsWith("7") || digits.startsWith("1")) return `+254${digits}`;
-  return digits.startsWith("+") ? digits : `+${digits}`;
-}
-
-function isValidKenyanPhone(p: string) {
-  const trimmed = p.trim();
-  if (/^07\d{8}$/.test(trimmed)) return true;
-  const n = normalizePhone(trimmed);
-  return /^\+2547\d{8}$/.test(n);
-}
-
 /** At least a first and last name — the collector's name is checked against ID at the
  *  destination office, so a single word isn't enough to be useful for that. */
 function hasFullName(n: string) {
@@ -248,7 +239,17 @@ function useScrollIntoViewOnComplete<T extends HTMLElement>(complete: boolean, r
 }
 
 function CheckoutModal() {
-  const { items, cartTotal, clearCart, refreshCart } = useCart();
+  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart } = useCart();
+  // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
+  const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
+  const agreedComboTotal = useRef<number | null>(null);
+  // The order total the store answered with when the order was placed, and the one the customer agreed to pay when it differed.
+  const placedOrderTotal = useRef<number | null>(null);
+  const agreedOrderTotal = useRef<number | null>(null);
+  const [totalMismatch, setTotalMismatch] = useState<{ shown: number; actual: number } | null>(null);
+  // What the cart showed before checkout re-read it below. Sent as comboTotalShown, so a price that changed between
+  // the cart and here is refused by the store and the customer is asked to agree (the page already shows the new one).
+  const [comboTotalSeenInCart] = useState<number | null>(() => readComboTotalSeen());
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
@@ -268,12 +269,12 @@ function CheckoutModal() {
   }, []);
   useEffect(() => {
     if (!cartChecked || sentBackToCart.current) return;
-    if (items.some((it) => it.purchasable === false)) {
+    if (items.some((it) => it.purchasable === false) || combos.some((g) => !g.available || g.result?.sellable === false)) {
       sentBackToCart.current = true;
       toast.error("Some items in your cart have sold out or run low since you added them. Please check your cart.");
       navigate("/cart");
     }
-  }, [cartChecked, items, navigate]);
+  }, [cartChecked, items, combos, navigate]);
 
   const [step, setStep] = useState<Step>("contact");
 
@@ -330,6 +331,10 @@ function CheckoutModal() {
   // this one themselves, for this stated purpose, is what makes "they consented to sharing this
   // number with TumaBoda" a real, defensible fact rather than an inferred one.
   const [tumabodaPhone, setTumabodaPhone] = useState("");
+  // The rider number last copied into the M-Pesa box — see carryRiderPhone.
+  const carriedPhoneRef = useRef<string | null>(null);
+  // Set when Pay is tapped with a number M-Pesa can't use; cleared as soon as it is edited.
+  const [phoneError, setPhoneError] = useState(false);
   const [city, setCity] = useState("");
   const [county, setCounty] = useState("");
   const [postalCode, setPostalCode] = useState("");
@@ -472,7 +477,7 @@ function CheckoutModal() {
       const res = await authFetch(apiUrl("/api/v1/checkout/validate-promo"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, subtotal: cartTotal, ...passFields() }),
+        body: JSON.stringify({ code, subtotal: promoEligibleSubtotal, ...passFields() }),
       });
       const data = await res.json();
       if (data.valid) {
@@ -533,7 +538,8 @@ function CheckoutModal() {
     }
     const t = setTimeout(async () => {
       try {
-        const preliminaryTotal = cartTotal + shippingFee - (appliedPromo?.discount ?? 0);
+        // Points are taken against the lines outside combos (plus delivery, less the promo), as the store does.
+      const preliminaryTotal = pointsBase(pointsEligibleAmount ?? promoEligibleSubtotal ?? cartTotal, shippingFee, appliedPromo?.discount ?? 0);
         const data = await previewRedeem(points, preliminaryTotal);
         if (data.ok === false) {
           setPreviewDiscount(null);
@@ -608,7 +614,8 @@ function CheckoutModal() {
     setRedeemChecking(true);
     setRedeemError(null);
     try {
-      const preliminaryTotal = cartTotal + shippingFee - (appliedPromo?.discount ?? 0);
+      // Points are taken against the lines outside combos (plus delivery, less the promo), as the store does.
+      const preliminaryTotal = pointsBase(pointsEligibleAmount ?? promoEligibleSubtotal ?? cartTotal, shippingFee, appliedPromo?.discount ?? 0);
       const data = await previewRedeem(points, preliminaryTotal);
       if (data.ok === false) {
         setRedeemError(data.message ?? "Those Reward Coupons can't be used on this order.");
@@ -851,8 +858,12 @@ function CheckoutModal() {
   // Payment state
   const [payState, setPayState] = useState<PayState>("idle");
   const [orderRef, setOrderRef] = useState<string | null>(null);
+  const [outsideHoursMessage, setOutsideHoursMessage] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // M-Pesa's own words for a failure, shown small under the plain-language advice in errorMsg
+  // so the customer (and support, if they call) can still see exactly what Safaricom said.
+  const [errorRaw, setErrorRaw] = useState<string | null>(null);
   const [showResend, setShowResend] = useState(false);
   const [consent, setConsent] = useState(false);
 
@@ -871,17 +882,6 @@ function CheckoutModal() {
       setEmail(user.email);
     }
   }, [user]);
-
-  // Most customers want TumaBoda's rider calling the same number they're paying with — once
-  // they've typed it once (for TumaBoda), don't make them retype it again for M-Pesa. Only fills
-  // an still-blank phone field, so a customer who wants a different M-Pesa number is never
-  // overwritten after typing one.
-  useEffect(() => {
-    if (fulfillment === "TUMABODA_DELIVERY" && tumabodaPhone.trim() && !phone.trim()) {
-      setPhone(tumabodaPhone);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tumabodaPhone, fulfillment]);
 
   // Saved-address reuse — prefill from the account's default address so a returning customer
   // isn't retyping the same details every order. Only fills blank fields, never overwrites
@@ -933,10 +933,10 @@ function CheckoutModal() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    if (items.length === 0 && payState === "idle") {
+    if (items.length === 0 && combos.length === 0 && payState === "idle") {
       navigate("/cart", { replace: true });
     }
-  }, [items.length, navigate, payState]);
+  }, [items.length, combos.length, navigate, payState]);
 
   useEffect(() => () => clearAllTimers(), []);
 
@@ -1050,6 +1050,17 @@ function CheckoutModal() {
       toast.error("Please tick the consent box to continue");
       return;
     }
+    // Most customers pay from the number they just gave for the rider, so it goes into the M-Pesa
+    // box for them. Done here, once the number is complete: copying while it was being typed left
+    // the M-Pesa box holding only its first digit, and Pay could never be used.
+    if (fulfillment === "TUMABODA_DELIVERY") {
+      const next = carryRiderPhone(phone, tumabodaPhone, carriedPhoneRef.current);
+      setPhone(next);
+      // Also when both boxes were already filled with the same saved number, so that correcting
+      // the rider number later still updates this one.
+      if (normalizePhone(next) === normalizePhone(tumabodaPhone)) carriedPhoneRef.current = next;
+    }
+    setPhoneError(false);
     trackFunnelStep("DELIVERY_CONFIRMED", { fulfillmentType: fulfillment ?? undefined });
     setDetailsConfirmed(true);
   }
@@ -1143,6 +1154,7 @@ function CheckoutModal() {
     // already validated it's set before detailsConfirmed (and thus the Pay button) is reachable.
     if (!fulfillment) return;
     setErrorMsg(null);
+    setErrorRaw(null);
     setPayState("sending");
     const phoneNormalized = normalizePhone(phone);
 
@@ -1159,6 +1171,7 @@ function CheckoutModal() {
           // used to render it (see noteKeyFor) — a bare productId key would collide when the
           // cart holds two lines of the same product in different sizes. itemNotes is
           // checkout-local state (see its own declaration), never part of the cart itself.
+          comboTotalShown: combos.length > 0 ? agreedComboTotal.current ?? comboTotalSeenInCart ?? comboTotal : undefined,
           items: items.map((it) => ({ ...it, variantNote: itemNotes[noteKeyFor(it)] || undefined })),
           customer: {
             name: name.trim(),
@@ -1198,6 +1211,7 @@ function CheckoutModal() {
         });
         id = order.id ?? order.reference;
         ref = order.reference;
+        placedOrderTotal.current = Number.isFinite(Number(order.total)) && Number(order.total) > 0 ? Number(order.total) : null;
         setOrderId(id);
         setOrderRef(ref);
         trackFunnelStep("ORDER_PLACED", { orderReference: ref });
@@ -1207,16 +1221,6 @@ function CheckoutModal() {
         // in a way a stranger who arrived ten seconds ago has not. Recorded here rather than on
         // the confirmation page so it still holds if the customer navigates away mid-payment.
         recordOrderPlaced();
-        // Server-computed (BusinessHoursConfig, Africa/Nairobi) — see OrderDto.outsideHoursMessage
-        // on the backend. Shown right at order creation, not after payment succeeds: the customer
-        // is about to wait on an M-Pesa prompt either way, so they may as well know now that
-        // preparation itself won't start until the shop reopens, regardless of when payment lands.
-        if (order.outsideHoursMessage) {
-          toast.info("We're closed right now", {
-            description: order.outsideHoursMessage,
-            duration: 15000,
-          });
-        }
         if (etrRequested) {
           toast.success(`Your receipt, tax invoice and ETR will be emailed to ${documentsEmail.trim()} once we've uploaded your ETR.`);
           if (order.taxInvoiceUploadToken) {
@@ -1230,19 +1234,58 @@ function CheckoutModal() {
         setErrorMsg("Could not create order — please try again.");
         return;
       }
-      const init = await orderStore.startMpesaStk(id, phoneNormalized, paymentGateway);
+      // Never send the prompt for an amount other than the one on screen: if the store's order total differs, stop and ask.
+      const actual = placedOrderTotal.current;
+      if (actual != null && totalDiffers(total, actual) && agreedOrderTotal.current !== actual) {
+        setTotalMismatch({ shown: total, actual });
+        setPayState("idle");
+        return;
+      }
+      const init = await orderStore.startMpesaStk(id, phoneNormalized, paymentGateway, actual ?? total);
 
       if (!init.success) {
+        // The store refuses when its total is not the one shown ("... total for this order is KES 1,234.00, not ..."): nothing was sent.
+        const refused = /total for this order is KES\s*([\d,]+(?:\.\d+)?)/i.exec(init.message ?? "");
+        const refusedTotal = refused ? Number(refused[1].replace(/,/g, "")) : NaN;
+        if (Number.isFinite(refusedTotal) && refusedTotal > 0) {
+          placedOrderTotal.current = refusedTotal;
+          setTotalMismatch({ shown: total, actual: refusedTotal });
+          setPayState("idle");
+          return;
+        }
         setPayState("failed");
-        setErrorMsg(init.message ?? "Could not send the M-Pesa prompt. Please try again.");
+        const advice = mpesaFailureAdvice(init.message);
+        setErrorMsg(advice ?? init.message ?? "Could not send the M-Pesa prompt. Please try again.");
+        setErrorRaw(advice ? init.message ?? null : null);
         return;
       }
 
       enterWaiting(id, ref!);
     } catch (err) {
+      if (err instanceof ComboPriceChangedError) {
+        // Nothing was charged and no M-Pesa prompt was sent. Show the new figures and wait for the customer to agree.
+        setComboConflict(err.conflict);
+        setPayState("idle");
+        void refreshCart();
+        return;
+      }
       setPayState("failed");
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     }
+  }
+
+  function payNewTotal() {
+    if (!totalMismatch) return;
+    agreedOrderTotal.current = totalMismatch.actual;
+    setTotalMismatch(null);
+    void startPayment();
+  }
+
+  function agreeToNewComboPrice() {
+    if (!comboConflict) return;
+    agreedComboTotal.current = comboConflict.comboTotal;
+    setComboConflict(null);
+    void startPayment();
   }
 
   function enterWaiting(id: string, ref: string) {
@@ -1267,6 +1310,8 @@ function CheckoutModal() {
         settled = true;
         clearAllTimers();
         setPayState("success");
+        // The closed-hours sentence only exists once paid, so read it now (server-written).
+        void orderStore.getStatus(ref).then((r) => setOutsideHoursMessage(cleanOutsideHoursMessage(r.order?.outsideHoursMessage))).catch(() => {});
         clearCart();
         if (!isAuthenticated) {
           try {
@@ -1293,7 +1338,9 @@ function CheckoutModal() {
       if (res.status === "FAILED") {
         settled = true;
         clearAllTimers();
-        setErrorMsg(res.message ?? "Payment was not completed.");
+        const advice = mpesaFailureAdvice(res.message);
+        setErrorMsg(advice ?? res.message ?? "Payment was not completed.");
+        setErrorRaw(advice ? res.message ?? null : null);
         setPayState("failed");
         return true;
       }
@@ -1336,7 +1383,7 @@ function CheckoutModal() {
     const phoneNormalized = normalizePhone(phone);
     const init = await orderStore.startMpesaStk(orderId, phoneNormalized, paymentGateway);
     if (!init.success) {
-      toast.error(init.message ?? "Could not resend the prompt.");
+      toast.error(mpesaFailureAdvice(init.message) ?? init.message ?? "Could not resend the prompt.");
       setShowResend(true);
       return;
     }
@@ -1344,7 +1391,6 @@ function CheckoutModal() {
     timersRef.current.resend = setTimeout(() => setShowResend(true), RESEND_AFTER_MS);
   }
 
-  if (items.length === 0 && payState === "idle") return null;
 
   // UPFRONT TumaBoda: real quote gets added to the charge. POD: rider collects at the door, so
   // Moments never charges it here — deliberately zero regardless of quotePreview, matching the
@@ -1359,7 +1405,29 @@ function CheckoutModal() {
       : isHandDelivery && !qualifiesForFreeCbdDelivery
         ? cbdHandDeliveryFeeKes
         : 0;
-  const total = cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0);
+  const localTotal = cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0);
+  // The store's own final total for exactly this cart, delivery, promo and points (GET /api/v1/cart/totals). Used only while it matches what is on screen.
+  const totalsKey = [cartTotal, shippingFee, appliedPromo?.code ?? "", appliedRedemption?.points ?? 0, combos.length, items.length].join("|");
+  const [storeTotal, setStoreTotal] = useState<{ key: string; finalTotal: number } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const qs = new URLSearchParams();
+    if (appliedPromo?.code) qs.set("promoCode", appliedPromo.code);
+    if (appliedRedemption?.points) qs.set("redeemPoints", String(appliedRedemption.points));
+    if (shippingFee > 0) qs.set("deliveryFee", String(shippingFee));
+    const q = qs.toString();
+    void (async () => {
+      try {
+        const res = await apiFetch(`/api/v1/cart/totals${q ? `?${q}` : ""}`, { session: true, auth: true });
+        if (!res.ok) return;
+        const body = await res.json().catch(() => null);
+        const ft = body && body.finalTotal != null ? Number(body.finalTotal) : NaN;
+        if (!cancelled && Number.isFinite(ft) && ft > 0) setStoreTotal({ key: totalsKey, finalTotal: ft });
+      } catch { /* the total on screen stays as worked out here */ }
+    })();
+    return () => { cancelled = true; };
+  }, [totalsKey, appliedPromo?.code, appliedRedemption?.points, shippingFee]);
+  const total = storeTotal && storeTotal.key === totalsKey ? storeTotal.finalTotal : localTotal;
   const shippingLabel =
     fulfillment === "PICKUP"
       ? "Pickup at shop"
@@ -1395,6 +1463,8 @@ function CheckoutModal() {
   } as React.CSSProperties;
   const deliveryChoiceMade = fulfillment === "PICKUP" || wantsDelivery === true;
 
+  // After every hook (React needs the same hooks on every render).
+  if (items.length === 0 && combos.length === 0 && payState === "idle") return null;
   return (
     <div
       className="fixed inset-0 z-[100] flex flex-col bg-background"
@@ -1403,6 +1473,52 @@ function CheckoutModal() {
       aria-modal="true"
       aria-label="Checkout"
     >
+      {totalMismatch && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="total-mismatch-title" data-testid="total-mismatch">
+          <div className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
+            <h2 id="total-mismatch-title" className="font-display text-xl">The total is different</h2>
+            <p className="mt-2 text-sm text-muted-foreground">You were shown {fmt(totalMismatch.shown)}, but your order comes to {fmt(totalMismatch.actual)}. We have not sent anything to M-Pesa yet.</p>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
+              <button type="button" onClick={payNewTotal} className="flex-1 rounded-full px-5 py-3 text-sm font-semibold text-white" style={{ backgroundColor: BRAND }}>
+                Pay Ksh {Math.round(totalMismatch.actual).toLocaleString("en-KE")}
+              </button>
+              <button type="button" onClick={() => setTotalMismatch(null)} className="flex-1 rounded-full border border-border px-5 py-3 text-sm font-semibold">
+                Go back
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {comboConflict && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="combo-conflict-title">
+          <div className="w-full max-w-md rounded-2xl bg-background p-6 shadow-xl">
+            <h2 id="combo-conflict-title" className="font-display text-xl">The price of your combos changed</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{comboConflict.message}</p>
+            <ul className="mt-3 space-y-1 text-sm">
+              {comboConflict.groups.map((g) => (
+                <li key={g.groupId} className="flex justify-between gap-3">
+                  <span>{g.name}</span>
+                  {g.result && <span className="tabular-nums">{fmt(g.result.totalToPay)}</span>}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 flex justify-between border-t border-border pt-2 text-sm font-semibold">
+              <span>Combos now</span><span className="tabular-nums">{fmt(comboConflict.comboTotal)}</span>
+            </p>
+            {comboConflict.comboTotalShown != null && (
+              <p className="flex justify-between text-xs text-muted-foreground"><span>You were shown</span><span className="tabular-nums">{fmt(comboConflict.comboTotalShown)}</span></p>
+            )}
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
+              <button type="button" onClick={agreeToNewComboPrice} className="flex-1 rounded-full px-5 py-3 text-sm font-semibold text-white" style={{ backgroundColor: BRAND }}>
+                I agree, continue to pay
+              </button>
+              <button type="button" onClick={() => { setComboConflict(null); navigate("/cart"); }} className="flex-1 rounded-full border border-border px-5 py-3 text-sm font-semibold">
+                Back to cart
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <header
         className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-8"
@@ -1561,6 +1677,20 @@ function CheckoutModal() {
                         className={inputCls}
                       />
                     </div>
+                  </div>
+                ))}
+                {combos.map((g) => (
+                  <div key={g.id} className="rounded-xl border border-border bg-card p-4" data-testid="checkout-combo">
+                    <p className="text-xs font-semibold text-accent">Combo</p>
+                    <p className="font-display text-sm text-foreground">{g.name}</p>
+                    <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                      {g.lines.map((l) => (
+                        <li key={l.id}>
+                          {l.productName}
+                          {l.collectionName ? ` · ${l.collectionName}` : ""} · Qty: {l.quantity}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 ))}
               </div>
@@ -2468,13 +2598,13 @@ function CheckoutModal() {
                     required
                     value={tumabodaPhone}
                     onChange={(e) => setTumabodaPhone(e.target.value)}
-                    placeholder="0712 345 678"
+                    placeholder="0712 345 678 or 0112 345 678"
                     inputMode="tel"
                   />
                   <p className="mt-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs font-medium text-foreground/90">
                     This number will be given directly to TumaBoda, our delivery partner, so
-                    their rider can contact you about this delivery. It's collected separately
-                    from your M-Pesa number, which you'll enter at payment. See our{" "}
+                    their rider can contact you about this delivery. We'll
+                    also fill it in as your M-Pesa number at payment, where you can change it. See our{" "}
                     <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
                       Privacy Policy
                     </a>
@@ -2531,15 +2661,26 @@ function CheckoutModal() {
                   </div>
 
                   <div>
-                    <label className={labelCls}>Phone (M-Pesa)</label>
+                    <label className={labelCls} htmlFor="mpesa-phone">Phone (M-Pesa)</label>
                     <input
+                      id="mpesa-phone"
                       className={inputCls}
                       required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0712 345 678"
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        setPhoneError(false);
+                      }}
+                      placeholder="0712 345 678 or 0112 345 678"
                       inputMode="tel"
+                      aria-invalid={phoneError}
+                      aria-describedby={phoneError ? "mpesa-phone-error" : undefined}
                     />
+                    {phoneError && (
+                      <p id="mpesa-phone-error" role="alert" className="mt-1 text-xs font-medium text-destructive">
+                        Enter your full Safaricom number here, starting with 07 or 01, then tap Pay again.
+                      </p>
+                    )}
                     {tumabodaPhone.trim() && phone.trim() === tumabodaPhone.trim() && (
                       <p className="mt-1 text-xs text-muted-foreground">Same as your delivery contact number — edit if you'd like to pay from a different line.</p>
                     )}
@@ -2560,6 +2701,22 @@ function CheckoutModal() {
                             <span className="text-muted-foreground">× {it.quantity}</span>
                           </span>
                           <span className="tabular-nums">{fmt(it.lineTotal)}</span>
+                        </li>
+                      ))}
+                      {combos.map((g) => (
+                        <li key={g.id} data-testid="summary-combo">
+                          <div className="flex justify-between gap-3">
+                            <span className="text-foreground/90">Combo: {g.name}</span>
+                            {g.result && <span className="tabular-nums">{fmt(g.result.totalToPay)}</span>}
+                          </div>
+                          <ul className="mt-0.5 space-y-0.5 pl-3 text-xs text-muted-foreground">
+                            {g.lines.map((l) => (
+                              <li key={l.id}>
+                                {l.productName}
+                                {l.collectionName ? ` (${l.collectionName})` : ""} × {l.quantity}
+                              </li>
+                            ))}
+                          </ul>
                         </li>
                       ))}
                     </ul>
@@ -2686,12 +2843,14 @@ function CheckoutModal() {
                     type="button"
                     onClick={() => {
                       if (!isValidKenyanPhone(phone)) {
-                        toast.error("Enter a valid Safaricom number (07XXXXXXXX or +2547XXXXXXXX) — M-Pesa requires a Safaricom line");
+                        // Pay stays tappable so this is seen: the box sits above the order summary,
+                        // often off screen on a phone, and a greyed-out button explained nothing.
+                        setPhoneError(true);
+                        focusFirstError(["mpesa-phone"], { "mpesa-phone": "invalid" });
                         return;
                       }
                       startPayment();
                     }}
-                    disabled={!isValidKenyanPhone(phone)}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-4 text-base font-semibold text-white shadow-lg transition hover:opacity-90 disabled:opacity-60"
                     style={{ backgroundColor: BRAND }}
                   >
@@ -2760,6 +2919,9 @@ function CheckoutModal() {
                   subtitle="Redirecting to your confirmation…"
                 />
               )}
+              {payState === "success" && (
+                <OutsideHoursNotice message={outsideHoursMessage} className="mx-auto mb-4 max-w-md" />
+              )}
 
               {payState === "failed" && (
                 <div className="flex flex-col items-center py-6 text-center">
@@ -2770,6 +2932,11 @@ function CheckoutModal() {
                   <p className="mt-2 max-w-md text-sm text-muted-foreground">
                     {errorMsg ?? "Your M-Pesa payment was not completed."}
                   </p>
+                  {errorRaw && (
+                    <p className="mt-1 max-w-md text-xs text-muted-foreground/80">
+                      M-Pesa said: &ldquo;{errorRaw}&rdquo;
+                    </p>
+                  )}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button

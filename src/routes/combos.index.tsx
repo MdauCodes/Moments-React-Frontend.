@@ -1,0 +1,68 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { SiteLayout } from "@/components/SiteLayout";
+import { ComboListCard } from "@/components/combos/ComboListCard";
+import { comboApi } from "@/services/comboApi";
+import { COMBO_SIZES, SIZE_LABEL, filterByKind, filterBySize, kindCounts, kindFromKeywords, type ComboCard, type ComboSize } from "@/lib/combos";
+
+function CombosIndexPage() {
+  const [cards, setCards] = useState<ComboCard[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [kind, setKind] = useState<string | "ALL">("ALL");
+  const [searchParams] = useSearchParams();
+  const kindApplied = useRef(false);
+  const [size, setSize] = useState<ComboSize | "ALL">("ALL");
+
+  useEffect(() => {
+    document.title = "Combos · Moments Packaging";
+    comboApi.list().then(setCards).catch((e) => setError(e instanceof Error ? e.message : "Could not load combos."));
+  }, []);
+
+  const kinds = useMemo(() => kindCounts(cards ?? []), [cards]);
+  useEffect(() => {
+    if (kindApplied.current || !cards) return;
+    kindApplied.current = true;
+    setKind(kindFromKeywords(kinds.map((k) => k.kind), searchParams.get("kind")));
+  }, [cards, kinds, searchParams]);
+  const shown = useMemo(() => filterBySize(filterByKind(cards ?? [], kind), size), [cards, kind, size]);
+  const chip = (on: boolean) => `rounded-full border px-4 py-1.5 text-sm font-medium ${on ? "border-[#174d33] bg-[#174d33] text-white" : "border-[#cfe0d5] bg-white hover:bg-[#e8f1ea]"}`;
+
+  return (
+    <SiteLayout>
+      <section className="bg-[#e8f1ea]">
+        <div className="mx-auto max-w-7xl px-5 py-10 sm:py-14 lg:px-8">
+          <h1 className="font-display text-3xl font-semibold text-[#174d33] sm:text-4xl">Combos for your business</h1>
+          <p className="mt-2 max-w-xl text-[#3b4a40]">Ready-made packaging sets for your kind of business, at a saving.</p>
+        </div>
+      </section>
+      <section className="mx-auto max-w-7xl px-5 py-8 lg:px-8">
+        {cards && cards.length > 0 && (
+          <>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by kind of business">
+              <button type="button" aria-pressed={kind === "ALL"} onClick={() => setKind("ALL")} className={chip(kind === "ALL")}>All {cards.length}</button>
+              {kinds.map((k) => (
+                <button key={k.kind} type="button" aria-pressed={kind === k.kind} onClick={() => setKind(k.kind)} className={chip(kind === k.kind)}>{k.kind} {k.count}</button>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filter by size">
+              <span className="text-muted-foreground">Size</span>
+              {(["ALL", ...COMBO_SIZES] as const).map((s) => (
+                <button key={s} type="button" aria-pressed={size === s} onClick={() => setSize(s)} className={`rounded-full px-3 py-1 ${size === s ? "bg-[#e8f1ea] font-semibold text-[#1f6b45]" : "text-muted-foreground hover:bg-secondary"}`}>
+                  {s === "ALL" ? "Any size" : SIZE_LABEL[s]}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {error && <p className="mt-8 text-sm text-destructive">{error}</p>}
+        {!cards && !error && <p className="mt-8 text-sm text-muted-foreground">Loading combos…</p>}
+        {cards && shown.length === 0 && <p className="mt-8 text-sm text-muted-foreground">No combos here right now. Please check back soon.</p>}
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {shown.map((c) => <ComboListCard key={c.id} card={c} />)}
+        </div>
+      </section>
+    </SiteLayout>
+  );
+}
+
+export default CombosIndexPage;

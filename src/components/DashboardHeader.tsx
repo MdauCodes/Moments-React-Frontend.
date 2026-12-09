@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { SantaHat } from "@/components/christmas/SantaHat";
 import { Menu } from "lucide-react";
 import { useDashboardSidebar } from "@/components/DashboardLayout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -38,13 +39,18 @@ export function DashboardHeader() {
             <Menu className="h-5 w-5" />
           </button>
           <Link to="/" className="font-display text-lg font-semibold text-cream">
-            moments
+            <span className="relative inline-block">
+              moments
+              <SantaHat className="h-5" />
+            </span>
           </Link>
         </div>
         <div className="flex items-center gap-3">
           <span className="truncate text-xs font-medium text-cream/80 sm:text-sm">
             {greeting}
-            {user?.firstName && <span className="hidden min-[380px]:inline">{`, ${user.firstName}`}</span>}
+            {user?.firstName && (
+              <span className="hidden min-[380px]:inline">{`, ${user.firstName}`}</span>
+            )}
           </span>
           <Link
             to="/products"

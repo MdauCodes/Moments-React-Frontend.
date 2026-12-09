@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { BellRing } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -62,7 +63,7 @@ export function NewOrderAlertModal() {
               {newOrderAlerts.slice(0, 5).map((o) => (
                 <li key={o.id} className="rounded-md border bg-muted/50 p-3">
                   <div className="font-semibold text-foreground">
-                    {o.reference} · KES {o.total.toLocaleString()}
+                    {o.reference} · KES {o.total.toLocaleString()}<ComboOrderBadge items={o.items} />
                   </div>
                   <div className="text-muted-foreground">
                     {o.customerName}
