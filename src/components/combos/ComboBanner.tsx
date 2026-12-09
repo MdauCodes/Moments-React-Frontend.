@@ -198,9 +198,12 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       className={`flex min-w-0 flex-col gap-3 ${center ? "items-center text-center" : "items-start"} ${wide ? "w-[34%] shrink-0 p-6 lg:p-8" : "p-5 pb-3"}`}
       style={t.shade ? { backgroundImage: `linear-gradient(${t.shade}, ${t.shade})` } : undefined}
     >
-      <span className="relative inline-block py-1 pl-3 pr-5 text-sm font-bold" style={{ background: t.badgeBg, color: t.badgeText, fontSize: t.badgePx, clipPath: "polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%)" }} data-testid="banner-badge">
-        {ribbon}
-      </span>
+      <div className={`flex flex-wrap items-center gap-2 ${center ? "justify-center" : ""}`}>
+        <span className="relative inline-block py-1 pl-3 pr-5 text-sm font-bold" style={{ background: t.badgeBg, color: t.badgeText, fontSize: t.badgePx, clipPath: "polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%)" }} data-testid="banner-badge">
+          {ribbon}
+        </span>
+        <NewPill since={c.newSince} />
+      </div>
       <div className={`flex min-w-0 items-center gap-3 ${center ? "justify-center" : ""}`}>
         {wide && (c.pictureUrl || inside.length > 0) && (
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl" data-testid="banner-picture">
@@ -318,7 +321,6 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       className={`relative overflow-hidden rounded-3xl shadow-[0_18px_40px_-18px_oklch(0.2_0.03_60/0.55)] ${wide ? "flex items-stretch" : "flex flex-col"} ${className}`}
       style={{ background: t.background, color: t.headline, fontFamily: t.bodyFont }}
     >
-      <NewPill since={c.newSince} className="absolute right-3 top-3 z-10" />
       {words}
       {inside.length > 0 || wide ? rail : null}
       {wide && <div className="flex shrink-0 py-6 pl-3 pr-6">{box}</div>}
