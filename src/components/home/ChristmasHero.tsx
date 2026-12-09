@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import combos640 from "@/assets/christmas/hero-combos-640.webp";
@@ -143,8 +144,15 @@ export function ChristmasHero() {
                 alt=""
                 loading={i === 0 ? "eager" : "lazy"}
                 fetchPriority={i === 0 ? "high" : "auto"}
-                style={{ objectPosition: s.pos }}
-                className="absolute inset-y-0 right-0 h-full w-[45%] object-cover [mask-image:linear-gradient(to_right,transparent,#000_45%)] md:w-[46%]"
+                style={{
+                  objectPosition: s.pos,
+                  // Soft left AND bottom edges, so the picture melts into the green with no hard line.
+                  maskImage: "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
+                  WebkitMaskImage: "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
+                  maskComposite: "intersect",
+                  WebkitMaskComposite: "source-in",
+                }}
+                className="absolute inset-y-0 right-0 h-full w-[45%] object-cover md:w-[46%]"
               />
               <div className="relative z-10 flex h-full w-[58%] flex-col justify-center px-4 md:w-[54%] md:px-0">
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e8c878] md:text-xs">{s.kicker}</p>
@@ -155,9 +163,10 @@ export function ChristmasHero() {
                 <div className="mt-3 flex flex-col items-start gap-2 md:mt-4 md:flex-row md:items-center md:gap-5">
                   <Link
                     to={s.to}
-                    className="inline-flex h-9 w-fit items-center whitespace-nowrap rounded-full bg-[#e8c878] px-5 text-sm font-semibold text-[#173023] hover:brightness-105"
+                    className="inline-flex h-10 w-fit items-center gap-2 whitespace-nowrap rounded-full bg-[#e8c878] px-6 text-sm font-semibold tracking-wide text-[#173023] shadow-sm hover:brightness-105 md:h-12 md:px-8 md:text-base"
                   >
                     {s.cta}
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </Link>
                   <Link to={s.linkTo} className="text-xs text-white/80 underline underline-offset-2 md:text-sm">
                     {s.link}
@@ -167,7 +176,7 @@ export function ChristmasHero() {
             </div>
           );
         })}
-        <div className="flex gap-4 overflow-x-auto px-4 pb-2 pt-1 md:px-0 [scrollbar-width:none]">
+        <div className="flex gap-4 overflow-x-auto px-4 pb-2 pt-1 md:gap-8 md:px-0 md:pb-4 md:pt-2 [scrollbar-width:none]">
           {SLIDES.map((s, i) => (
             <button
               key={s.label}
@@ -175,7 +184,7 @@ export function ChristmasHero() {
               aria-label={`Show ${s.label} offer`}
               aria-current={i === index}
               onClick={() => go(i)}
-              className={`flex h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-xs ${
+              className={`flex h-[44px] shrink-0 items-center gap-2 whitespace-nowrap text-xs md:h-[92px] md:gap-3 md:text-base ${
                 i === index ? "font-semibold text-white" : "text-white/70"
               }`}
             >
@@ -184,7 +193,7 @@ export function ChristmasHero() {
                 alt=""
                 loading="lazy"
                 style={{ objectPosition: "50% 0%" }}
-                className={`h-8 w-8 rounded-full object-cover ${i === index ? "ring-2 ring-[#e8c878]" : ""}`}
+                className={`h-8 w-8 rounded-full object-cover md:h-20 md:w-20 ${i === index ? "ring-2 ring-[#e8c878] md:ring-[3px]" : ""}`}
               />
               {s.label}
             </button>
