@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { ChristmasBar } from "@/components/christmas/ChristmasBar";
+import { SantaHat } from "@/components/christmas/SantaHat";
 import { Link, Navigate } from "react-router-dom";
 import { ClipboardList, FileText, Home, LayoutGrid, Store, Users } from "lucide-react";
 
@@ -140,21 +142,24 @@ function PortalFrame({
         <header style={{ background: brand, color: ink }}>
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-3.5">
             <div className="flex items-center gap-3">
-              {restaurant.brandLogoUrl ? (
-                <img
-                  src={restaurant.brandLogoUrl}
-                  alt=""
-                  className="h-9 w-9 shrink-0 rounded-[9px] bg-white object-contain"
-                />
-              ) : (
-                <div
-                  aria-hidden="true"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] text-sm font-bold"
-                  style={{ background: c.gold, color: c.ink }}
-                >
-                  {badgeLetters(restaurant.businessName, restaurant.restaurantCode)}
-                </div>
-              )}
+              <span className="relative inline-block shrink-0">
+                {restaurant.brandLogoUrl ? (
+                  <img
+                    src={restaurant.brandLogoUrl}
+                    alt=""
+                    className="h-9 w-9 shrink-0 rounded-[9px] bg-white object-contain"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] text-sm font-bold"
+                    style={{ background: c.gold, color: c.ink }}
+                  >
+                    {badgeLetters(restaurant.businessName, restaurant.restaurantCode)}
+                  </div>
+                )}
+                <SantaHat className="h-5" />
+              </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-bold">
                   {restaurant.businessName}
@@ -220,6 +225,7 @@ function PortalFrame({
             )}
           </div>
         </header>
+        <ChristmasBar />
         <main
           className={`mx-auto w-full max-w-5xl flex-1 px-4 py-5 ${inSetup ? "" : "pb-24 sm:pb-8"}`}
         >

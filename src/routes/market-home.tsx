@@ -1,4 +1,5 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import { HomeCombos } from "@/components/combos/HomeCombos";
 import { ChristmasHero, ChristmasHeroFade } from "@/components/home/ChristmasHero";
-import { isChristmasSeason } from "@/lib/season";
+import { useChristmas } from "@/hooks/useChristmas";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { PageProgressBar } from "@/components/PageProgressBar";
@@ -185,13 +186,16 @@ function MarketHeader() {
           aria-label="Moments Packaging Kenya — Home"
           className="flex shrink-0 items-center"
         >
-          <img
-            src={logoUrl}
-            alt="Moments Packaging Kenya logo"
-            width={160}
-            height={40}
-            className="h-8 w-auto sm:h-9"
-          />
+          <span className="relative inline-block">
+            <img
+              src={logoUrl}
+              alt="Moments Packaging Kenya logo"
+              width={160}
+              height={40}
+              className="h-8 w-auto sm:h-9"
+            />
+            <SantaHat />
+          </span>
         </Link>
         <div className="hidden min-w-0 flex-1 md:block">{searchBox}</div>
         <nav
@@ -943,8 +947,7 @@ function AboutBlurb() {
 function MarketHomePage() {
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const onConfigure: Configure = (p) => setConfiguring(p);
-  const [homeParams] = useSearchParams();
-  const xmas = homeParams.get("xmas") === "1" || isChristmasSeason();
+  const xmas = useChristmas();
 
   const deals = useProducts(api.getDeals);
   const trending = useProducts(api.getRecommended);

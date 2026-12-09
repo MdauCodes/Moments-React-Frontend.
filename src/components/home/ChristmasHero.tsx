@@ -8,7 +8,7 @@ import drinks from "@/assets/christmas/trade-drinks-baking-560.webp";
 import shops from "@/assets/christmas/trade-shops-farms-560.webp";
 import hotels from "@/assets/christmas/trade-hotels-delivery-560.webp";
 
-interface Slide {
+export interface Slide {
   label: string;
   kicker: string;
   title: string;
@@ -22,7 +22,7 @@ interface Slide {
 
 const TRADE_DESC = "Ready-made packaging combos for your trade, at a saving.";
 
-const SLIDES: Slide[] = [
+export const SLIDES: Slide[] = [
   {
     label: "Christmas",
     kicker: "Christmas combos · until 6 Jan",
@@ -114,57 +114,60 @@ export function ChristmasHero() {
       }}
     >
       <div className="mx-auto max-w-7xl lg:px-8">
-        {SLIDES.map((s, i) => {
-          const active = i === index;
-          return (
-            <div
-              key={s.label}
-              role="group"
-              aria-roledescription="slide"
-              aria-label={`${i + 1} of ${SLIDES.length}`}
-              aria-hidden={!active}
-              className={`${active ? "block" : "hidden"} relative h-[200px] overflow-hidden md:h-[260px]`}
-            >
-              <img
-                src={s.src}
-                srcSet={s.srcSet}
-                sizes="(min-width: 768px) 46vw, 45vw"
-                alt=""
-                loading={i === 0 ? "eager" : "lazy"}
-                fetchPriority={i === 0 ? "high" : "auto"}
-                style={{
-                  objectPosition: s.pos,
-                  // Soft left AND bottom edges, so the picture melts into the green with no hard line.
-                  maskImage:
-                    "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
-                  WebkitMaskImage:
-                    "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
-                  maskComposite: "intersect",
-                  WebkitMaskComposite: "source-in",
-                }}
-                className="absolute inset-y-0 right-0 h-full w-[45%] object-cover md:w-[46%]"
-              />
-              <div className="relative z-10 flex h-full w-[58%] flex-col justify-center px-4 md:w-[54%] md:px-0">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e8c878] md:text-xs">
-                  {s.kicker}
-                </p>
-                <h2 className="font-display mt-1 line-clamp-2 text-[19px] font-semibold leading-tight text-white md:text-[32px]">
-                  {s.title}
-                </h2>
-                <p className="mt-2 hidden text-base text-white/80 md:block">{s.desc}</p>
-                <div className="mt-3 flex flex-col items-start gap-2 md:mt-4 md:flex-row md:items-center md:gap-5">
-                  <Link
-                    to={s.to}
-                    className="inline-flex h-10 w-fit items-center gap-2 whitespace-nowrap rounded-full bg-[#e8c878] px-6 text-sm font-semibold tracking-wide text-[#173023] shadow-sm hover:brightness-105 md:h-12 md:px-8 md:text-base"
-                  >
-                    {s.cta}
-                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </Link>
+        <div className="relative h-[200px] overflow-hidden md:h-[260px]">
+          {SLIDES.map((s, i) => {
+            const active = i === index;
+            return (
+              <div
+                key={s.label}
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${i + 1} of ${SLIDES.length}`}
+                aria-hidden={!active}
+                className={`absolute inset-0 overflow-hidden transition-opacity duration-[900ms] ease-in-out ${active ? "opacity-100" : "pointer-events-none opacity-0"}`}
+              >
+                <img
+                  src={s.src}
+                  srcSet={s.srcSet}
+                  sizes="(min-width: 768px) 46vw, 45vw"
+                  alt=""
+                  loading={i === 0 ? "eager" : "lazy"}
+                  fetchPriority={i === 0 ? "high" : "auto"}
+                  style={{
+                    objectPosition: s.pos,
+                    // Soft left AND bottom edges, so the picture melts into the green with no hard line.
+                    maskImage:
+                      "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
+                    WebkitMaskImage:
+                      "linear-gradient(to right, transparent, #000 45%), linear-gradient(to bottom, #000 62%, transparent)",
+                    maskComposite: "intersect",
+                    WebkitMaskComposite: "source-in",
+                  }}
+                  className={`absolute inset-y-0 right-0 h-full w-[45%] object-cover md:w-[46%] motion-safe:transition-transform motion-safe:ease-linear ${active ? "motion-safe:scale-[1.06] motion-safe:duration-[7000ms]" : "scale-100 motion-safe:duration-[900ms]"}`}
+                />
+                <div className="relative z-10 flex h-full w-[58%] flex-col justify-center px-4 md:w-[54%] md:px-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e8c878] md:text-xs">
+                    {s.kicker}
+                  </p>
+                  <h2 className="font-display mt-1 line-clamp-2 text-[19px] font-semibold leading-tight text-white md:text-[32px]">
+                    {s.title}
+                  </h2>
+                  <p className="mt-2 hidden text-base text-white/80 md:block">{s.desc}</p>
+                  <div className="mt-3 flex flex-col items-start gap-2 md:mt-4 md:flex-row md:items-center md:gap-5">
+                    <Link
+                      to={s.to}
+                      tabIndex={active ? 0 : -1}
+                      className="inline-flex h-10 w-fit items-center gap-2 whitespace-nowrap rounded-full bg-[#e8c878] px-6 text-sm font-semibold tracking-wide text-[#173023] shadow-sm hover:brightness-105 md:h-12 md:px-8 md:text-base"
+                    >
+                      {s.cta}
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </Link>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
         <div className="flex gap-4 overflow-x-auto px-4 pb-2 pt-1 md:gap-8 md:px-0 md:pb-4 md:pt-2 [scrollbar-width:none]">
           {SLIDES.map((s, i) => (
             <button

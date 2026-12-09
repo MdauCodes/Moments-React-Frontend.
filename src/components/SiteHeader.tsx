@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 
+import { SantaHat } from "@/components/christmas/SantaHat";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Menu, X, ChevronDown, Search, ShoppingCart, User, HelpCircle } from "lucide-react";
 import logoUrl from "@/assets/moments_logo_without_background.png";
@@ -62,15 +63,17 @@ export function SiteHeader() {
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([api.getSegments(), api.getCategories(), api.getSubcategories()]).then(
-      ([segs, cats, subs]) => {
+    void Promise.all([api.getSegments(), api.getCategories(), api.getSubcategories()])
+      .then(([segs, cats, subs]) => {
         if (cancelled) return;
         setSegments(segs);
         setTaxCategories(cats);
         setSubcategories(subs);
-      },
-    ).catch(() => undefined);
-    return () => { cancelled = true; };
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const accountRef = useRef<HTMLDivElement>(null);
@@ -129,7 +132,10 @@ export function SiteHeader() {
     let rafId: number | null = null;
     const sync = () => {
       rafId = null;
-      document.documentElement.style.setProperty(HEADER_BOTTOM_VAR, `${el.getBoundingClientRect().bottom}px`);
+      document.documentElement.style.setProperty(
+        HEADER_BOTTOM_VAR,
+        `${el.getBoundingClientRect().bottom}px`,
+      );
     };
     const scheduleSync = () => {
       if (rafId != null) return;
@@ -165,14 +171,21 @@ export function SiteHeader() {
         style={{ top: "var(--launch-banner-h, 0px)" }}
       >
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-5 py-4 lg:gap-5 lg:px-8">
-          <Link to="/" className="group flex shrink-0 items-center" aria-label="Moments Packaging Kenya — Home">
-            <img
-              src={logoUrl}
-              alt="Moments Packaging Kenya logo"
-              width={160}
-              height={40}
-              className="h-9 w-auto sm:h-10 lg:h-11"
-            />
+          <Link
+            to="/"
+            className="group flex shrink-0 items-center"
+            aria-label="Moments Packaging Kenya — Home"
+          >
+            <span className="relative inline-block">
+              <img
+                src={logoUrl}
+                alt="Moments Packaging Kenya logo"
+                width={160}
+                height={40}
+                className="h-9 w-auto sm:h-10 lg:h-11"
+              />
+              <SantaHat className="h-[58%]" />
+            </span>
           </Link>
 
           {/* Desktop search bar (lg+). Acts as a trigger for the overlay. */}
@@ -205,20 +218,24 @@ export function SiteHeader() {
                     ? "text-forest hover:bg-forest/10"
                     : "text-foreground/80 hover:bg-secondary hover:text-foreground"
                 }`}
-               
               >
                 {n.label}
               </Link>
             ))}
 
             <div className="ml-2 flex items-center gap-1">
-              <Link to="/faq" className={`${LABELLED_ICON} text-foreground/80 hover:bg-secondary hover:text-foreground`}>
+              <Link
+                to="/faq"
+                className={`${LABELLED_ICON} text-foreground/80 hover:bg-secondary hover:text-foreground`}
+              >
                 <HelpCircle className="h-5 w-5" />
                 Help
               </Link>
               <Link
                 to="/cart"
-                aria-label={itemCount > 0 ? `Cart, ${itemCount} item${itemCount === 1 ? "" : "s"}` : "Cart"}
+                aria-label={
+                  itemCount > 0 ? `Cart, ${itemCount} item${itemCount === 1 ? "" : "s"}` : "Cart"
+                }
                 className={`${LABELLED_ICON} relative transition-transform duration-500 ${
                   itemCount > 0
                     ? "bg-primary/10 text-primary hover:bg-primary/15"
@@ -231,7 +248,9 @@ export function SiteHeader() {
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none absolute inset-[-14px] rounded-full transition-opacity duration-500 ${
-                    cartBump ? "opacity-100 ring-4 ring-accent/40" : "opacity-0 ring-4 ring-transparent"
+                    cartBump
+                      ? "opacity-100 ring-4 ring-accent/40"
+                      : "opacity-0 ring-4 ring-transparent"
                   }`}
                 />
                 <span className="relative">
@@ -267,11 +286,17 @@ export function SiteHeader() {
                         Hi {user?.firstName ?? "there"}
                       </div>
                       <Link
-                        to={user?.accountType === "BUSINESS" ? "/account/business" : "/account/merchant"}
+                        to={
+                          user?.accountType === "BUSINESS"
+                            ? "/account/business"
+                            : "/account/merchant"
+                        }
                         onClick={() => setAccountOpen(false)}
                         className="block px-4 py-2.5 text-sm text-foreground/80 hover:bg-secondary hover:text-foreground"
                       >
-                        {user?.accountType === "BUSINESS" ? "Business Dashboard" : "Rewards Dashboard"}
+                        {user?.accountType === "BUSINESS"
+                          ? "Business Dashboard"
+                          : "Rewards Dashboard"}
                       </Link>
                       <Link
                         to="/account/orders"
@@ -326,15 +351,21 @@ export function SiteHeader() {
             </button>
             <Link
               to="/cart"
-              aria-label={itemCount > 0 ? `Cart, ${itemCount} item${itemCount === 1 ? "" : "s"}` : "Cart"}
+              aria-label={
+                itemCount > 0 ? `Cart, ${itemCount} item${itemCount === 1 ? "" : "s"}` : "Cart"
+              }
               className={`${LABELLED_ICON} relative transition-transform duration-500 ${
-                itemCount > 0 ? "bg-primary/10 text-primary" : "text-foreground/80 hover:bg-secondary"
+                itemCount > 0
+                  ? "bg-primary/10 text-primary"
+                  : "text-foreground/80 hover:bg-secondary"
               } ${cartBump ? "scale-110" : "scale-100"}`}
             >
               <span
                 aria-hidden="true"
                 className={`pointer-events-none absolute inset-[-10px] rounded-full transition-opacity duration-500 ${
-                  cartBump ? "opacity-100 ring-4 ring-accent/40" : "opacity-0 ring-4 ring-transparent"
+                  cartBump
+                    ? "opacity-100 ring-4 ring-accent/40"
+                    : "opacity-0 ring-4 ring-transparent"
                 }`}
               />
               <span className="relative">
@@ -378,7 +409,9 @@ export function SiteHeader() {
                     className="inline-flex h-10 items-center gap-1 rounded-md px-3 text-sm font-medium text-foreground/70 hover:bg-secondary"
                   >
                     {mobileShopOpen ? "Hide categories" : "Categories"}
-                    <ChevronDown className={`h-4 w-4 transition-transform ${mobileShopOpen ? "rotate-180" : ""}`} />
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform ${mobileShopOpen ? "rotate-180" : ""}`}
+                    />
                   </button>
                 </div>
                 {mobileShopOpen && (
@@ -390,64 +423,70 @@ export function SiteHeader() {
                     >
                       All products
                     </Link>
-                    {segments.length > 0 ? (
-                      // Same drill-in-place accordion as the products page's
-                      // "Browse by category" panel: tap a segment to expand its
-                      // categories/subcategories right below it, tap a
-                      // subcategory to navigate there and close the menu.
-                      segments.map((seg) => {
-                        const segCategories = taxCategories.filter((c) => c.segmentId === seg.id);
-                        const isSegOpen = mobileOpenSegmentId === seg.id;
-                        return (
-                          <div key={seg.id}>
-                            <button
-                              type="button"
-                              onClick={() => setMobileOpenSegmentId((prev) => (prev === seg.id ? null : seg.id))}
-                              className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-left text-sm text-foreground/70 hover:bg-secondary"
-                            >
-                              {seg.name}
-                              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${isSegOpen ? "rotate-180" : ""}`} />
-                            </button>
-                            {isSegOpen && segCategories.length > 0 && (
-                              <div className="ml-3 border-l border-border pl-3">
-                                {segCategories.map((cat) => {
-                                  const catSubs = subcategories.filter((s) => s.categoryId === cat.id);
-                                  if (catSubs.length === 0) return null;
-                                  return (
-                                    <div key={cat.id} className="py-1">
-                                      <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground/50">
-                                        {cat.name}
-                                      </p>
-                                      {catSubs.map((sub) => (
-                                        <Link
-                                          key={sub.id}
-                                          to={`/products?subcategoryId=${sub.id}`}
-                                          onClick={() => setOpen(false)}
-                                          className="block rounded-md px-3 py-2 text-sm text-foreground/70 hover:bg-secondary"
-                                        >
-                                          {sub.name}
-                                        </Link>
-                                      ))}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })
-                    ) : (
-                      categories.map((c) => (
-                        <Link
-                          key={c.slug}
-                          to={`/products?category=${c.slug}`}
-                          onClick={() => setOpen(false)}
-                          className="block rounded-md px-3 py-2.5 text-sm text-foreground/70 hover:bg-secondary"
-                        >
-                          {c.name}
-                        </Link>
-                      ))
-                    )}
+                    {segments.length > 0
+                      ? // Same drill-in-place accordion as the products page's
+                        // "Browse by category" panel: tap a segment to expand its
+                        // categories/subcategories right below it, tap a
+                        // subcategory to navigate there and close the menu.
+                        segments.map((seg) => {
+                          const segCategories = taxCategories.filter((c) => c.segmentId === seg.id);
+                          const isSegOpen = mobileOpenSegmentId === seg.id;
+                          return (
+                            <div key={seg.id}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMobileOpenSegmentId((prev) =>
+                                    prev === seg.id ? null : seg.id,
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-left text-sm text-foreground/70 hover:bg-secondary"
+                              >
+                                {seg.name}
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${isSegOpen ? "rotate-180" : ""}`}
+                                />
+                              </button>
+                              {isSegOpen && segCategories.length > 0 && (
+                                <div className="ml-3 border-l border-border pl-3">
+                                  {segCategories.map((cat) => {
+                                    const catSubs = subcategories.filter(
+                                      (s) => s.categoryId === cat.id,
+                                    );
+                                    if (catSubs.length === 0) return null;
+                                    return (
+                                      <div key={cat.id} className="py-1">
+                                        <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground/50">
+                                          {cat.name}
+                                        </p>
+                                        {catSubs.map((sub) => (
+                                          <Link
+                                            key={sub.id}
+                                            to={`/products?subcategoryId=${sub.id}`}
+                                            onClick={() => setOpen(false)}
+                                            className="block rounded-md px-3 py-2 text-sm text-foreground/70 hover:bg-secondary"
+                                          >
+                                            {sub.name}
+                                          </Link>
+                                        ))}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      : categories.map((c) => (
+                          <Link
+                            key={c.slug}
+                            to={`/products?category=${c.slug}`}
+                            onClick={() => setOpen(false)}
+                            className="block rounded-md px-3 py-2.5 text-sm text-foreground/70 hover:bg-secondary"
+                          >
+                            {c.name}
+                          </Link>
+                        ))}
                   </div>
                 )}
               </div>
@@ -474,9 +513,13 @@ export function SiteHeader() {
 
               {isAuthenticated ? (
                 <div className="mt-2 border-t border-border pt-2">
-                  <p className="px-3 py-1.5 text-xs text-muted-foreground">Hi {user?.firstName ?? "there"}</p>
+                  <p className="px-3 py-1.5 text-xs text-muted-foreground">
+                    Hi {user?.firstName ?? "there"}
+                  </p>
                   <Link
-                    to={user?.accountType === "BUSINESS" ? "/account/business" : "/account/merchant"}
+                    to={
+                      user?.accountType === "BUSINESS" ? "/account/business" : "/account/merchant"
+                    }
                     onClick={() => setOpen(false)}
                     className="block rounded-md px-3 py-2.5 text-sm text-foreground/80 hover:bg-secondary"
                   >
@@ -532,7 +575,11 @@ export function SiteHeader() {
         )}
       </header>
 
-      <SearchCommand open={searchOpen} onClose={() => setSearchOpen(false)} initialQuery={searchSeed} />
+      <SearchCommand
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        initialQuery={searchSeed}
+      />
     </>
   );
 }

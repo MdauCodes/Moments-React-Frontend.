@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 
+import { ChristmasBar } from "@/components/christmas/ChristmasBar";
+import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useState } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
@@ -26,7 +28,18 @@ import { getStockInfo } from "@/lib/stock";
 import { ShopMegaMenu } from "@/components/ShopMegaMenu";
 import { CartAddedSheet } from "@/components/CartAddedSheet";
 import { imageForSegment, altForSegment } from "@/lib/segmentImages";
-import { ArrowRight, Search, ShoppingBag, ChevronRight, Briefcase, Gift, Tag, Sparkles, Flame, MessageSquareText } from "lucide-react";
+import {
+  ArrowRight,
+  Search,
+  ShoppingBag,
+  ChevronRight,
+  Briefcase,
+  Gift,
+  Tag,
+  Sparkles,
+  Flame,
+  MessageSquareText,
+} from "lucide-react";
 import { PaperTexture, CornerLines, SignatureDivider } from "@/components/BrandDecor";
 import { api, type Segment } from "@/services/api";
 import type { Product, Industry } from "@/data/products";
@@ -50,8 +63,6 @@ const siteLd = {
     "query-input": "required name=search_term_string",
   },
 };
-
-
 
 const ANNOUNCE_ITEMS = [
   "1,000 Reward Coupons free on signup",
@@ -101,14 +112,21 @@ function HomeNav() {
       style={{ background: "color-mix(in oklab, var(--forest) 94%, black)" }}
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3 lg:px-8">
-        <Link to="/" aria-label="Moments Packaging Kenya — Home" className="flex shrink-0 items-center">
-          <img
-            src={logoUrl}
-            alt="Moments Packaging Kenya logo"
-            width={160}
-            height={40}
-            className="h-9 w-auto sm:h-10 lg:h-11"
-          />
+        <Link
+          to="/"
+          aria-label="Moments Packaging Kenya — Home"
+          className="flex shrink-0 items-center"
+        >
+          <span className="relative inline-block">
+            <img
+              src={logoUrl}
+              alt="Moments Packaging Kenya logo"
+              width={160}
+              height={40}
+              className="h-9 w-auto sm:h-10 lg:h-11"
+            />
+            <SantaHat />
+          </span>
         </Link>
         <div className="hidden md:flex items-center gap-8 text-sm font-medium text-white">
           <Link to="/discover" className="hover:opacity-80">
@@ -153,7 +171,9 @@ function HomeNav() {
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute inset-[-14px] rounded-full transition-opacity duration-500 ${
-                cartBump ? "opacity-100 ring-4 ring-[#e8c87880]" : "opacity-0 ring-4 ring-transparent"
+                cartBump
+                  ? "opacity-100 ring-4 ring-[#e8c87880]"
+                  : "opacity-0 ring-4 ring-transparent"
               }`}
             />
             <ShoppingBag className="h-5 w-5" />
@@ -182,7 +202,9 @@ function HomeNav() {
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   useEffect(() => {
     const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -476,7 +498,10 @@ function Hero() {
               clipped at both edges once the reward-focused copy got longer than the old
               short delivery-info items, since it never had anywhere to scroll to. */}
           <div className="overflow-hidden" style={{ padding: "8px 0" }}>
-            <div className="mpk-marquee-track flex" style={{ gap: "22px", width: "max-content", whiteSpace: "nowrap" }}>
+            <div
+              className="mpk-marquee-track flex"
+              style={{ gap: "22px", width: "max-content", whiteSpace: "nowrap" }}
+            >
               {[...ANNOUNCE_ITEMS, ...ANNOUNCE_ITEMS].map((item, idx) => (
                 <span key={`${item}-${idx}`} className="flex items-center" style={{ gap: "22px" }}>
                   <span
@@ -491,7 +516,12 @@ function Hero() {
                   </span>
                   <span
                     className="inline-block rounded-full"
-                    style={{ width: "3px", height: "3px", background: "var(--accent)", opacity: 0.85 }}
+                    style={{
+                      width: "3px",
+                      height: "3px",
+                      background: "var(--accent)",
+                      opacity: 0.85,
+                    }}
                   />
                 </span>
               ))}
@@ -502,7 +532,10 @@ function Hero() {
         {/* Hero text content */}
         {/* On mobile: relative flow so section grows to fit all content.
             On desktop: absolute centered left column. */}
-        <div className="relative md:absolute md:inset-0 mx-auto max-w-7xl px-5 lg:px-8" style={{ zIndex: 4 }}>
+        <div
+          className="relative md:absolute md:inset-0 mx-auto max-w-7xl px-5 lg:px-8"
+          style={{ zIndex: 4 }}
+        >
           <div
             /* Desktop padding is asymmetric on purpose: this column is vertically centred in the
                section, so the padding is what holds it clear of the two things overlaid on that
@@ -559,8 +592,8 @@ function Hero() {
                 margin: "14px 0 18px",
               }}
             >
-              Cups, containers, bags, labels and more — order online, pay with M-Pesa. Same-day delivery in
-              Nairobi, 3 days countrywide.
+              Cups, containers, bags, labels and more — order online, pay with M-Pesa. Same-day
+              delivery in Nairobi, 3 days countrywide.
             </p>
 
             {/* Two calls to action, deliberately equal in weight: the visitor either knows what
@@ -604,7 +637,6 @@ function Hero() {
               </button>
             </div>
 
-
             <div
               className="mt-4 inline-flex items-center"
               style={{
@@ -621,7 +653,14 @@ function Hero() {
                 className="inline-block rounded-full"
                 style={{ width: "6px", height: "6px", background: "#00A651" }}
               />
-              <span style={{ fontSize: "calc(11px * var(--a11y-font-scale))", color: "rgba(255,255,255,0.92)" }}>M-Pesa accepted at checkout</span>
+              <span
+                style={{
+                  fontSize: "calc(11px * var(--a11y-font-scale))",
+                  color: "rgba(255,255,255,0.92)",
+                }}
+              >
+                M-Pesa accepted at checkout
+              </span>
             </div>
           </div>
         </div>
@@ -653,12 +692,25 @@ function TrustBar() {
           <div
             key={s.num + s.label}
             className="text-center flex-1"
-            style={{ borderRight: i < TRUST_STATS.length - 1 ? "1px solid rgba(255,255,255,0.07)" : "none" }}
+            style={{
+              borderRight: i < TRUST_STATS.length - 1 ? "1px solid rgba(255,255,255,0.07)" : "none",
+            }}
           >
-            <div className="font-display" style={{ fontSize: "calc(27px * var(--a11y-font-scale))", color: "var(--accent)" }}>
+            <div
+              className="font-display"
+              style={{ fontSize: "calc(27px * var(--a11y-font-scale))", color: "var(--accent)" }}
+            >
               {s.num}
             </div>
-            <div style={{ fontSize: "calc(13px * var(--a11y-font-scale))", color: "rgba(255,255,255,0.82)", marginTop: "4px" }}>{s.label}</div>
+            <div
+              style={{
+                fontSize: "calc(13px * var(--a11y-font-scale))",
+                color: "rgba(255,255,255,0.82)",
+                marginTop: "4px",
+              }}
+            >
+              {s.label}
+            </div>
           </div>
         ))}
       </div>
@@ -673,10 +725,21 @@ function TrustBar() {
               borderBottom: i < arr.length - 2 ? "1px solid rgba(255,255,255,0.06)" : "none",
             }}
           >
-            <div className="font-display" style={{ fontSize: "calc(20px * var(--a11y-font-scale))", color: "var(--accent)" }}>
+            <div
+              className="font-display"
+              style={{ fontSize: "calc(20px * var(--a11y-font-scale))", color: "var(--accent)" }}
+            >
               {s.num}
             </div>
-            <div style={{ fontSize: "calc(12px * var(--a11y-font-scale))", color: "rgba(255,255,255,0.82)", marginTop: "4px" }}>{s.label}</div>
+            <div
+              style={{
+                fontSize: "calc(12px * var(--a11y-font-scale))",
+                color: "rgba(255,255,255,0.82)",
+                marginTop: "4px",
+              }}
+            >
+              {s.label}
+            </div>
           </div>
         ))}
       </div>
@@ -693,7 +756,9 @@ function CategoryRow() {
     void api.getIndustries().then((data) => {
       if (!cancelled) setIndustries(filterVisibleIndustries(data));
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (industries.length === 0) return null;
@@ -723,10 +788,21 @@ function CategoryRow() {
                   background: "color-mix(in oklab, var(--accent) 10%, transparent)",
                 }}
               >
-                <ind.icon style={{ color: "var(--accent)" }} strokeWidth={1.7} className="h-5 w-5" />
+                <ind.icon
+                  style={{ color: "var(--accent)" }}
+                  strokeWidth={1.7}
+                  className="h-5 w-5"
+                />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate" style={{ fontSize: "calc(13px * var(--a11y-font-scale))", fontWeight: 500, color: "var(--ink)" }}>
+                <span
+                  className="block truncate"
+                  style={{
+                    fontSize: "calc(13px * var(--a11y-font-scale))",
+                    fontWeight: 500,
+                    color: "var(--ink)",
+                  }}
+                >
                   {ind.name}
                 </span>
                 <span
@@ -736,7 +812,10 @@ function CategoryRow() {
                      one of the elements Lighthouse's contrast audit was flagging. 68% lands at
                      6.2:1 while still reading as clearly secondary next to the full-ink 13px
                      industry name directly above it. */
-                  style={{ fontSize: "calc(10.5px * var(--a11y-font-scale))", color: "color-mix(in oklab, var(--ink) 68%, transparent)" }}
+                  style={{
+                    fontSize: "calc(10.5px * var(--a11y-font-scale))",
+                    color: "color-mix(in oklab, var(--ink) 68%, transparent)",
+                  }}
                 >
                   {ind.description}
                 </span>
@@ -764,7 +843,15 @@ type ProductRowProps = {
 
 /** A horizontally-scannable row of products — the homepage can stack several of these,
  * matching the multi-row catalogue feel of Kilimall/Jumia-style marketplaces. */
-function ProductRow({ eyebrow, title, desc, seeAllHref = "/products", fetcher, bg = "background", emphasizeDeal }: ProductRowProps) {
+function ProductRow({
+  eyebrow,
+  title,
+  desc,
+  seeAllHref = "/products",
+  fetcher,
+  bg = "background",
+  emphasizeDeal,
+}: ProductRowProps) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const [preTier, setPreTier] = useState<string | null>(null);
@@ -796,7 +883,9 @@ function ProductRow({ eyebrow, title, desc, seeAllHref = "/products", fetcher, b
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-[11px] uppercase tracking-[0.25em] text-accent-ink">{eyebrow}</p>
-            <h2 className="mt-2 font-display text-2xl font-medium text-foreground sm:text-3xl">{title}</h2>
+            <h2 className="mt-2 font-display text-2xl font-medium text-foreground sm:text-3xl">
+              {title}
+            </h2>
             {desc && <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">{desc}</p>}
           </div>
           <Link
@@ -816,11 +905,19 @@ function ProductRow({ eyebrow, title, desc, seeAllHref = "/products", fetcher, b
               ))
             : products.map((p) => (
                 <div key={p.id} className="grid w-[45vw] shrink-0 sm:w-auto">
-                  <ProductCard product={p} onConfigure={handleConfigure} emphasizeDeal={emphasizeDeal} />
+                  <ProductCard
+                    product={p}
+                    onConfigure={handleConfigure}
+                    emphasizeDeal={emphasizeDeal}
+                  />
                 </div>
               ))}
         </div>
-        <ConfiguratorModal product={configuring} preSelectedTierId={preTier} onClose={() => setConfiguring(null)} />
+        <ConfiguratorModal
+          product={configuring}
+          preSelectedTierId={preTier}
+          onClose={() => setConfiguring(null)}
+        />
       </div>
     </section>
   );
@@ -831,10 +928,15 @@ function CategoryGrid() {
 
   useEffect(() => {
     let cancelled = false;
-    void api.getSegments().then((data) => {
-      if (!cancelled) setSegments(data);
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
+    void api
+      .getSegments()
+      .then((data) => {
+        if (!cancelled) setSegments(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (segments.length === 0) return null;
@@ -849,7 +951,9 @@ function CategoryGrid() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-[11px] uppercase tracking-[0.25em] text-accent-ink">Browse</p>
-            <h2 className="mt-2 font-display text-3xl font-medium text-foreground sm:text-4xl">Shop by category</h2>
+            <h2 className="mt-2 font-display text-3xl font-medium text-foreground sm:text-4xl">
+              Shop by category
+            </h2>
           </div>
           <Link
             to="/products"
@@ -888,19 +992,34 @@ function CategoryGrid() {
 // through Deals / New Arrivals / Best Sellers every few seconds. ──
 const CAROUSEL_TABS = [
   {
-    key: "deals", eyebrow: "Save today", title: "Deals", cta: "Shop the deal",
-    seeAllHref: "/deals", bg: "linear-gradient(120deg, #7a2f22 0%, #5c2119 100%)",
-    icon: Tag, fetcher: () => api.getProducts({ isDiscount: true, size: 8 }),
+    key: "deals",
+    eyebrow: "Save today",
+    title: "Deals",
+    cta: "Shop the deal",
+    seeAllHref: "/deals",
+    bg: "linear-gradient(120deg, #7a2f22 0%, #5c2119 100%)",
+    icon: Tag,
+    fetcher: () => api.getProducts({ isDiscount: true, size: 8 }),
   },
   {
-    key: "new", eyebrow: "Just landed", title: "New arrivals", cta: "Shop new arrivals",
-    seeAllHref: "/products?newArrivals=true", bg: "linear-gradient(120deg, #0d3320 0%, #08231a 100%)",
-    icon: Sparkles, fetcher: () => api.getProducts({ isNewArrival: true, size: 8 }),
+    key: "new",
+    eyebrow: "Just landed",
+    title: "New arrivals",
+    cta: "Shop new arrivals",
+    seeAllHref: "/products?newArrivals=true",
+    bg: "linear-gradient(120deg, #0d3320 0%, #08231a 100%)",
+    icon: Sparkles,
+    fetcher: () => api.getProducts({ isNewArrival: true, size: 8 }),
   },
   {
-    key: "best", eyebrow: "Customer Favourites", title: "Best Sellers", cta: "Shop Best Sellers",
-    seeAllHref: "/products?fastMoving=true", bg: "linear-gradient(120deg, #6b4a12 0%, #4a3208 100%)",
-    icon: Flame, fetcher: () => api.getProducts({ isFastMoving: true, size: 8 }),
+    key: "best",
+    eyebrow: "Customer Favourites",
+    title: "Best Sellers",
+    cta: "Shop Best Sellers",
+    seeAllHref: "/products?fastMoving=true",
+    bg: "linear-gradient(120deg, #6b4a12 0%, #4a3208 100%)",
+    icon: Flame,
+    fetcher: () => api.getProducts({ isFastMoving: true, size: 8 }),
   },
 ];
 
@@ -918,9 +1037,22 @@ const PROMO_FOREST = "#0d3320";
  *  so a discounted product sitting in the Best Sellers lineup advertised no discount. Priority is
  *  discount > new > fast, i.e. loudest commercial signal first. */
 function promoFlag(p: Product): { label: string; bg: string; color: string; ring: string } | null {
-  if (p.isDiscount) return { label: `-${p.discountPercent ?? 10}%`, bg: PROMO_GOLD, color: PROMO_FOREST, ring: "rgba(13,51,32,0.3)" };
-  if (p.isNewArrival) return { label: "NEW", bg: PROMO_FOREST, color: PROMO_GOLD, ring: "rgba(232,200,120,0.55)" };
-  if (p.isFastMoving) return { label: "HOT", bg: "var(--kraft-ink)", color: "var(--kraft-foreground)", ring: "rgba(255,255,255,0.4)" };
+  if (p.isDiscount)
+    return {
+      label: `-${p.discountPercent ?? 10}%`,
+      bg: PROMO_GOLD,
+      color: PROMO_FOREST,
+      ring: "rgba(13,51,32,0.3)",
+    };
+  if (p.isNewArrival)
+    return { label: "NEW", bg: PROMO_FOREST, color: PROMO_GOLD, ring: "rgba(232,200,120,0.55)" };
+  if (p.isFastMoving)
+    return {
+      label: "HOT",
+      bg: "var(--kraft-ink)",
+      color: "var(--kraft-foreground)",
+      ring: "rgba(255,255,255,0.4)",
+    };
   return null;
 }
 
@@ -943,7 +1075,9 @@ function PromoShowcaseCard({ product: p }: { product: Product }) {
   const eligible = isQuickAddEligible(p, stock);
   const flag = promoFlag(p);
   const wasPrice =
-    p.originalBasePrice !== undefined && p.basePrice !== undefined && p.originalBasePrice > p.basePrice
+    p.originalBasePrice !== undefined &&
+    p.basePrice !== undefined &&
+    p.originalBasePrice > p.basePrice
       ? p.originalBasePrice
       : null;
 
@@ -965,7 +1099,10 @@ function PromoShowcaseCard({ product: p }: { product: Product }) {
         outlineOffset: "-1px",
       }}
     >
-      <div className="relative aspect-square w-full overflow-hidden" style={{ background: "var(--secondary)" }}>
+      <div
+        className="relative aspect-square w-full overflow-hidden"
+        style={{ background: "var(--secondary)" }}
+      >
         {p.primaryImageUrl && (
           <img
             src={cloudinaryOptimized(p.primaryImageUrl, 300)}
@@ -986,7 +1123,12 @@ function PromoShowcaseCard({ product: p }: { product: Product }) {
         {flag && (
           <span
             className="absolute left-2 top-2 rounded-full px-2 py-1 text-[10px] font-extrabold uppercase leading-none tracking-wider shadow-md sm:text-[11px]"
-            style={{ background: flag.bg, color: flag.color, outline: `1px solid ${flag.ring}`, outlineOffset: "-1px" }}
+            style={{
+              background: flag.bg,
+              color: flag.color,
+              outline: `1px solid ${flag.ring}`,
+              outlineOffset: "-1px",
+            }}
           >
             {flag.label}
           </span>
@@ -1005,13 +1147,18 @@ function PromoShowcaseCard({ product: p }: { product: Product }) {
           // Price is the second thing after the photo on a deal card, so it gets real weight
           // instead of the 12px semibold line it used to share with the product name.
           <p className="flex flex-wrap items-baseline gap-x-1.5 leading-none">
-            <span className="font-display text-base font-bold sm:text-lg" style={{ color: PROMO_FOREST }}>
+            <span
+              className="font-display text-base font-bold sm:text-lg"
+              style={{ color: PROMO_FOREST }}
+            >
               KES {p.basePrice.toLocaleString()}
             </span>
             {/* basePrice is always the smallest-unit price, so say so — without it a "KES 4"
                 headline sitting above an "Add 1 Packet · KES 400" button reads as a contradiction
                 rather than as unit price vs pack price. Same "/ pc" wording ProductCard uses. */}
-            <span className="text-[10px] font-medium text-muted-foreground sm:text-[11px]">/ pc</span>
+            <span className="text-[10px] font-medium text-muted-foreground sm:text-[11px]">
+              / pc
+            </span>
             {wasPrice && (
               <span className="text-[11px] font-medium text-muted-foreground line-through">
                 {wasPrice.toLocaleString()}
@@ -1053,7 +1200,8 @@ function PromoCarousel() {
     Promise.all([api.getRecommended().catch(() => [] as Product[])]).then(([fallback]) => {
       if (cancelled) return;
       CAROUSEL_TABS.forEach((tab, i) => {
-        tab.fetcher()
+        tab
+          .fetcher()
           .then((data) => {
             if (cancelled) return;
             let combined = data;
@@ -1063,10 +1211,14 @@ function PromoCarousel() {
             }
             setProductsByTab((prev) => ({ ...prev, [i]: combined }));
           })
-          .catch(() => { if (!cancelled) setProductsByTab((prev) => ({ ...prev, [i]: [] })); });
+          .catch(() => {
+            if (!cancelled) setProductsByTab((prev) => ({ ...prev, [i]: [] }));
+          });
       });
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -1079,7 +1231,8 @@ function PromoCarousel() {
   // Nothing to promote anywhere — skip the section rather than show three
   // empty tabs (and don't let the auto-skip effect below spin forever).
   const allLoaded = CAROUSEL_TABS.every((_, i) => productsByTab[i] !== undefined);
-  const allEmpty = allLoaded && CAROUSEL_TABS.every((_, i) => (productsByTab[i]?.length ?? 0) === 0);
+  const allEmpty =
+    allLoaded && CAROUSEL_TABS.every((_, i) => (productsByTab[i]?.length ?? 0) === 0);
 
   // If the tab we just landed on turns out to have nothing to advertise,
   // skip straight past it instead of showing an empty banner.
@@ -1089,7 +1242,6 @@ function PromoCarousel() {
     if (products !== undefined && products.length === 0) {
       setActive((i) => (i + 1) % CAROUSEL_TABS.length);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productsByTab, active, allEmpty]);
 
   if (allEmpty) return null;
@@ -1098,7 +1250,10 @@ function PromoCarousel() {
   const TabIcon = tab.icon;
   const products = productsByTab[active] ?? [];
   const showcase = products.slice(0, 4);
-  const backdropImage = cloudinaryOptimized(showcase.find((p) => p.primaryImageUrl)?.primaryImageUrl, 640);
+  const backdropImage = cloudinaryOptimized(
+    showcase.find((p) => p.primaryImageUrl)?.primaryImageUrl,
+    640,
+  );
 
   return (
     <section className="bg-cream">
@@ -1125,7 +1280,9 @@ function PromoCarousel() {
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0"
-            style={{ background: "linear-gradient(115deg, rgba(0,0,0,0.55) 20%, rgba(0,0,0,0.15) 75%)" }}
+            style={{
+              background: "linear-gradient(115deg, rgba(0,0,0,0.55) 20%, rgba(0,0,0,0.15) 75%)",
+            }}
           />
           <div
             aria-hidden
@@ -1142,7 +1299,9 @@ function PromoCarousel() {
                 <TabIcon className="h-3.5 w-3.5" style={{ color: "#e8c878" }} />
                 {tab.eyebrow}
               </p>
-              <h2 className="mt-2 font-display text-4xl font-medium text-white sm:text-5xl">{tab.title}</h2>
+              <h2 className="mt-2 font-display text-4xl font-medium text-white sm:text-5xl">
+                {tab.title}
+              </h2>
               <p className="mt-3 max-w-xs text-sm text-white/80">
                 A handful of picks worth a look, refreshed regularly.
               </p>
@@ -1161,7 +1320,10 @@ function PromoCarousel() {
                     aria-label={`Show ${t.title}`}
                     onClick={() => setActive(i)}
                     className="relative h-1.5 overflow-hidden rounded-full transition-all"
-                    style={{ width: i === active ? "28px" : "6px", background: "rgba(255,255,255,0.3)" }}
+                    style={{
+                      width: i === active ? "28px" : "6px",
+                      background: "rgba(255,255,255,0.3)",
+                    }}
                   >
                     {i === active && (
                       <span
@@ -1199,7 +1361,10 @@ function PromoCarousel() {
                 ? // Mirrors PromoShowcaseCard's width, radius and internal rhythm (including the
                   // CTA row) so the lineup doesn't visibly resize when the real products land.
                   Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="w-44 shrink-0 overflow-hidden rounded-2xl bg-white/95 shadow-lg">
+                    <div
+                      key={i}
+                      className="w-44 shrink-0 overflow-hidden rounded-2xl bg-white/95 shadow-lg"
+                    >
                       <div className="shimmer aspect-square w-full" />
                       <div className="flex flex-col gap-2 px-3 pb-3 pt-1.5">
                         <div className="shimmer h-3 w-4/5 rounded" />
@@ -1235,13 +1400,15 @@ function AccountTypesCallout() {
       <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="rounded-2xl border border-border bg-card p-6 text-center sm:p-8">
-            <p className="text-[11px] uppercase tracking-[0.25em] text-accent-ink">For individuals</p>
+            <p className="text-[11px] uppercase tracking-[0.25em] text-accent-ink">
+              For individuals
+            </p>
             <h2 className="mt-2 font-display text-xl font-medium text-foreground sm:text-2xl">
               Open a free Individual Shopper Account.
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Earn a welcome bonus, Reward Coupons on every order, and referral rewards — redeemable for
-              real discounts at checkout.
+              Earn a welcome bonus, Reward Coupons on every order, and referral rewards — redeemable
+              for real discounts at checkout.
             </p>
             <div className="mt-5 flex flex-col items-center gap-2.5">
               <button
@@ -1260,13 +1427,15 @@ function AccountTypesCallout() {
             </div>
           </div>
           <div className="rounded-2xl border border-border bg-card p-6 text-center sm:p-8">
-            <p className="text-[11px] uppercase tracking-[0.25em] text-accent-ink">For businesses</p>
+            <p className="text-[11px] uppercase tracking-[0.25em] text-accent-ink">
+              For businesses
+            </p>
             <h2 className="mt-2 font-display text-xl font-medium text-foreground sm:text-2xl">
               Ordering for your business? Open a free Business Account.
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Earn a welcome bonus, build your order history, and be first in line when trade
-              credit accounts launch.
+              Earn a welcome bonus, build your order history, and be first in line when trade credit
+              accounts launch.
             </p>
             <div className="mt-5 flex flex-col items-center gap-2.5">
               <button
@@ -1315,6 +1484,7 @@ function HomePage() {
         <AddToHomeScreenPrompt />
         <main className="flex-1 pb-16 md:pb-0">
           <HomeNav />
+          <ChristmasBar />
           <Hero />
           <PromoCarousel />
           <CategoryRow />
