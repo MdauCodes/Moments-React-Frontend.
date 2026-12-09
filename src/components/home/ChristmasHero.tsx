@@ -47,43 +47,43 @@ const SLIDES: Slide[] = [
     link: "All food packaging",
     linkTo: "/products?industry=food-and-beverage",
     src: food,
-    pos: "50% 0%",
+    pos: "50% 22%",
   },
   {
     label: "Cafes & bakeries",
     kicker: "Cafes, juice bars and bakeries",
     title: "Cups, lids, carriers, cake boxes",
     desc: TRADE_DESC,
-    cta: "Cafe and bakery combos",
+    cta: "Cafe combos",
     to: "/combos?kind=cafe,coffee,juice,bak",
     link: "All food and drink packaging",
     linkTo: "/products?industry=food-and-beverage",
     src: drinks,
-    pos: "50% 0%",
+    pos: "50% 22%",
   },
   {
     label: "Shops & farms",
     kicker: "Shops, markets and farms",
     title: "Carrier bags, ziplocks, honey jars",
     desc: TRADE_DESC,
-    cta: "Shop and farm combos",
+    cta: "Shop combos",
     to: "/combos?kind=shop,supermarket,retail,farm,honey,market",
     link: "Browse all products",
     linkTo: "/products",
     src: shops,
-    pos: "50% 0%",
+    pos: "50% 22%",
   },
   {
     label: "Hotels & gifts",
     kicker: "Hotels, events and gifts",
     title: "Plates, cutlery, parcels, gift bags",
     desc: TRADE_DESC,
-    cta: "Hotel and event combos",
+    cta: "Hotel combos",
     to: "/combos?kind=hotel,catering,event,gift",
     link: "Browse all products",
     linkTo: "/products",
     src: hotels,
-    pos: "50% 0%",
+    pos: "50% 22%",
   },
 ];
 
@@ -155,7 +155,7 @@ export function ChristmasHero() {
                 <div className="mt-3 flex flex-col items-start gap-2 md:mt-4 md:flex-row md:items-center md:gap-5">
                   <Link
                     to={s.to}
-                    className="inline-flex h-9 w-fit items-center rounded-full bg-[#e8c878] px-5 text-sm font-semibold text-[#173023] hover:brightness-105"
+                    className="inline-flex h-9 w-fit items-center whitespace-nowrap rounded-full bg-[#e8c878] px-5 text-sm font-semibold text-[#173023] hover:brightness-105"
                   >
                     {s.cta}
                   </Link>
