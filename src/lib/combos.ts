@@ -959,5 +959,10 @@ export function pointsBase(pointsEligible: number, delivery: number, promoDiscou
 export function kindFromKeywords(kinds: string[], param: string | null): string | "ALL" {
   const words = (param ?? "").split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
   if (words.length === 0) return "ALL";
-  return kinds.find((k) => words.some((w) => k.toLowerCase().includes(w))) ?? "ALL";
+  // The words are in order of preference: the first word that names a kind wins, so "shop,...,farm" opens the shops, not the farms.
+  for (const w of words) {
+    const hit = kinds.find((k) => k.toLowerCase().includes(w));
+    if (hit) return hit;
+  }
+  return "ALL";
 }
