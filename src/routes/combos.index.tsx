@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { SiteLayout } from "@/components/SiteLayout";
 import { ComboListCard } from "@/components/combos/ComboListCard";
 import { comboApi } from "@/services/comboApi";
-import { COMBO_SIZES, SIZE_LABEL, filterByKind, filterBySize, kindCounts, type ComboCard, type ComboSize } from "@/lib/combos";
+import { COMBO_SIZES, SIZE_LABEL, filterByKind, filterBySize, kindCounts, kindFromKeywords, type ComboCard, type ComboSize } from "@/lib/combos";
 
 function CombosIndexPage() {
   const [cards, setCards] = useState<ComboCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<string | "ALL">("ALL");
+  const [searchParams] = useSearchParams();
+  const kindApplied = useRef(false);
   const [size, setSize] = useState<ComboSize | "ALL">("ALL");
 
   useEffect(() => {
@@ -16,6 +19,11 @@ function CombosIndexPage() {
   }, []);
 
   const kinds = useMemo(() => kindCounts(cards ?? []), [cards]);
+  useEffect(() => {
+    if (kindApplied.current || !cards) return;
+    kindApplied.current = true;
+    setKind(kindFromKeywords(kinds.map((k) => k.kind), searchParams.get("kind")));
+  }, [cards, kinds, searchParams]);
   const shown = useMemo(() => filterBySize(filterByKind(cards ?? [], kind), size), [cards, kind, size]);
   const chip = (on: boolean) => `rounded-full border px-4 py-1.5 text-sm font-medium ${on ? "border-[#174d33] bg-[#174d33] text-white" : "border-[#cfe0d5] bg-white hover:bg-[#e8f1ea]"}`;
 

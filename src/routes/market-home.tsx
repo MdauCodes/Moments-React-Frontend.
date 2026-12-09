@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -19,6 +19,9 @@ import {
   Wallet,
 } from "lucide-react";
 import { HomeCombos } from "@/components/combos/HomeCombos";
+import { ChristmasHero, ChristmasHeroFade } from "@/components/home/ChristmasHero";
+import { TradeRow } from "@/components/home/TradeRow";
+import { isChristmasSeason } from "@/lib/season";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { PageProgressBar } from "@/components/PageProgressBar";
@@ -961,6 +964,8 @@ function AboutBlurb() {
 function MarketHomePage() {
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const onConfigure: Configure = (p) => setConfiguring(p);
+  const [homeParams] = useSearchParams();
+  const xmas = homeParams.get("xmas") === "1" || isChristmasSeason();
 
   const deals = useProducts(api.getDeals);
   const trending = useProducts(api.getRecommended);
@@ -988,6 +993,13 @@ function MarketHomePage() {
           <h1 className="sr-only">
             Packaging supplies and custom packaging in Nairobi — Moments Packaging Kenya
           </h1>
+          {xmas && (
+            <>
+              <ChristmasHero />
+              <ChristmasHeroFade />
+              <TradeRow />
+            </>
+          )}
           <CategoryCircles />
           <div className="mx-auto mt-3 grid max-w-7xl gap-3 px-4 lg:grid-cols-[1fr_320px] lg:px-8">
             <BannerCarousel deals={deals} />

@@ -954,3 +954,10 @@ export function totalDiffers(shown: number, actual: number | null | undefined): 
 export function pointsBase(pointsEligible: number, delivery: number, promoDiscount: number): number {
   return pointsEligible + delivery - promoDiscount;
 }
+
+/** Pick the first kind whose name contains any keyword of a comma list (case-insensitive); else "ALL". */
+export function kindFromKeywords(kinds: string[], param: string | null): string | "ALL" {
+  const words = (param ?? "").split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
+  if (words.length === 0) return "ALL";
+  return kinds.find((k) => words.some((w) => k.toLowerCase().includes(w))) ?? "ALL";
+}
