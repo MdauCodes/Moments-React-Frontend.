@@ -591,6 +591,7 @@ export class RestaurantApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "RestaurantApiError";
@@ -604,8 +605,12 @@ const NETWORK_MESSAGE = "We couldn't reach Moments. Check your internet connecti
  * happened and what to do); otherwise what we were doing and the next step, never a bare code.
  */
 async function readError(res: Response, fallback: string): Promise<RestaurantApiError> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
-  if (body.message) return new RestaurantApiError(body.message, res.status);
+  const body = (await res.json().catch(() => ({}))) as {
+    message?: string;
+    error?: string;
+    code?: string;
+  };
+  if (body.message) return new RestaurantApiError(body.message, res.status, body.code);
   let message: string;
   if (res.status === 429) {
     message = "Too many tries in a short time. Wait a minute, then try again.";
@@ -616,7 +621,7 @@ async function readError(res: Response, fallback: string): Promise<RestaurantApi
   } else {
     message = `${fallback} Please try again in a moment; if it keeps happening, tell your contact at Moments.`;
   }
-  return new RestaurantApiError(message, res.status);
+  return new RestaurantApiError(message, res.status, body.code);
 }
 
 /** fetch through the session, turning a dropped connection into words instead of "Failed to fetch". */

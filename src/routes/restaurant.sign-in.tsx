@@ -13,6 +13,7 @@ import {
   portalColors as c,
 } from "@/components/restaurant/portalUi";
 import { useAuth } from "@/contexts/AuthContext";
+import { handleStaffUser, handleUseStaffLinkError } from "@/lib/staffSignIn";
 import { restaurantApi, RestaurantApiError } from "@/services/restaurantApi";
 import {
   cleanCode,
@@ -25,7 +26,7 @@ import {
 export default function RestaurantSignInPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { setSession, isAuthenticated, authChecked } = useAuth();
+  const { setSession, logout, isAuthenticated, authChecked } = useAuth();
   const next = safeNext(params.get("next"));
 
   const [email, setEmail] = useState(params.get("email") ?? "");
@@ -64,6 +65,7 @@ export default function RestaurantSignInPage() {
       setSentAt(Date.now());
       setNow(Date.now());
     } catch (err) {
+      if (await handleUseStaffLinkError(err, logout)) return;
       setError(
         err instanceof RestaurantApiError
           ? signInCodeMessage(err.status, err.message)
@@ -82,6 +84,8 @@ export default function RestaurantSignInPage() {
     setBusy(true);
     try {
       const result = await restaurantApi.verifyCode(email.trim(), digits);
+      // Shop rule: a staff email is sent to the staff sign-in, not let in as a restaurant member.
+      if (await handleStaffUser(result.user, logout)) return;
       setSession(result.user);
       navigate(next, { replace: true });
     } catch (err) {

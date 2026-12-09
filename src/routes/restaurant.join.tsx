@@ -16,13 +16,14 @@ import {
   portalColors as c,
 } from "@/components/restaurant/portalUi";
 import { useAuth } from "@/contexts/AuthContext";
+import { handleStaffUser, handleUseStaffLinkError } from "@/lib/staffSignIn";
 import { restaurantApi } from "@/services/restaurantApi";
 import { cleanCode, isEmail, joinNeedsNames } from "@/lib/restaurantPortal";
 
 export default function RestaurantJoinPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { setSession } = useAuth();
+  const { setSession, logout } = useAuth();
 
   const linkCode = cleanCode(params.get("code") ?? "");
   const [email, setEmail] = useState(params.get("email") ?? "");
@@ -55,9 +56,12 @@ export default function RestaurantJoinPage() {
         code: digits,
         ...(needNames ? { firstName: firstName.trim(), lastName: lastName.trim() } : {}),
       });
+      // Shop rule: a staff email is sent to the staff sign-in, not let in as a restaurant member.
+      if (await handleStaffUser(result.user, logout)) return;
       setSession(result.user);
       navigate(result.role === "OWNER" ? "/restaurant/setup" : "/restaurant", { replace: true });
     } catch (err) {
+      if (await handleUseStaffLinkError(err, logout)) return;
       const message = err instanceof Error ? err.message : "That code didn't work.";
       if (joinNeedsNames(message)) {
         setNeedNames(true);
