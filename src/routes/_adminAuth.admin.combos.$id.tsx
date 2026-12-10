@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AdminEmbeddedContext, AdminLayout } from "@/layouts/AdminLayout";
@@ -22,6 +22,8 @@ import {
   type ComboCard, type ComboSize, type PickedProduct, type StepInput,
 } from "@/lib/combos";
 import { DEFAULT_BUTTON_TEXT, LEGACY_STYLE, presetLook, resolveLook, type ComboLook } from "@/lib/comboLook";
+import { browserStore, dropDraft, keepDraft, keptWhen, looksOffline, readDraft, sameForm, type KeptDraft } from "@/lib/comboEditDraft";
+import { useOnline } from "@/hooks/useOnline";
 
 interface FormItem {
   /** The slot's id once saved: sent back so a re-save keeps the slot. */
@@ -119,6 +121,11 @@ function AdminComboEditPage() {
   const [never, setNever] = useState<NeverDiscounted[]>([]);
   const [saving, setSaving] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
+  const online = useOnline();
+  // Unsaved edits kept on this device (one copy per combo), and a kept copy waiting to be brought back or thrown away.
+  const draftId = isNew ? "new" : id;
+  const [offer, setOffer] = useState<KeptDraft<Form> | null>(null);
+  const [pendingSave, setPendingSave] = useState(false);
 
   const loadExtras = useCallback(async (comboId: string) => {
     const [p, c, n] = await Promise.all([adminComboApi.pictures(comboId), adminComboApi.changes(comboId), adminComboApi.neverList(comboId)]);
@@ -133,20 +140,68 @@ function AdminComboEditPage() {
     return c;
   }, [id]);
 
+  /** A copy kept on this device that differs from what is on screen is offered back; one that says the same is dropped. */
+  const offerKept = useCallback((onScreen: Form) => {
+    const kept = readDraft<Form>(browserStore(), draftId);
+    if (!kept) { setOffer(null); return; }
+    if (sameForm(kept.form, onScreen)) { dropDraft(browserStore(), draftId); setOffer(null); return; }
+    setOffer(kept);
+  }, [draftId]);
+
   const load = useCallback(async () => {
     try {
       setKinds(await adminComboApi.kinds());
       if (!isNew) {
         const c = await reloadCombo();
-        setForm(fromCombo(c));
+        const f = fromCombo(c);
+        setForm(f);
         setDirty(false);
+        offerKept(f);
         await loadExtras(id);
       }
     } catch (e) {
-      reportAdminError(e, "Failed to load the combo");
+      if (looksOffline(e)) toast.error("You are offline. The combo will load when the connection returns.");
+      else reportAdminError(e, "Failed to load the combo");
     }
-  }, [id, isNew, loadExtras, reloadCombo]);
+  }, [id, isNew, loadExtras, reloadCombo, offerKept]);
   useEffect(() => { void load(); }, [load]);
+  // A new combo has nothing to load: a copy kept from an earlier visit is offered straight away.
+  useEffect(() => { if (isNew) offerKept(EMPTY); }, [isNew, offerKept]);
+
+  // Every change is kept on this device a moment after typing stops, until it is saved. A copy waiting to be
+  // brought back is not written over.
+  useEffect(() => {
+    if (!dirty || offer) return;
+    const t = window.setTimeout(() => {
+      keepDraft(browserStore(), draftId, { form, baseVersion: combo?.version ?? null, savedAt: Date.now(), pendingSave });
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [form, dirty, offer, draftId, combo?.version, pendingSave]);
+
+  function bringBack() {
+    if (!offer) return;
+    setForm(offer.form);
+    setDirty(true);
+    setProblems([]);
+    if (offer.pendingSave) setPendingSave(true);
+    if (!isNew && combo && offer.baseVersion != null && offer.baseVersion !== combo.version) {
+      toast.warning("Someone saved this combo after your changes were made. Check them before you save.", { duration: 12000 });
+    }
+    setOffer(null);
+  }
+  function throwAway() {
+    dropDraft(browserStore(), draftId);
+    setOffer(null);
+  }
+
+  /** Reload the open combo only. Unsaved changes stay kept on this device and are offered back after it. */
+  async function reloadAsk() {
+    if (dirty) {
+      if (!window.confirm("Reload this combo? Your unsaved changes leave the screen but stay kept on this device, and you can bring them back.")) return;
+      keepDraft(browserStore(), draftId, { form, baseVersion: combo?.version ?? null, savedAt: Date.now() });
+    }
+    await load();
+  }
 
   // Warn before the tab is closed or reloaded with unsaved changes (like the product editor).
   useEffect(() => {
@@ -183,13 +238,14 @@ function AdminComboEditPage() {
   /** Someone else saved this combo first: say so in the store's words, with a way to reload their version. */
   function editedElsewhere(e: unknown): boolean {
     if (!(e instanceof ApiError) || e.code !== "COMBO_EDITED_ELSEWHERE") return false;
-    toast.error(e.message, { duration: 30000, action: { label: "Reload", onClick: () => { void load(); } } });
+    toast.error(e.message, { duration: 30000, action: { label: "Reload", onClick: () => { void reloadAsk(); } } });
     return true;
   }
 
   /** Saves the form; a new combo is created and the screen moves to it. */
   async function save(nextStep?: number): Promise<void> {
     if (!form.name.trim()) { setProblems(["Give the combo a name."]); go(0); return; }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) { waitToSave(); return; }
     // A combo that is not a draft gets the same step checks the store runs, before anything is sent.
     if (!isNew && combo?.status !== "DRAFT") {
       const bad = COMBO_STEPS.findIndex((s) => stepProblems(s.id, stepInput).length > 0);
@@ -199,11 +255,15 @@ function AdminComboEditPage() {
     try {
       if (isNew) {
         const c = await adminComboApi.create(toBody(form));
+        dropDraft(browserStore(), draftId);
+        setPendingSave(false);
         setDirty(false);
         toast.success("Saved as a draft.");
         navigate(`/admin/combos/${c.id}?new=1&step=${(nextStep ?? step) + 1}`, { replace: true });
       } else {
         const c = await adminComboApi.update(id, { ...toBody(form), version: combo?.version });
+        dropDraft(browserStore(), draftId);
+        setPendingSave(false);
         setCombo(c);
         setForm(fromCombo(c));
         setDirty(false);
@@ -212,11 +272,45 @@ function AdminComboEditPage() {
         if (nextStep != null) go(nextStep);
       }
     } catch (e) {
-      if (!editedElsewhere(e)) reportAdminError(e, "Could not save the combo");
+      if (looksOffline(e)) waitToSave();
+      else if (!editedElsewhere(e)) reportAdminError(e, "Could not save the combo");
     } finally {
       setSaving(false);
     }
   }
+
+  /** Offline: keep the changes on this device and save them by itself when the connection returns. */
+  function waitToSave() {
+    setPendingSave(true);
+    keepDraft(browserStore(), draftId, { form, baseVersion: combo?.version ?? null, savedAt: Date.now(), pendingSave: true });
+    toast.warning("You are offline. Your changes are kept on this device and will be saved when the connection returns.");
+  }
+
+  // Back online: a save asked for while offline goes ahead; other unsaved changes get a button to save them now.
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const stateRef = useRef({ dirty, pendingSave });
+  stateRef.current = { dirty, pendingSave };
+  useEffect(() => {
+    const back = () => {
+      if (stateRef.current.pendingSave) { toast.info("Back online. Saving your changes."); void saveRef.current(); }
+      else if (stateRef.current.dirty) toast.info("Back online. Your changes are not saved yet.", { duration: 15000, action: { label: "Save changes now", onClick: () => { void saveRef.current(); } } });
+    };
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, []);
+
+  // Ctrl+S (Cmd+S on a Mac) saves, like most editors.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (stateRef.current.dirty || isNew) void saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isNew]);
 
   /** Sets the start to now and saves (other unsaved changes are saved with it). */
   async function startNow(): Promise<void> {
@@ -227,6 +321,8 @@ function AdminComboEditPage() {
     setSaving(true);
     try {
       const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString(), version: combo?.version });
+      dropDraft(browserStore(), draftId);
+      setPendingSave(false);
       setCombo(c);
       setForm(fromCombo(c));
       setDirty(false);
@@ -283,7 +379,8 @@ function AdminComboEditPage() {
   return (
     <AdminLayout
       title={embedded ? `${isNew ? "New combo" : combo?.name ?? "Combo"} · ${wizard ? `step ${step + 1} of ${COMBO_STEPS.length}` : `version ${combo?.version ?? ""}`}${combo ? ` · ${combo.status}` : ""}` : isNew ? "New combo" : combo?.name ?? "Combo"}
-      onReload={load}
+      onReload={reloadAsk}
+      hideHeaderSearch
       actionLabel={embedded ? "All combos" : undefined}
       onAction={embedded ? () => navigate("/admin/combos") : undefined}>
       <div className="admin-panel" style={embedded
@@ -294,25 +391,50 @@ function AdminComboEditPage() {
             <span style={{ fontSize: 12, opacity: 0.85 }}>
               <Link to="/admin/combos" style={{ textDecoration: "underline", color: "inherit" }}>All combos</Link>
               {" · "}{wizard ? `New combo, step ${step + 1} of ${COMBO_STEPS.length}` : `Editing · version ${combo?.version ?? ""}`}
+              {dirty && <span data-testid="unsaved-chip" style={{ marginLeft: 8, padding: "1px 8px", borderRadius: 999, background: "#fef3c7", color: "#92400e", fontWeight: 700, opacity: 1 }}>Unsaved changes</span>}
             </span>
+            {!isNew && (
+              <button type="button" data-testid="reload-combo" onClick={() => void reloadAsk()} disabled={!online}
+                title={online ? "Get the latest saved copy of this combo without reloading the site" : "Waits for the connection"}
+                style={{ flex: "0 0 auto", minHeight: 32, padding: "4px 10px", borderRadius: 8, border: "1px solid color-mix(in oklab, var(--cream) 40%, transparent)", background: "transparent", color: "inherit", font: "inherit", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                Reload combo
+              </button>
+            )}
           </div>}
           {combo && <div style={{ color: "var(--cream)", minWidth: 0 }}><VisibilityChip combo={combo} onDark /></div>}
           <ComboStepBar current={step} reachable={reachable} mode={wizard ? "steps" : "tabs"} onGo={go} done={done} />
         </header>
 
         <div style={embedded ? { flex: 1, padding: pad } : { flex: 1, overflow: "auto", padding: pad }} role={wizard ? undefined : "tabpanel"}>
+          {!online && (
+            <div role="status" data-testid="editor-offline" style={{ ...card, padding: 10, marginBottom: 12, borderLeft: "4px solid #b45309", fontSize: 13 }}>
+              <strong>You are offline.</strong> Keep editing: your changes are kept on this device.
+              {pendingSave ? " They will be saved by themselves when the connection returns." : " Press Save changes and they will be saved when the connection returns."}
+              {" "}Pictures, never discounted products and switching on wait for the connection.
+            </div>
+          )}
+          {offer && (
+            <div role="alert" data-testid="kept-offer" style={{ ...card, padding: 10, marginBottom: 12, borderLeft: "4px solid var(--admin-accent)", fontSize: 13, display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <span style={{ flex: "1 1 240px" }}>
+                <strong>Unsaved changes were kept on this device</strong> ({keptWhen(offer.savedAt)}){offer.pendingSave ? ", waiting to be saved" : ""}.
+              </span>
+              <button type="button" className="admin-btn admin-btn-primary" onClick={bringBack}>Bring back my changes</button>
+              <button type="button" className="admin-btn admin-btn-ghost" onClick={throwAway}>Throw them away</button>
+            </div>
+          )}
           {combo?.hasWarnings && step !== 4 && (
             <div role="alert" data-testid="combo-warnings" style={{ ...card, padding: 10, marginBottom: 12, borderLeft: "4px solid #b45309", fontSize: 12.5 }}>
               <strong>Needs attention:</strong> {(combo.warnings ?? []).join(" ")}
             </div>
           )}
           {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={bannerPreview} />}
-          {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} stock={combo?.stock ?? null} />}
+          {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} stock={combo?.stock ?? null}
+            putBack={(i, it) => { setForm((f) => ({ ...f, items: [...f.items.slice(0, i), it, ...f.items.slice(i)] })); setDirty(true); }} />}
           {step === 2 && <OfferStep form={form} set={set} combo={combo} never={never} comboId={isNew ? null : id} reload={() => loadExtras(id)} />}
           {step === 3 && (
             <LookStep look={form.look} onLook={(l) => set("look", l)} preview={bannerPreview}>
               {combo
-                ? <PictureStep comboId={id} combo={combo} pictures={pictures} dirty={dirty} after={async () => { await reloadCombo(); await loadExtras(id); }} />
+                ? <PictureStep comboId={id} combo={combo} pictures={pictures} dirty={dirty} online={online} saving={saving} onSave={() => void save()} after={async () => { await reloadCombo(); await loadExtras(id); }} />
                 : <p style={muted}>Save the basics first, then add a picture here.</p>}
             </LookStep>
           )}
@@ -331,10 +453,11 @@ function AdminComboEditPage() {
           <div style={{ flex: 1, minWidth: 0, fontSize: 12 }} aria-live="polite">
             {problems.length > 0
               ? <span role="alert" style={{ color: "var(--admin-clay)", fontWeight: 600 }}>{problems.join(" ")}</span>
-              : dirty ? <span style={{ color: "var(--admin-muted)" }}>Not saved yet.</span> : null}
+              : pendingSave ? <span style={{ color: "#92400e", fontWeight: 600 }}>Kept on this device. Saves when the connection returns.</span>
+              : dirty ? <span style={{ color: "#92400e", fontWeight: 600 }}>Not saved yet. Ctrl+S saves.</span> : null}
           </div>
           <button type="button" className="admin-btn admin-btn-ghost" disabled={saving || (!dirty && !isNew)} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save"}
+            {saving ? "Saving…" : "Save changes"}
           </button>
           {step < COMBO_STEPS.length - 1 && (
             <button type="button" className="admin-btn admin-btn-primary" disabled={saving} onClick={() => void next()}>
@@ -383,9 +506,8 @@ function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; 
             </div>
           </Field>
         </div>
-        <AdvancedFold>
+        <AdvancedFold label="banner words">
         <div style={{ display: "grid", gap: 10 }}>
-          <strong style={{ fontSize: 13 }}>Words for the banner</strong>
           <Field id="c-headline" label="Headline" hint={<>Empty: the name is used. <Counter value={form.headline} max={BANNER_LIMITS.headline} /></>}>
             <input id="c-headline" className="admin-input" maxLength={BANNER_LIMITS.headline} value={form.headline} onChange={(e) => set("headline", e.target.value)}
               placeholder="e.g. Open your café with everything in one box" />
@@ -421,13 +543,17 @@ function BasicsStep({ form, set, kinds, preview }: { form: Form; set: SetField; 
 function LookStep({ look, onLook, preview, children }: { look: ComboLook; onLook: (l: ComboLook) => void; preview: ReactNode | null; children: ReactNode }) {
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div style={twoCols(320)}>
-        <LookPanel look={look} onChange={onLook} />
-        {preview && <div style={{ position: "sticky", top: 0 }}>{preview}</div>}
-      </div>
-      <section aria-labelledby="look-picture" style={{ borderTop: "1px dashed var(--admin-border)", paddingTop: 14 }}>
+      {/* The picture first: every combo needs one, and the colour controls are long. */}
+      <section aria-labelledby="look-picture">
         <h3 id="look-picture" style={{ ...h3, fontSize: 15 }}>Picture</h3>
         {children}
+      </section>
+      <section aria-labelledby="look-colours" style={{ borderTop: "1px dashed var(--admin-border)", paddingTop: 14 }}>
+        <h3 id="look-colours" style={{ ...h3, fontSize: 15 }}>Banner colours, fonts and sizes</h3>
+        <div style={twoCols(320)}>
+          <LookPanel look={look} onChange={onLook} />
+          {preview && <div style={{ position: "sticky", top: 0 }}>{preview}</div>}
+        </div>
       </section>
     </div>
   );
@@ -449,8 +575,27 @@ function OversellChoice({ name, value, onChange }: { name: string; value: boolea
   );
 }
 
-function ProductsStep({ form, set, setItem, stock }: {
+/** A quantity box that can be empty while typing (so clearing it and typing 5 gives 5, not 15); it settles on leaving. */
+function QtyInput({ value, name, onChange }: { value: number; name: string; onChange: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => { setText((t) => (Number(t) === value ? t : String(value))); }, [value]);
+  return (
+    <input className="admin-input" style={{ width: 72, minHeight: 36, padding: "5px 8px" }} type="number" min={1} inputMode="numeric" value={text}
+      aria-label={`Quantity of ${name}`}
+      onChange={(e) => {
+        setText(e.target.value);
+        const n = Math.floor(Number(e.target.value));
+        if (e.target.value !== "" && n >= 1) onChange(n);
+      }}
+      onBlur={() => { const n = Math.max(1, Math.floor(Number(text)) || 1); setText(String(n)); if (n !== value) onChange(n); }} />
+  );
+}
+
+const smallBtn: CSSProperties = { padding: "4px 10px", fontSize: 12, minHeight: 34 };
+
+function ProductsStep({ form, set, setItem, stock, putBack }: {
   form: Form; set: SetField; setItem: (i: number, p: Partial<FormItem>) => void; stock: ComboStockReport | null;
+  putBack: (i: number, it: FormItem) => void;
 }) {
   const [adding, setAdding] = useState<number | null>(null);
   const [changing, setChanging] = useState<number | null>(null);
@@ -474,12 +619,15 @@ function ProductsStep({ form, set, setItem, stock }: {
                 {badge && <span style={{ marginLeft: 6 }}><ToneChip badge={badge} small testId="stock-badge" /></span>}
               </div>
               <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>Qty
-                <input className="admin-input" style={{ width: 64, padding: "5px 8px" }} type="number" min={1} value={it.quantity}
-                  aria-label={`Quantity of ${it.primary.productName}`}
-                  onChange={(e) => setItem(i, { quantity: Math.max(1, Number(e.target.value) || 1) })} />
+                <QtyInput value={it.quantity} name={it.primary.productName} onChange={(n) => setItem(i, { quantity: n })} />
               </label>
               <button type="button" className="admin-btn admin-btn-ghost" aria-label={`Remove product ${it.primary.productName}`}
-                onClick={() => set("items", form.items.filter((_, n) => n !== i))}>Remove product</button>
+                onClick={() => {
+                  set("items", form.items.filter((_, n) => n !== i));
+                  setChanging(null);
+                  setAdding(null);
+                  toast.success(`${it.primary.productName} removed.`, { duration: 10000, action: { label: "Undo", onClick: () => putBack(i, it) } });
+                }}>Remove product</button>
             </div>
             {it.warning && <p role="alert" data-testid="item-warning" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{it.warning}</p>}
             {note && <p data-testid="slot-limit-note" style={{ fontSize: 12, margin: "4px 0 0 34px", color: "#b45309" }}>{note}</p>}
@@ -489,7 +637,7 @@ function ProductsStep({ form, set, setItem, stock }: {
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0 0 34px" }}>
               <span style={{ ...muted, fontSize: 11.5 }}>Replacements: {it.replacements.length}</span>
-              <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "2px 8px", fontSize: 11.5, minHeight: 0 }}
+              <button type="button" className="admin-btn admin-btn-ghost" style={smallBtn}
                 aria-expanded={changing === i} aria-label={`Change replacements for ${it.primary.productName}`}
                 onClick={() => { setChanging(changing === i ? null : i); setAdding(null); }}>
                 {changing === i ? "Close replacements" : "Change replacements"}
@@ -508,13 +656,13 @@ function ProductsStep({ form, set, setItem, stock }: {
                     <OversellChoice name={r.productName} value={r.allowOversell === true}
                       onChange={(v) => setItem(i, { replacements: it.replacements.map((x, k) => (k === n ? { ...x, allowOversell: v } : x)) })} />
                     {it.replacementWarnings[packKey(r)] && <span data-testid="replacement-warning" style={{ color: "#b45309" }}>⚠ {it.replacementWarnings[packKey(r)]}</span>}
-                    <button type="button" aria-label={`Remove swap ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 4px", color: "inherit", textDecoration: "underline", fontSize: 11 }}
+                    <button type="button" aria-label={`Remove swap ${r.productName}`} style={{ border: 0, background: "transparent", cursor: "pointer", padding: "0 6px", minHeight: 32, color: "inherit", textDecoration: "underline", fontSize: 12 }}
                       onClick={() => setItem(i, { replacements: it.replacements.filter((_, k) => k !== n) })}>Remove swap</button>
                   </span>
                   );
                 })}
                 {it.replacements.length < MAX_REPLACEMENTS && adding !== i && (
-                  <button type="button" className="admin-btn admin-btn-ghost" style={{ padding: "3px 8px", fontSize: 11.5 }} onClick={() => setAdding(i)}>Add a replacement</button>
+                  <button type="button" className="admin-btn admin-btn-ghost" style={smallBtn} onClick={() => setAdding(i)}>Add a replacement</button>
                 )}
               </div>
             )}
@@ -597,7 +745,7 @@ function OfferStep({ form, set, combo, never, comboId, reload }: {
           <Field id="c-end" label="Ends"><input id="c-end" className="admin-input" type="datetime-local" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} /></Field>
         </div>
       </div>
-      <AdvancedFold>
+      <AdvancedFold label="hiding and never discounted products">
       <label style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "flex-start" }}><input type="checkbox" style={{ marginTop: 3 }} checked={form.hidden} onChange={(e) => set("hidden", e.target.checked)} /> Hidden from the shop list (the link still works)</label>
       <div style={{ ...card, minWidth: 0 }} data-testid="never-panel">
         <h3 style={h3}>Never discounted in this combo</h3>
@@ -640,8 +788,8 @@ const PROMPT_EXAMPLES = [
 
 const PICTURE_STATUS_TEXT: Record<string, string> = { WAITING: "Waiting for a yes", APPROVED: "Approved", REJECTED: "Rejected" };
 
-function PictureStep({ comboId, combo, pictures, dirty, after }: {
-  comboId: string; combo: AdminCombo; pictures: ComboPicture[]; dirty: boolean; after: () => Promise<void>;
+function PictureStep({ comboId, combo, pictures, dirty, online, saving, onSave, after }: {
+  comboId: string; combo: AdminCombo; pictures: ComboPicture[]; dirty: boolean; online: boolean; saving: boolean; onSave: () => void; after: () => Promise<void>;
 }) {
   const [prompt, setPrompt] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -663,7 +811,13 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      {dirty && <p role="alert" style={{ ...card, padding: 8, fontSize: 12.5, borderLeft: "4px solid #b45309" }}>Save first: a picture belongs to the saved list of products.</p>}
+      {dirty && (
+        <div role="alert" style={{ ...card, padding: 8, fontSize: 12.5, borderLeft: "4px solid #b45309", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: "1 1 220px" }}>Save first: a picture belongs to the saved list of products.</span>
+          <button type="button" className="admin-btn admin-btn-primary" disabled={saving} onClick={onSave}>{saving ? "Saving…" : "Save changes"}</button>
+        </div>
+      )}
+      {!online && <p role="status" style={{ ...muted, margin: 0 }}>Pictures wait for the connection.</p>}
       <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
         {AI_PICTURES_ON && (
         <section style={card} aria-labelledby="pic-ai">
@@ -697,9 +851,9 @@ function PictureStep({ comboId, combo, pictures, dirty, after }: {
             setFileProblem(f ? pictureFileProblem(f) : null);
           }} />
           {fileProblem && <p role="alert" style={{ fontSize: 12, color: "var(--admin-clay)", marginTop: 4 }}>{fileProblem}</p>}
-          <button type="button" className="admin-btn admin-btn-primary" style={{ marginTop: 8, display: "flex" }} disabled={!file || !!fileProblem || busy != null || dirty}
+          <button type="button" className="admin-btn admin-btn-primary" style={{ marginTop: 8, display: "flex" }} disabled={!file || !!fileProblem || busy != null || dirty || !online}
             onClick={() => file && void act("upload", () => adminComboApi.uploadPicture(comboId, file), "Uploaded and approved.")}>
-            {busy === "upload" ? "Uploading…" : "Upload"}
+            {busy === "upload" ? "Uploading…" : "Upload picture"}
           </button>
           {refused?.key === "upload" && <p role="alert" style={{ fontSize: 12, color: "var(--admin-clay)", marginTop: 4 }}>Not uploaded: {refused.text}</p>}
         </section>

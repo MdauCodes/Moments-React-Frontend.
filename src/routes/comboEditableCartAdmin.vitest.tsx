@@ -104,7 +104,7 @@ describe("staff offer step", () => {
     expect(screen.getByTestId("min-check").getAttribute("data-state")).toBe("below");
     expect(screen.getByTestId("min-check").textContent).toBe("Its starting products come to KES 11,200, below the lowest value KES 12,000");
     fireEvent.change(screen.getByLabelText("Lowest combo value (KES)"), { target: { value: "10000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0][1].mode).toBe("FLEXIBLE");
     expect(update.mock.calls[0][1].minValue).toBe(10000);
@@ -117,7 +117,7 @@ describe("staff offer step", () => {
     expect(((await screen.findByLabelText("No, it stays as it is")) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByLabelText("Lowest combo value (KES)")).toBeNull();
     fireEvent.change(screen.getByLabelText("Percent off"), { target: { value: "12" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0][1].mode).toBe("FIXED");
     expect(update.mock.calls[0][1].minValue).toBeNull();

@@ -37,6 +37,7 @@ import {
   Image,
   Building2,
   FileText,
+  PlusCircle,
   type LucideIcon,
   RefreshCcw,
 } from "lucide-react";
@@ -113,14 +114,21 @@ export const navSections: NavSection[] = [
     label: "Products",
     items: [
       { label: "Products", to: "/admin/products", icon: Package, requiresAny: [PERM.PRODUCT_VIEW, PERM.PRODUCT_MANAGE] },
-      { label: "Combos", to: "/admin/combos", icon: Gift, requiresAny: [PERM.PRODUCT_MANAGE] },
-      { label: "Kinds of Business", to: "/admin/combos/kinds", icon: ListTree, requiresAny: [PERM.PRODUCT_MANAGE] },
-      { label: "Combo Limits", to: "/admin/combos/limits", icon: ShieldCheck, superAdminOnly: true },
       { label: "Stock Levels", to: "/admin/inventory", icon: Boxes, requiresAny: [PERM.PRODUCT_MANAGE] },
       { label: "Riseller Sales", to: "/admin/riseller-sales", icon: RefreshCcw, requiresAny: [PERM.RISELLER_RECORD] },
       { label: "Classifications", to: "/admin/catalog", icon: ListTree, requiresAny: [PERM.PRODUCT_MANAGE] },
       { label: "Classify Products", to: "/admin/classify-products", icon: LayoutList, requiresAny: [PERM.PRODUCT_MANAGE] },
       { label: "Product Images (AI)", to: "/admin/product-images", icon: Image, adminOnly: true },
+    ],
+  },
+  {
+    // Everything about combos in one place (owner, 09 Dec 2026).
+    label: "Combos",
+    items: [
+      { label: "All Combos", to: "/admin/combos", icon: Gift, requiresAny: [PERM.PRODUCT_MANAGE] },
+      { label: "New Combo", to: "/admin/combos/new", icon: PlusCircle, requiresAny: [PERM.PRODUCT_MANAGE] },
+      { label: "Kinds of Business", to: "/admin/combos/kinds", icon: ListTree, requiresAny: [PERM.PRODUCT_MANAGE] },
+      { label: "Combo Limits", to: "/admin/combos/limits", icon: ShieldCheck, superAdminOnly: true },
     ],
   },
   {

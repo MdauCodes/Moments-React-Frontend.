@@ -83,7 +83,7 @@ describe("item 4: saving a live combo runs the step checks first", () => {
     const update = vi.spyOn(adminComboApi, "update");
     openAdmin(1);
     await editName();
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith("A combo needs at least two products."));
     expect(update).not.toHaveBeenCalled();
   });
@@ -92,7 +92,7 @@ describe("item 4: saving a live combo runs the step checks first", () => {
     const update = vi.spyOn(adminComboApi, "update");
     openAdmin(1);
     await editName();
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith("The end must be after the start."));
     expect(update).not.toHaveBeenCalled();
   });
@@ -148,7 +148,7 @@ describe("item 9: two people editing", () => {
     const update = vi.spyOn(adminComboApi, "update").mockResolvedValue(adminCombo({ version: 8 }));
     openAdmin(1);
     await editName();
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0][1]).toMatchObject({ version: 7 });
   });
@@ -158,7 +158,7 @@ describe("item 9: two people editing", () => {
     vi.spyOn(adminComboApi, "update").mockRejectedValue(new ApiError({ status: 409, code: "COMBO_EDITED_ELSEWHERE", message: msg } as never));
     openAdmin(1);
     await editName();
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
     const [text, opts] = toastMock.error.mock.calls[0];
     expect(text).toBe(msg);

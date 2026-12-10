@@ -3,5 +3,5 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   plugins: [tsconfigPaths()],
-  test: { environment: "jsdom", include: ["src/staff/**/*.vitest.tsx", "src/lib/**/*.vitest.ts", "src/testPlatform/**/*.vitest.tsx", "src/routes/**/*.vitest.tsx", "src/components/**/*.vitest.tsx"] },
+  test: { environment: "jsdom", setupFiles: ["src/vitestSetup.ts"], include: ["src/staff/**/*.vitest.tsx", "src/lib/**/*.vitest.ts", "src/testPlatform/**/*.vitest.tsx", "src/routes/**/*.vitest.tsx", "src/components/**/*.vitest.tsx"] },
 });

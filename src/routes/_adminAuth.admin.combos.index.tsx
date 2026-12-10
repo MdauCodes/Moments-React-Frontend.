@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Copy, ExternalLink, Link2, Pencil, Power, PowerOff, Search, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Copy, ExternalLink, Link2, Pencil, Power, PowerOff, RefreshCw, Search, Trash2, WifiOff, X } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { useAuth } from "@/contexts/AdminAuthContext";
 import { reportAdminError } from "@/lib/adminErrorToast";
 import { adminComboApi, type AdminCombo } from "@/services/adminComboApi";
 import { comboShareUrl, statusChangeText, statusRefusedText, visibilityOf } from "@/lib/combos";
-import { COMBOS_PER_PAGE, comboNeeds, comboNotes, filterCombos, sortCombos, type SortKey, type StatusFilter } from "@/lib/comboManage";
+import { COMBOS_PER_PAGE, comboNeeds, comboNotes, filterCombos, filtersFromParams, paramsFromFilters, sortCombos, type ListFilters, type SortKey, type StatusFilter } from "@/lib/comboManage";
+import { useOnline } from "@/hooks/useOnline";
 import { STAFF_ADDRESSES } from "@/config/staff";
 import { isTestHost } from "@/lib/apiHost";
 import { ApiError } from "@/services/adminApi";
@@ -19,37 +20,55 @@ function dateText(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" }) : "none";
 }
 
+function timeText(d: Date) {
+  return d.toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
 function shopOrigin(): string {
   const test = typeof window !== "undefined" && isTestHost(window.location.hostname);
   return test ? STAFF_ADDRESSES.testShopUrl : STAFF_ADDRESSES.shopUrl;
 }
 
-const btn: React.CSSProperties = { minHeight: 32, padding: "4px 8px", fontSize: 12 };
+const btn: React.CSSProperties = { minHeight: 36, padding: "4px 10px", fontSize: 12 };
 
 function AdminCombosIndexPage() {
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
   const [rows, setRows] = useState<AdminCombo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloading, setReloading] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [status, setStatus] = useState<StatusFilter>("ALL");
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState("");
-  const [type, setType] = useState("");
-  const [sort, setSort] = useState<SortKey>("newest");
-  const [page, setPage] = useState(0);
+  const online = useOnline();
+  // Search and filters live in the address, so Back and a reload keep them.
+  const [params, setParams] = useSearchParams();
+  const filters = filtersFromParams(params);
+  const { status, q, kind, type, sort, page } = filters;
+  const setFilters = (patch: Partial<ListFilters>) =>
+    setParams(paramsFromFilters({ ...filters, page: 0, ...patch }), { replace: true });
+  const setPage = (n: number) => setFilters({ page: n });
 
-  const load = async () => {
-    setLoading(true);
+  // Reloads the list only (not the site). The rows on screen stay while it runs, and stay if it fails.
+  const load = useCallback(async () => {
+    setReloading(true);
     try {
       setRows(await adminComboApi.list());
+      setLoadedAt(new Date());
     } catch (e) {
-      reportAdminError(e, "Failed to load combos");
+      if (typeof navigator !== "undefined" && navigator.onLine === false) toast.error("You are offline. The list will reload when the connection returns.");
+      else reportAdminError(e, "Failed to load combos");
     } finally {
       setLoading(false);
+      setReloading(false);
     }
-  };
-  useEffect(() => { void load(); }, []);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  // Back online: bring the list up to date by itself.
+  useEffect(() => {
+    const back = () => { void load(); };
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [load]);
 
   const counts = useMemo(() => ({
     ALL: rows.length,
@@ -63,7 +82,7 @@ function AdminCombosIndexPage() {
   const pageNo = Math.min(page, totalPages - 1);
   const shown = visible.slice(pageNo * COMBOS_PER_PAGE, (pageNo + 1) * COMBOS_PER_PAGE);
   const filtering = !!(q || kind || type || status !== "ALL");
-  const clear = () => { setQ(""); setKind(""); setType(""); setStatus("ALL"); setSort("newest"); setPage(0); };
+  const clear = () => setParams(new URLSearchParams(), { replace: true });
 
   async function switchTo(c: AdminCombo, target: "ON" | "OFF") {
     const ask = target === "ON"
@@ -125,47 +144,67 @@ function AdminCombosIndexPage() {
   const chips: Array<[StatusFilter, string]> = [["ALL", "All"], ["ON", "Live"], ["DRAFT", "Draft"], ["OFF", "Off"]];
 
   return (
-    <AdminLayout title="Combos" actionLabel="New combo" onAction={() => navigate("/admin/combos/new")} onReload={load}>
+    <AdminLayout title="Combos" actionLabel="New combo" onAction={() => navigate("/admin/combos/new")} onReload={load} hideHeaderSearch>
       <div className="admin-page-stack">
-        <ComboHostTools onChanged={() => void load()} />
-        <div className="admin-toolbar" style={{ flexWrap: "wrap", justifyContent: "flex-start", gap: 8 }}>
-          {chips.map(([key, label]) => (
-            <button key={key} type="button" data-testid={`chip-${key}`} aria-pressed={status === key}
-              className={`admin-btn ${status === key ? "admin-btn-primary" : "admin-btn-ghost"}`}
-              onClick={() => { setStatus(key); setPage(0); }}>
-              {label} ({counts[key]})
-            </button>
-          ))}
-        </div>
-        <div className="admin-panel admin-toolbar" data-admin-toolbar>
-          <div data-admin-search-input style={{ position: "relative", flex: "0 1 auto", width: 320, maxWidth: "100%" }}>
-            <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--admin-muted)" }} />
-            <input className="admin-input" style={{ width: "100%", paddingLeft: 30, paddingRight: q ? 28 : 12 }}
-              placeholder="Search by name, link, kind of business…" aria-label="Search combos"
-              value={q} onChange={(e) => { setPage(0); setQ(e.target.value); }} />
-            {q && (
-              <button type="button" onClick={() => { setQ(""); setPage(0); }} aria-label="Clear search"
-                style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "transparent", border: 0, cursor: "pointer", color: "var(--admin-muted)" }}>
-                <X size={14} />
-              </button>
-            )}
+        {!online && (
+          <div role="status" data-testid="offline-note" className="admin-panel" style={{ padding: "10px 12px", display: "flex", gap: 8, alignItems: "center", borderLeft: "4px solid #b45309", fontSize: 13 }}>
+            <WifiOff size={16} aria-hidden="true" />
+            <span>You are offline. This list is as it was{loadedAt ? ` at ${timeText(loadedAt)}` : ""}. It reloads by itself when the connection returns; switching on, copying and deleting wait until then.</span>
           </div>
-          <select className="admin-select" style={{ maxWidth: 220 }} aria-label="Kind of business" value={kind} onChange={(e) => { setPage(0); setKind(e.target.value); }}>
-            <option value="">All kinds of business</option>
-            {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-          <select className="admin-select" style={{ maxWidth: 180 }} aria-label="Type" value={type} onChange={(e) => { setPage(0); setType(e.target.value); }}>
-            <option value="">All types</option>
-            <option value="FIXED">Fixed</option>
-            <option value="FLEXIBLE">Editable</option>
-          </select>
-          <select className="admin-select" style={{ maxWidth: 180 }} aria-label="Sort" value={sort} onChange={(e) => { setPage(0); setSort(e.target.value as SortKey); }}>
-            <option value="newest">Newest</option>
-            <option value="name">Name A-Z</option>
-            <option value="status">Status</option>
-          </select>
-          {(filtering || sort !== "newest") && <button type="button" className="admin-btn admin-btn-ghost" onClick={clear}>Clear</button>}
+        )}
+        <div className="admin-panel" data-testid="combo-toolbar" style={{ padding: 12, display: "grid", gap: 10 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <div data-admin-search-input style={{ position: "relative", flex: "1 1 260px", minWidth: 0 }}>
+              <Search size={15} aria-hidden="true" style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--admin-muted)" }} />
+              <input type="search" className="admin-input" style={{ width: "100%", minHeight: 40, paddingLeft: 32, paddingRight: q ? 32 : 12 }}
+                placeholder="Search combos by name, link, kind of business or product" aria-label="Search combos"
+                value={q} onChange={(e) => setFilters({ q: e.target.value })} />
+              {q && (
+                <button type="button" onClick={() => setFilters({ q: "" })} aria-label="Clear search"
+                  style={{ position: "absolute", right: 4, top: "50%", transform: "translateY(-50%)", width: 32, height: 32, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: 0, cursor: "pointer", color: "var(--admin-muted)" }}>
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            <button type="button" className="admin-btn admin-btn-ghost" data-testid="reload-list" style={{ minHeight: 40 }} disabled={reloading || !online}
+              title={online ? "Get the latest combos without reloading the site" : "Waits for the connection"} onClick={() => void load()}>
+              <RefreshCw size={14} aria-hidden="true" style={{ animation: reloading ? "admin-spin 0.8s linear infinite" : "none" }} /> {reloading && !loading ? "Reloading…" : "Reload list"}
+            </button>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <select className="admin-select" style={{ flex: "1 1 180px", maxWidth: 260, minHeight: 38 }} aria-label="Kind of business" value={kind} onChange={(e) => setFilters({ kind: e.target.value })}>
+              <option value="">All kinds of business</option>
+              {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+            <select className="admin-select" style={{ flex: "1 1 140px", maxWidth: 200, minHeight: 38 }} aria-label="Type" value={type} onChange={(e) => setFilters({ type: e.target.value })}>
+              <option value="">All types</option>
+              <option value="FIXED">Fixed</option>
+              <option value="FLEXIBLE">Editable</option>
+            </select>
+            <select className="admin-select" style={{ flex: "1 1 140px", maxWidth: 200, minHeight: 38 }} aria-label="Sort" value={sort} onChange={(e) => setFilters({ sort: e.target.value as SortKey })}>
+              <option value="newest">Newest first</option>
+              <option value="name">Name A to Z</option>
+              <option value="status">By status</option>
+            </select>
+          </div>
+          <div role="group" aria-label="Status" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+            {chips.map(([key, label]) => (
+              <button key={key} type="button" data-testid={`chip-${key}`} aria-pressed={status === key}
+                className={`admin-btn ${status === key ? "admin-btn-primary" : "admin-btn-ghost"}`}
+                onClick={() => setFilters({ status: key })}>
+                {label} ({counts[key]})
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 12.5, color: "var(--admin-muted)" }} aria-live="polite">
+            <span data-testid="combo-count">
+              {loading ? "Loading…" : filtering ? `Showing ${visible.length} of ${rows.length} combos` : `${rows.length} combos`}
+              {loadedAt && !loading ? `, loaded at ${timeText(loadedAt)}` : ""}
+            </span>
+            {(filtering || sort !== "newest") && <button type="button" className="admin-btn admin-btn-ghost" style={{ minHeight: 32, padding: "4px 10px", fontSize: 12 }} onClick={clear}>Clear search and filters</button>}
+          </div>
         </div>
+        <ComboHostTools onChanged={() => void load()} />
 
         {loading ? (
           <div className="admin-panel" style={{ padding: 24 }}><div className="admin-empty">Loading combos…</div></div>
@@ -179,8 +218,8 @@ function AdminCombosIndexPage() {
         ) : visible.length === 0 ? (
           <div className="admin-panel" style={{ padding: 24 }}>
             <div className="admin-empty">
-              No combos match.{" "}
-              <button className="admin-btn admin-btn-ghost" onClick={clear}>Clear</button>
+              No combos match{q ? ` "${q}"` : ""}.{" "}
+              <button className="admin-btn admin-btn-ghost" onClick={clear}>Clear search and filters</button>
             </div>
           </div>
         ) : (
@@ -221,13 +260,13 @@ function AdminCombosIndexPage() {
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                           <button className="admin-btn admin-btn-ghost" style={btn} onClick={() => navigate(`/admin/combos/${c.id}`)}><Pencil size={13} /> Edit</button>
                           {!on && (
-                            <button className="admin-btn admin-btn-primary" style={btn} disabled={busy || needs.length > 0}
+                            <button className="admin-btn admin-btn-primary" style={btn} disabled={!online || busy || needs.length > 0}
                               title={needs.length > 0 ? needs.join("\n") : "Switch this combo on"} onClick={() => void switchTo(c, "ON")}>
                               <Power size={13} /> Switch ON
                             </button>
                           )}
                           {on && (
-                            <button className="admin-btn admin-btn-ghost" style={btn} disabled={busy} onClick={() => void switchTo(c, "OFF")}>
+                            <button className="admin-btn admin-btn-ghost" style={btn} disabled={!online || busy} onClick={() => void switchTo(c, "OFF")}>
                               <PowerOff size={13} /> Switch OFF
                             </button>
                           )}
@@ -236,9 +275,9 @@ function AdminCombosIndexPage() {
                               href={comboShareUrl(shopOrigin(), c.slug)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> View</a>
                           )}
                           <button className="admin-btn admin-btn-ghost" style={btn} onClick={() => void copyLink(c)}><Link2 size={13} /> Copy link</button>
-                          <button className="admin-btn admin-btn-ghost" style={btn} disabled={busy} onClick={() => void copyCombo(c)}><Copy size={13} /> Copy combo</button>
+                          <button className="admin-btn admin-btn-ghost" style={btn} disabled={!online || busy} onClick={() => void copyCombo(c)}><Copy size={13} /> Copy combo</button>
                           {isAdmin && !on && (
-                            <button className="admin-btn admin-btn-danger" style={btn} disabled={busy} onClick={() => void remove(c)}><Trash2 size={13} /> Delete</button>
+                            <button className="admin-btn admin-btn-danger" style={btn} disabled={!online || busy} onClick={() => void remove(c)}><Trash2 size={13} /> Delete</button>
                           )}
                         </div>
                       </td>

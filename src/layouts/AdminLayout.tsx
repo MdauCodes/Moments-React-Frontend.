@@ -65,6 +65,8 @@ interface AdminLayoutProps {
   actionLabel?: string;
   onAction?: () => void;
   onReload?: () => void | Promise<void>;
+  /** Hides the top bar's CRM lead search on pages with their own search box, so only one search shows. */
+  hideHeaderSearch?: boolean;
   children: ReactNode;
 }
 
@@ -295,7 +297,7 @@ export function AdminLayout(props: AdminLayoutProps) {
   return embedded ? <EmbeddedAdminLayout {...props} /> : <FullAdminLayout {...props} />;
 }
 
-function FullAdminLayout({ title, actionLabel, onAction, onReload, children }: AdminLayoutProps) {
+function FullAdminLayout({ title, actionLabel, onAction, onReload, hideHeaderSearch, children }: AdminLayoutProps) {
   const { user, logout, permissions } = useAdminAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -697,7 +699,7 @@ function FullAdminLayout({ title, actionLabel, onAction, onReload, children }: A
             <div style={styles.topbarTitle} data-admin-topbar-title>{title}</div>
           </div>
           <div style={styles.topbarRight} data-admin-topbar-right>
-            <div style={styles.searchWrap} data-admin-search>
+            {!hideHeaderSearch && <div style={styles.searchWrap} data-admin-search>
               <Search size={14} style={styles.searchIcon} />
               <input
                 type="text"
@@ -712,7 +714,7 @@ function FullAdminLayout({ title, actionLabel, onAction, onReload, children }: A
                   }
                 }}
               />
-            </div>
+            </div>}
             <button
               type="button"
               style={{ ...styles.bellBtn, opacity: reloading ? 0.6 : 1 }}
