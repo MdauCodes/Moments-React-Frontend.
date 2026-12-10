@@ -53,7 +53,7 @@ export function MoreCombos({ currentSlug }: { currentSlug: string }) {
                 <li key={c.id} data-testid="more-combo-card">
                   <Link to={`/combos/${c.slug}`} className="flex gap-3 rounded-2xl border border-[#d8e4db] bg-white p-3 hover:shadow-md sm:flex-col sm:p-0 sm:overflow-hidden">
                     <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-[#e8e4da] sm:h-36 sm:w-full sm:rounded-none">
-                      <ComboPicture card={c} items={c.itemsPreview ?? []} />
+                      <ComboPicture card={c} items={c.itemsPreview ?? []} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 96px" />
                       <NewPill since={c.newSince} className="absolute left-1.5 top-1.5 !px-2 !py-0.5 !text-[11px]" />
                       {pct && <span className="absolute right-1.5 top-1.5 rounded-full bg-[#9b3a22] px-2 py-0.5 text-[11px] font-bold text-white">{pct} off</span>}
                     </div>

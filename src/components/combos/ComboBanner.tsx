@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useOptionalCart } from "@/contexts/CartContext";
 import { ComboPicture } from "@/components/combos/ComboPicture";
+import { sizedImage } from "@/lib/cloudinaryImage";
 import { endsText, fmtKes, fmtPercent, kesPlain, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import {
   alignFor, autoTextColor, backgroundCss, backgroundStops, buttonTextOf, contrastRatio, ensureLookFonts, fontWeightFor, FONTS, luminance,
@@ -124,7 +125,7 @@ function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: str
     <li className="flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-white text-[#17241c] shadow-sm" data-testid="banner-product">
       <div className="aspect-square w-full bg-[#e8e4da]">
         {it.imageUrl ? (
-          <img src={it.imageUrl} alt={it.name} loading="lazy" className="h-full w-full object-cover" />
+          <img {...sizedImage(it.imageUrl, "144px", 360)} alt={it.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : (
           <div role="img" aria-label={it.name} data-testid="photo-initial" className="flex h-full w-full items-center justify-center font-display text-3xl text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</div>
         )}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { sizedImage } from "@/lib/cloudinaryImage";
 import { Link, useNavigate } from "react-router-dom";
 import { Minus, Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -12,7 +13,7 @@ import {
 
 function Photo({ url, name }: { url: string | null; name: string }) {
   return url ? (
-    <img src={url} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
+    <img {...sizedImage(url, "48px", 160)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
   ) : (
     <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#e8e4da] font-display text-lg text-[#6b6a60]">{(name.trim()[0] ?? "?").toUpperCase()}</span>
   );

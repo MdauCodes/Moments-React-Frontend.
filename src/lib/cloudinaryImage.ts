@@ -28,3 +28,28 @@ export function cloudinaryOptimized(url: string | null | undefined, width: numbe
   const insertAt = i + CLOUDINARY_UPLOAD_MARKER.length;
   return `${url.slice(0, insertAt)}f_auto,q_auto,w_${width}/${url.slice(insertAt)}`;
 }
+
+const SRCSET_WIDTHS = [96, 160, 240, 360, 480, 720, 960];
+
+/** Props for an <img> that lets the browser pick a small copy: `sizes` says how wide the picture shows
+ *  on screen, and the browser takes the smallest copy that is sharp enough for the screen.
+ *  Our own img.momentspackaging.com photos and Cloudinary ones get a srcSet; any other address (a bundled
+ *  asset, a data: or blob: preview) is used as it is. `src` is a mid-size copy for old browsers, never
+ *  the stored original. */
+export function sizedImage(
+  url: string | null | undefined,
+  sizes: string,
+  fallbackWidth = 480,
+): { src: string; srcSet?: string; sizes?: string } {
+  const src = cloudinaryOptimized(url, fallbackWidth);
+  if (!url || src === url) return { src };
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const w of SRCSET_WIDTHS) {
+    const u = cloudinaryOptimized(url, w);
+    if (seen.has(u)) continue;
+    seen.add(u);
+    parts.push(`${u} ${w}w`);
+  }
+  return { src, srcSet: parts.join(", "), sizes };
+}

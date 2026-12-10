@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
 import { ComboPicture } from "@/components/combos/ComboPicture";
+import { sizedImage } from "@/lib/cloudinaryImage";
 import { useCart } from "@/contexts/CartContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { useEnquiry } from "@/contexts/EnquiryContext";
@@ -23,7 +24,7 @@ function Thumbs({ c, max = 4 }: { c: ComboCard; max?: number }) {
     <div className="mt-3 flex gap-2" data-testid="home-combo-thumbs">
       {items.map((it, i) => (
         <div key={i} className="h-20 w-20 overflow-hidden rounded-xl bg-white sm:h-28 sm:w-28">
-          {it.imageUrl ? <img src={it.imageUrl} alt={it.name} loading="lazy" className="h-full w-full object-cover" /> : (
+          {it.imageUrl ? <img {...sizedImage(it.imageUrl, "(min-width: 640px) 112px, 80px", 240)} alt={it.name} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (
             <div role="img" aria-label={it.name} className="flex h-full w-full items-center justify-center bg-[#e8e4da] font-display text-2xl text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</div>
           )}
         </div>
@@ -166,7 +167,7 @@ export function HomeCombos() {
                 {list.map((c) => (
                   <li key={c.id}>
                     <button type="button" onClick={() => setPicked(c.id)} aria-label={`See ${c.name}`} className="flex w-full items-center gap-3 rounded-xl border border-[#e3dcc8] bg-white p-2 text-left hover:shadow-md">
-                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#e8e4da]"><ComboPicture card={c} items={c.itemsPreview ?? []} /></div>
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#e8e4da]"><ComboPicture card={c} items={c.itemsPreview ?? []} sizes="48px" /></div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{c.name}</p>
                         <p className="truncate text-xs text-muted-foreground">{c.kind ? `For ${c.kind.toLowerCase()}` : "For any shop"}</p>

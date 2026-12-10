@@ -11,7 +11,7 @@ export function ComboListCard({ card: c }: { card: ComboCard }) {
   return (
     <article aria-label={c.name} className="flex flex-col overflow-hidden rounded-3xl border border-[#d8e4db] bg-white shadow-sm">
       <div className="relative aspect-[4/3] w-full bg-[#e8e4da]">
-        <ComboPicture card={c} items={items} />
+        <ComboPicture card={c} items={items} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" />
         <span className="absolute left-3 top-3 rounded-full bg-[#174d33] px-3 py-1 text-xs font-bold text-white">Combo</span>
         <NewPill since={c.newSince} className="absolute left-3 top-12" />
         {pct > 0 && (
