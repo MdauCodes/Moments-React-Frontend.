@@ -353,9 +353,20 @@ describe("review fixes", () => {
     expect(screen.queryByText("Custom box")).toBeNull();
   });
 
-  it("shows the Settings switch only to Super Admins", async () => {
-    const src = (await import("./_adminAuth.admin.settings.tsx?raw")).default as string;
-    expect(src).toContain("isSuperAdmin && <SalesSwitchCard />");
+  it("shows the Settings switch only to Super Admins, card and table row alike", async () => {
+    const rows = [{ key: "analytics.sales.enabled", value: "false" }, { key: "shop.name", value: "Moments" }];
+    vi.spyOn(adminResources.settings, "list").mockResolvedValue(rows);
+    const { default: Settings } = await import("./_adminAuth.admin.settings");
+    auth.user = { staffRole: "ADMIN" };
+    (auth as Record<string, unknown>).isAdmin = true;
+    render(<MemoryRouter><Settings /></MemoryRouter>);
+    expect(await screen.findByText("shop.name")).toBeTruthy();
+    expect(screen.queryByText("analytics.sales.enabled")).toBeNull();
+    cleanup();
+    auth.user = { staffRole: "SUPER_ADMIN" };
+    render(<MemoryRouter><Settings /></MemoryRouter>);
+    expect(await screen.findByText("analytics.sales.enabled")).toBeTruthy();
+    delete (auth as Record<string, unknown>).isAdmin;
   });
 });
 
