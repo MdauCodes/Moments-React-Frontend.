@@ -10,6 +10,8 @@ import { ComboShareButton } from "@/components/combos/ComboShare";
 import { MoreCombos } from "@/components/combos/MoreCombos";
 import { RelatedCombos } from "@/components/combos/RelatedCombos";
 import { RelatedProducts } from "@/components/combos/RelatedProducts";
+import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
+import { ArrowLeftRight, ShoppingCart } from "lucide-react";
 import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi, ComboApiError } from "@/services/comboApi";
@@ -61,6 +63,8 @@ function ComboDetailPage() {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const autoRan = useRef(false);
+  // The floating buttons step aside while the summary's own Add to cart button is on screen.
+  const { ref: summaryButtonRef, onScreen: summaryButtonOnScreen } = useOnScreen<HTMLButtonElement>();
 
   useEffect(() => {
     let cancelled = false;
@@ -206,7 +210,7 @@ function ComboDetailPage() {
             </div>
           )}
 
-          <h2 className="mt-6 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
+          <h2 id="your-combo" className="mt-6 scroll-mt-24 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
           <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card">
             {slots.map((s, i) => {
               const item = detail.items[i];
@@ -270,6 +274,7 @@ function ComboDetailPage() {
               </p>
             )}
             <button
+              ref={summaryButtonRef}
               type="button"
               disabled={blocked || adding || pricing}
               onClick={() => add()}
@@ -287,6 +292,26 @@ function ComboDetailPage() {
           )}
         </div>
       </section>
+      )}
+      {!c.editable && (
+        <ComboFab hide={summaryButtonOnScreen}>
+          {slots.length > 0 && (
+            <FabSmall icon={<ArrowLeftRight className="h-4 w-4" aria-hidden="true" />} testId="fab-swap" tabbable={!summaryButtonOnScreen}
+              onClick={() => document.getElementById("your-combo")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+              Swap products
+            </FabSmall>
+          )}
+          {added ? (
+            <Link to="/cart" className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground shadow-xl shadow-black/25" data-testid="fab-view-cart">
+              <ShoppingCart className="h-5 w-5" aria-hidden="true" />View cart
+            </Link>
+          ) : (
+            <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => add()} disabled={blocked || adding || pricing || !figures}
+              price={figures ? fmtKes(figures.total) : null} testId="fab-add-to-cart" tabbable={!summaryButtonOnScreen}>
+              {adding ? "Adding…" : "Add to cart"}
+            </FabMain>
+          )}
+        </ComboFab>
       )}
       <RelatedCombos current={c} />
       <RelatedProducts items={c.itemsPreview ?? []} />

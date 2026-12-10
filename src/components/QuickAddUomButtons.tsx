@@ -135,21 +135,23 @@ export function QuickAddUomButtons({
       adjustMultiplier(key, delta);
     };
 
+    // Narrow cards (the combo page's product rail, phone grids) put the counter on its own line above a full width
+    // button; side by side, the button was squeezed into a tall blob of four lines. From 15rem wide they sit in a row.
     return (
-      <div className="flex flex-col gap-1.5">
+      <div className="@container flex flex-col gap-1.5">
         {visible.map((opt, i) => {
           const mult = getMultiplier(opt.key);
           const effQuantity = opt.quantity * mult;
           const effLineTotal = opt.lineTotal * mult;
           const effPackQty = opt.packQty * mult;
           return (
-            <div key={opt.key} className="flex items-stretch gap-1">
+            <div key={opt.key} className="flex flex-col gap-1 @[15rem]:flex-row @[15rem]:items-center">
               {/* × N stepper — lets "3 cartons" happen in this one card interaction instead of
                   needing the full configurator just to bump quantity. Own state per option so
                   Carton/Packet on the same product don't share a count. Suppressed by
                   showMultiplier={false} in hosts too narrow to fit it — see the prop's comment. */}
               {showMultiplier && (
-              <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-border bg-card">
+              <div className="flex h-9 shrink-0 items-center justify-between overflow-hidden rounded-full border border-border bg-card @[15rem]:h-11 @[15rem]:justify-start">
                 <button
                   type="button"
                   aria-label={`Decrease quantity of ${opt.label}`}
@@ -177,7 +179,7 @@ export function QuickAddUomButtons({
                 type="button"
                 disabled={justAdded === opt.key}
                 onClick={(e) => handleTap(e, opt)}
-                className={`min-w-0 flex-1 rounded-full px-3 py-1.5 text-center text-[11px] font-semibold leading-tight transition-opacity disabled:opacity-60 sm:text-xs ${
+                className={`min-h-11 w-full min-w-0 rounded-[22px] px-3 py-1.5 text-center @[15rem]:w-auto @[15rem]:flex-1 text-[11px] font-semibold leading-tight transition-opacity disabled:opacity-60 sm:text-xs ${
                   i === 0
                     ? "bg-primary text-primary-foreground hover:opacity-90"
                     : "border border-border bg-card text-foreground hover:border-foreground/40"
