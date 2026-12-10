@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ApiError } from "@/services/adminApi";
 import { salesApi, type CostCategory, type SalesCost } from "@/services/salesAnalyticsApi";
 import {
-  costDraftBody, costDraftProblem, formatKesWhole, missingCostSentence, monthLabel, monthRange, revenueChartData,
+  costDraftBody, costDraftProblem, saveFailureText, formatKesWhole, missingCostSentence, monthLabel, monthRange, revenueChartData,
   revenueCsv, revenueRows, type CostDraft, type Period,
 } from "@/lib/salesAnalytics";
 import { nairobiDateStamp, nairobiParts } from "@/lib/serverTime";
 import { RevenueChart } from "./SalesCharts";
 import { downloadCsv, LoadState, Panel, Table, useSalesData } from "./SalesBits";
 
-const SAVE_FAILED = "Could not save. What you typed is still here. Check your connection and try again.";
 
 function thisMonth(): string {
   const p = nairobiParts();
@@ -63,10 +63,14 @@ export function RevenueTab({ period, reloadKey, onSwitchedOff, canManageCosts, i
                     <div key={m.month} data-testid="missing-cost">
                       <div style={{ fontSize: 13, fontWeight: 600 }}>{missingCostSentence(m, current)}</div>
                       <ul style={{ margin: "6px 0 0", padding: 0, listStyle: "none", display: "grid", gap: 6 }}>
-                        {m.missingCostProducts.map((p) => (
-                          <li key={p.productId} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
+                        {m.missingCostProducts.map((p, i) => (
+                          <li key={`${p.name}-${i}`} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
                             <span>{p.name} ({p.units} {p.units === 1 ? "unit" : "units"} sold)</span>
-                            <Link to={`/admin/products/${encodeURIComponent(p.productId)}`} className="admin-btn admin-btn-ghost" aria-label={`Open product ${p.name}`}>Open product</Link>
+                            {p.productId ? (
+                              <Link to={`/admin/products/${encodeURIComponent(p.productId)}`} className="admin-btn admin-btn-ghost" aria-label={`Open product ${p.name}`}>Open product</Link>
+                            ) : (
+                              <span style={{ color: "var(--admin-muted)" }}>Product removed</span>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -166,7 +170,7 @@ function CostForm({ editing, defaultMonth, categories, onCancel, onDone }: {
     note: editing?.note ?? "",
   });
   const [problem, setProblem] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof CostDraft, v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -175,14 +179,15 @@ function CostForm({ editing, defaultMonth, categories, onCancel, onDone }: {
     setProblem(p);
     if (p) return;
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const body = costDraftBody(draft);
       if (editing) await salesApi.updateCost(editing.id, body);
       else await salesApi.addCost(body);
       onDone();
-    } catch {
-      setFailed(true); // keep everything typed
+    } catch (err) {
+      // Keep everything typed; say what the store said when it refused, else suggest a retry.
+      setFailed(err instanceof ApiError ? saveFailureText(err.status, err.message) : saveFailureText(undefined, undefined));
     } finally {
       setSaving(false);
     }
@@ -213,7 +218,7 @@ function CostForm({ editing, defaultMonth, categories, onCancel, onDone }: {
         <input className="admin-input" value={draft.note} maxLength={500} onChange={(e) => set("note", e.target.value)} />
       </label>
       {problem && <div role="alert" style={{ color: "var(--admin-danger, #b42318)", fontSize: 13 }}>{problem}</div>}
-      {failed && <div role="alert" style={{ color: "var(--admin-danger, #b42318)", fontSize: 13 }}>{SAVE_FAILED}</div>}
+      {failed && <div role="alert" style={{ color: "var(--admin-danger, #b42318)", fontSize: 13 }}>{failed}</div>}
       <div style={{ display: "flex", gap: 8 }}>
         <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
           {saving ? "Saving…" : failed ? "Try saving again" : editing ? "Save changes to cost" : "Save cost"}

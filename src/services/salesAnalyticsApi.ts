@@ -15,7 +15,7 @@ export interface SalesTrend {
   total: SalesTotals;
   previous: SalesTotals & { from: string; to: string };
 }
-export interface SalesProductRow { kind: "PRODUCT" | "COMBO"; id: string; name: string; units: number; orders: number; value: number }
+export interface SalesProductRow { kind: "PRODUCT" | "COMBO"; id: string | null; name: string; units: number; orders: number; value: number }
 export interface SalesStock { inStock: number; low: number; out: number; items: StockItem[] }
 export interface SalesDelivery {
   modes: { mode: string; orders: number; value: number; sharePercent: number }[];

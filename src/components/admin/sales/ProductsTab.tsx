@@ -22,7 +22,7 @@ export function ProductsTab({ period, reloadKey, onSwitchedOff }: { period: Peri
             <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }} aria-label="Products, largest first">
               {items.map((r, i) => (
                 <li
-                  key={`${r.kind}-${r.id}`}
+                  key={`${r.name}-${i}`}
                   data-testid="product-row"
                   title={`${r.name}: ${formatKesWhole(r.value)}, ${formatCount(r.units)} units, ${formatCount(r.orders)} orders`}
                   style={{ display: "grid", gridTemplateColumns: "28px minmax(120px, 220px) 1fr auto", gap: 10, alignItems: "center" }}
@@ -40,7 +40,8 @@ export function ProductsTab({ period, reloadKey, onSwitchedOff }: { period: Peri
                     <span style={{ color: "var(--admin-muted)" }}>
                       {by === "value" ? ` · ${formatCount(r.units)} units` : ` · ${formatKesWhole(r.value)}`} · {formatCount(r.orders)} {r.orders === 1 ? "order" : "orders"}
                     </span>
-                    {r.kind === "PRODUCT" && (
+                    {r.kind === "PRODUCT" && !r.id && <span style={{ marginLeft: 8, color: "var(--admin-muted)" }}>Product removed</span>}
+                    {r.kind === "PRODUCT" && r.id && (
                       <Link to={`/admin/products/${encodeURIComponent(r.id)}`} className="admin-btn admin-btn-ghost" style={{ marginLeft: 8 }} aria-label={`Open product ${r.name}`}>Open product</Link>
                     )}
                   </span>

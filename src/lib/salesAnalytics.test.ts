@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   bucketLabel, changeVsPrevious, costDraftBody, costDraftProblem, customPeriod, defaultBucket, filterStock,
   formatKesWhole, leftText, monthLabel, periodFor, periodTooLong, revenueCsv, revenueRows, revenueChartData,
-  toCsv, trendCsv, valuePerOrderText, weeksLeftText, missingCostSentence, type RevenueMonth, type StockItem,
+  toCsv, trendCsv, saveFailureText, isLowOnStock, isOutOfStock, valuePerOrderText, weeksLeftText, missingCostSentence, type RevenueMonth, type StockItem,
 } from "./salesAnalytics.ts";
 
 const rm = (month: string, over: Partial<RevenueMonth> = {}): RevenueMonth => ({
@@ -133,4 +133,25 @@ test("cost form checks", () => {
   assert.match(costDraftProblem({ ...ok, month: "" })!, /month/);
   assert.match(costDraftProblem({ ...ok, amount: "100000001" })!, /too large/);
   assert.match(costDraftProblem({ ...ok, note: "x".repeat(501) })!, /too long/);
+});
+
+test("csv cells that look like formulas are made plain text, numbers are left alone", () => {
+  const csv = toCsv(["a"], [["=SUM(A1)"], ["+1"], ["-2"], ["@x"], [-5], ["ok"]]);
+  assert.deepEqual(csv.split("\r\n").slice(1, 7), ["'=SUM(A1)", "'+1", "'-2", "'@x", "-5", "ok"]);
+});
+
+test("made to order products are neither low nor out, and the filters follow stockStatus", () => {
+  const mto = { ...stock("Custom", 0, 5, 0, null), stockStatus: "MADE_TO_ORDER" };
+  assert.equal(weeksLeftText(mto), "Made to order");
+  assert.equal(isOutOfStock(mto), false);
+  assert.equal(isLowOnStock(mto), false);
+  assert.equal(isOutOfStock({ ...stock("A", 3, 5, 1, 3), stockStatus: "OUT_OF_STOCK" }), true);
+  assert.equal(isLowOnStock({ ...stock("B", 30, 5, 1, 30), stockStatus: "LOW_STOCK" }), true);
+  assert.equal(isLowOnStock({ ...stock("C", 3, 5, 1, 3), stockStatus: "IN_STOCK" }), false);
+});
+
+test("a refused save shows the store words, a network failure shows the connection words", () => {
+  assert.match(saveFailureText(400, "Amount has too many decimals"), /too many decimals/);
+  assert.match(saveFailureText(undefined, undefined), /connection/);
+  assert.match(saveFailureText(500, "boom"), /connection/);
 });

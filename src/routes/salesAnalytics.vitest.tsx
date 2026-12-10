@@ -315,6 +315,50 @@ describe("Revenue", () => {
   });
 });
 
+describe("review fixes", () => {
+  it("shows the store's message when a save is refused and keeps what was typed", async () => {
+    const { ApiError } = await import("@/services/adminApi");
+    api.addCost.mockRejectedValueOnce(new ApiError({ status: 400, message: "Amount has too many decimals" }));
+    open();
+    await goTab("Revenue");
+    fireEvent.click(await screen.findByRole("button", { name: "Add a cost" }));
+    const form = screen.getByRole("form", { name: "Add a cost" });
+    fireEvent.change(within(form).getByLabelText("Category"), { target: { value: "c1" } });
+    fireEvent.change(within(form).getByLabelText("Amount in KES"), { target: { value: "10.555" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save cost" }));
+    expect(await within(form).findByText(/too many decimals/)).toBeTruthy();
+    expect((within(form).getByLabelText("Amount in KES") as HTMLInputElement).value).toBe("10.555");
+  });
+
+  it("shows Product removed instead of a button when a product id is missing", async () => {
+    api.revenue.mockResolvedValue({ months: [month("2026-12", { costOfGoodsComplete: false, missingCostProducts: [{ productId: null, name: "Gone", units: 1 }] })], total: { revenue: 0, costOfGoods: 0, costs: 0, left: 0 } });
+    api.products.mockResolvedValue({ items: [{ kind: "PRODUCT", id: null, name: "Old box", units: 1, orders: 1, value: 100 }] });
+    open();
+    await goTab("Revenue");
+    const box = await screen.findByTestId("missing-cost");
+    expect(within(box).queryByRole("link")).toBeNull();
+    expect(within(box).getByText("Product removed")).toBeTruthy();
+    await goTab("Products");
+    const row = await screen.findByTestId("product-row");
+    expect(within(row).queryByRole("link")).toBeNull();
+    expect(row.textContent).toContain("Product removed");
+  });
+
+  it("shows Made to order and keeps those out of the Low and Out filters", async () => {
+    api.stock.mockResolvedValue({ inStock: 0, low: 0, out: 0, items: [{ productId: "m", name: "Custom box", stockCount: 0, stockStatus: "MADE_TO_ORDER", lowStockThreshold: 5, unitsSold30d: 3, perWeek: 0.7, weeksLeft: null }] });
+    open();
+    await goTab("Stock");
+    expect(await screen.findByText("Made to order")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Out of stock" }));
+    expect(screen.queryByText("Custom box")).toBeNull();
+  });
+
+  it("shows the Settings switch only to Super Admins", async () => {
+    const src = (await import("./_adminAuth.admin.settings.tsx?raw")).default as string;
+    expect(src).toContain("isSuperAdmin && <SalesSwitchCard />");
+  });
+});
+
 describe("Settings switch", () => {
   it("switches the setting on and off", async () => {
     const list = vi.spyOn(adminResources.settings, "list").mockResolvedValue([{ key: "analytics.sales.enabled", value: "false" }]);

@@ -35,7 +35,9 @@ export function StockTab({ reloadKey, onSwitchedOff }: { reloadKey: number; onSw
                     formatCount(r.unitsSold30d),
                     perWeekText(r),
                     weeksLeftText(r),
-                    <Link key="o" to={`/admin/products/${encodeURIComponent(r.productId)}`} className="admin-btn admin-btn-ghost" aria-label={`Open product ${r.name}`}>Open product</Link>,
+                    r.productId ? (
+                      <Link key="o" to={`/admin/products/${encodeURIComponent(r.productId)}`} className="admin-btn admin-btn-ghost" aria-label={`Open product ${r.name}`}>Open product</Link>
+                    ) : "Product removed",
                   ])}
                 />
               )}

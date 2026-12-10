@@ -145,7 +145,9 @@ export function changeVsPrevious(current: number | null, previous: number | null
 
 function csvCell(v: unknown): string {
   if (v == null) return "";
-  const s = String(v);
+  let s = String(v);
+  // A cell that starts like a formula would run in a spreadsheet, so it is made plain text.
+  if (typeof v === "string" && /^[=+@\t\r-]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -164,7 +166,7 @@ export function trendCsv(points: TrendPoint[], by: Bucket): string {
 
 // ---------- Revenue: what is shown for each month ----------
 
-export interface MissingCostProduct { productId: string; name: string; units: number }
+export interface MissingCostProduct { productId: string | null; name: string; units: number }
 export interface RevenueMonth {
   month: string;
   revenue: number;
@@ -282,10 +284,11 @@ export function missingCostSentence(m: RevenueMonth, thisMonth: string): string 
 // ---------- Stock ----------
 
 export interface StockItem {
-  productId: string;
+  productId: string | null;
   name: string;
   slug?: string;
   stockCount: number;
+  stockStatus?: string | null;
   lowStockThreshold: number | null;
   unitsSold30d: number;
   perWeek: number;
@@ -294,9 +297,15 @@ export interface StockItem {
 
 export type StockFilter = "all" | "low" | "out";
 
-export const isOutOfStock = (s: StockItem) => s.stockCount <= 0;
-export const isLowOnStock = (s: StockItem) =>
-  s.stockCount > 0 && s.lowStockThreshold != null && s.stockCount <= s.lowStockThreshold;
+export const isMadeToOrder = (s: StockItem) => s.stockStatus === "MADE_TO_ORDER";
+// The store's stockStatus decides, so the filters agree with the tiles; counts are the fallback.
+export const isOutOfStock = (s: StockItem) =>
+  isMadeToOrder(s) ? false : s.stockStatus === "OUT_OF_STOCK" || (!s.stockStatus && s.stockCount <= 0);
+export const isLowOnStock = (s: StockItem) => {
+  if (isMadeToOrder(s) || isOutOfStock(s)) return false;
+  if (s.stockStatus === "LOW_STOCK") return true;
+  return !s.stockStatus && s.stockCount > 0 && s.lowStockThreshold != null && s.stockCount <= s.lowStockThreshold;
+};
 
 export function filterStock(items: StockItem[], f: StockFilter): StockItem[] {
   const list = f === "low" ? items.filter(isLowOnStock) : f === "out" ? items.filter(isOutOfStock) : items;
@@ -311,6 +320,7 @@ export function filterStock(items: StockItem[], f: StockFilter): StockItem[] {
 }
 
 export function weeksLeftText(s: StockItem): string {
+  if (isMadeToOrder(s)) return "Made to order";
   if (s.perWeek <= 0 || s.weeksLeft == null) return "Not selling";
   return s.weeksLeft.toLocaleString("en-KE", { maximumFractionDigits: 1 });
 }
@@ -346,6 +356,12 @@ export function costDraftProblem(d: CostDraft): string | null {
   if (amount > 100_000_000) return "That amount is too large. The most is KES 100,000,000.";
   if (d.note.length > 500) return "The note is too long. Keep it under 500 characters.";
   return null;
+}
+
+/** What to tell someone when saving a cost failed: the store's own words for a refusal, a connection message otherwise. */
+export function saveFailureText(status: number | undefined, message: string | undefined): string {
+  if (status != null && status >= 400 && status < 500 && status !== 401 && message) return `The cost was not saved. ${message}`;
+  return "Could not save. What you typed is still here. Check your connection and try again.";
 }
 
 export function costDraftBody(d: CostDraft) {
