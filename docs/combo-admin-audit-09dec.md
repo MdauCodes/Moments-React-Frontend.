@@ -23,5 +23,10 @@ Checked against common UI and UX practice: one clear place to search, buttons th
 13. The picture was at the very bottom of the Look tab, under all the colour controls, though every combo needs one. **Changed:** the picture comes first on that tab. The upload button says "Upload picture", and when unsaved changes block it, a "Save changes" button sits right there.
 14. Small buttons (Change replacements, Remove swap) were under the size a thumb can hit on a phone. **Changed:** made bigger.
 
+## Found while checking at phone and desktop width
+15. On a desktop the wide list pushed the page past the screen edge, cutting off the right side. **Changed:** the page fits the screen; only the table scrolls sideways.
+16. On a phone, product names in the Products tab were squeezed to one word per line with "Qty" on top of them. **Changed:** the name gets the full width; quantity and Remove go under it.
+17. On a phone, the "kept on this device" note at the bottom was squeezed into a thin column. **Changed:** it gets its own line.
+
 ## Question for the owner
 - The tab is still called "Look". Rename it "Picture and look"? The name lives in a file the customer combo pages session also changes, so it waits for your word.

@@ -145,7 +145,8 @@ function AdminCombosIndexPage() {
 
   return (
     <AdminLayout title="Combos" actionLabel="New combo" onAction={() => navigate("/admin/combos/new")} onReload={load} hideHeaderSearch>
-      <div className="admin-page-stack">
+      {/* One column the width of the screen: the wide table scrolls inside its own box instead of pushing the search off screen. */}
+      <div className="admin-page-stack" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
         {!online && (
           <div role="status" data-testid="offline-note" className="admin-panel" style={{ padding: "10px 12px", display: "flex", gap: 8, alignItems: "center", borderLeft: "4px solid #b45309", fontSize: 13 }}>
             <WifiOff size={16} aria-hidden="true" />
@@ -223,7 +224,7 @@ function AdminCombosIndexPage() {
             </div>
           </div>
         ) : (
-          <div className="admin-panel" data-admin-table-scroll>
+          <div className="admin-panel" data-admin-table-scroll style={{ overflowX: "auto" }}>
             <table className="admin-table">
               <thead>
                 <tr><th></th><th>Name</th><th>Status</th><th>Customers see</th><th>Type</th><th>Kind of business</th><th>Percent off</th><th>Dates</th><th>Ready</th><th></th></tr>

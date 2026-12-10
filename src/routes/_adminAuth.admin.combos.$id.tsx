@@ -131,6 +131,10 @@ function AdminComboEditPage() {
   const [restoredBase, setRestoredBase] = useState<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const savingRef = useRef(false);
+  // Set the moment a save succeeds, before React draws again, so a waiting keep-on-device timer cannot write the
+  // just-saved copy back.
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
   const formRef = useRef(form);
   formRef.current = form;
   const comboRef = useRef<AdminCombo | null>(null);
@@ -187,6 +191,7 @@ function AdminComboEditPage() {
   useEffect(() => {
     if (!dirty || offer) return;
     const t = window.setTimeout(() => {
+      if (!dirtyRef.current || savingRef.current) return;
       keepDraft(browserStore(), draftId, { form, baseVersion: baseVersion ?? null, savedAt: Date.now(), pendingSave });
     }, 300);
     return () => window.clearTimeout(t);
@@ -279,6 +284,7 @@ function AdminComboEditPage() {
       if (isNew) {
         const c = await adminComboApi.create(toBody(form));
         dropDraft(browserStore(), draftId);
+        dirtyRef.current = false;
         // Typed while it was saving: kept under the new combo, offered back once it opens.
         if (!sameForm(formRef.current, sent)) keepDraft(browserStore(), c.id, { form: formRef.current, baseVersion: c.version, savedAt: Date.now() });
         setPendingSave(false);
@@ -292,6 +298,7 @@ function AdminComboEditPage() {
         setCombo(c);
         if (sameForm(formRef.current, sent)) {
           dropDraft(browserStore(), draftId);
+          dirtyRef.current = false;
           setForm(fromCombo(c));
           setDirty(false);
         }
@@ -361,6 +368,7 @@ function AdminComboEditPage() {
       const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString(), version: baseVersion });
       setRestoredBase(null);
       dropDraft(browserStore(), draftId);
+      dirtyRef.current = false;
       setPendingSave(false);
       setCombo(c);
       setForm(fromCombo(c));
@@ -499,17 +507,18 @@ function AdminComboEditPage() {
         </div>
 
         <footer data-testid="combo-footer" style={{
-          borderTop: "1px solid var(--admin-border)", padding: embedded ? "8px 10px" : "10px 14px", display: "flex", alignItems: "center", gap: 10, background: "var(--admin-bg)",
+          borderTop: "1px solid var(--admin-border)", padding: embedded ? "8px 10px" : "10px 14px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, background: "var(--admin-bg)",
           ...(embedded ? { position: "sticky", bottom: -12, zIndex: 5 } : {}),
         }}>
           <button type="button" className="admin-btn admin-btn-ghost" disabled={step === 0 || saving} onClick={() => go(step - 1)}>← Back</button>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 12 }} aria-live="polite">
+          {/* On a phone the note takes the room beside Back and the buttons move to the next line, instead of squeezing the note. */}
+          <div style={{ flex: problems.length > 0 || pendingSave || dirty ? "1 1 180px" : "1 1 0", minWidth: 0, fontSize: 12 }} aria-live="polite">
             {problems.length > 0
               ? <span role="alert" style={{ color: "var(--admin-clay)", fontWeight: 600 }}>{problems.join(" ")}</span>
               : pendingSave ? <span style={{ color: "#92400e", fontWeight: 600 }}>Kept on this device. Saves when the connection returns.</span>
               : dirty ? <span style={{ color: "#92400e", fontWeight: 600 }}>Not saved yet. Ctrl+S saves.</span> : null}
           </div>
-          <button type="button" className="admin-btn admin-btn-ghost" disabled={saving || blocked || (!dirty && !isNew)} onClick={() => void save()}>
+          <button type="button" className="admin-btn admin-btn-ghost" style={{ marginLeft: "auto" }} disabled={saving || blocked || (!dirty && !isNew)} onClick={() => void save()}>
             {saving ? "Saving…" : "Save changes"}
           </button>
           {step < COMBO_STEPS.length - 1 && (
@@ -664,14 +673,15 @@ function ProductsStep({ form, set, setItem, stock, putBack }: {
           const note = slot && slot.unitsNeeded === it.quantity * (it.primary.packQuantity || 1) ? slot.limitNote : null;
           return (
           <li key={it.id ?? `${packKey(it.primary)}-${i}`} style={{ ...card, padding: "8px 10px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "24px minmax(0,1fr) auto auto", gap: 10, alignItems: "center" }}>
-              <span style={{ fontWeight: 800, color: "var(--admin-muted)" }}>{i + 1}</span>
-              <div style={{ minWidth: 0 }}>
+            {/* Wraps on a phone: the name keeps its width and the quantity and Remove go under it. */}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+              <span style={{ fontWeight: 800, color: "var(--admin-muted)", width: 24, flex: "0 0 auto" }}>{i + 1}</span>
+              <div style={{ minWidth: 0, flex: "1 1 200px" }}>
                 <strong style={{ fontSize: 13 }}>{it.primary.productName}</strong>
                 <span style={{ ...muted, marginLeft: 6 }}>{packLabel(it.primary.packName, it.primary.packQuantity)}</span>
                 {badge && <span style={{ marginLeft: 6 }}><ToneChip badge={badge} small testId="stock-badge" /></span>}
               </div>
-              <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>Qty
+              <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center", marginLeft: "auto" }}>Qty
                 <QtyInput value={it.quantity} name={it.primary.productName} onChange={(n) => setItem(i, { quantity: n })} />
               </label>
               <button type="button" className="admin-btn admin-btn-ghost" aria-label={`Remove product ${it.primary.productName}`}
