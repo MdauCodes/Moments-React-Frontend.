@@ -22,7 +22,8 @@ import {
   type ComboCard, type ComboSize, type PickedProduct, type StepInput,
 } from "@/lib/combos";
 import { DEFAULT_BUTTON_TEXT, LEGACY_STYLE, presetLook, resolveLook, type ComboLook } from "@/lib/comboLook";
-import { browserStore, dropDraft, keepDraft, keptWhen, looksOffline, readDraft, sameForm, type KeptDraft } from "@/lib/comboEditDraft";
+import { useAuth } from "@/contexts/AdminAuthContext";
+import { browserStore, draftScope, dropDraft, keepDraft, keptWhen, looksOffline, readDraft, sameForm, type KeptDraft } from "@/lib/comboEditDraft";
 import { useOnline } from "@/hooks/useOnline";
 
 interface FormItem {
@@ -123,12 +124,17 @@ function AdminComboEditPage() {
   const [problems, setProblems] = useState<string[]>([]);
   const online = useOnline();
   // Unsaved edits kept on this device (one copy per combo), and a kept copy waiting to be brought back or thrown away.
-  const draftId = isNew ? "new" : id;
+  const { user: staffUser } = useAuth();
+  const staffId = staffUser?.id ?? null;
+  const draftId = draftScope(staffId, isNew ? "new" : id);
   const [offer, setOffer] = useState<KeptDraft<Form> | null>(null);
   const [pendingSave, setPendingSave] = useState(false);
   // The version a brought-back copy started from: the first save sends it, so the store refuses it when someone saved
   // in between (instead of silently undoing their changes).
   const [restoredBase, setRestoredBase] = useState<number | null>(null);
+  // The version the kept copy's edits really started from. Unlike restoredBase it survives the "edited elsewhere"
+  // warning, so a copy kept after that still warns when it is brought back. Null: the loaded combo's version.
+  const draftBaseRef = useRef<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const savingRef = useRef(false);
   // Set the moment a save succeeds, before React draws again, so a waiting keep-on-device timer cannot write the
@@ -137,6 +143,10 @@ function AdminComboEditPage() {
   dirtyRef.current = dirty;
   const formRef = useRef(form);
   formRef.current = form;
+  const pendingSaveRef = useRef(pendingSave);
+  pendingSaveRef.current = pendingSave;
+  const offerRef = useRef(offer);
+  offerRef.current = offer;
   const comboRef = useRef<AdminCombo | null>(null);
   comboRef.current = combo;
 
@@ -172,6 +182,7 @@ function AdminComboEditPage() {
         setForm(f);
         setDirty(false);
         setRestoredBase(null);
+        draftBaseRef.current = null;
         setLoadFailed(false);
         offerKept(f);
         await loadExtras(id);
@@ -192,7 +203,7 @@ function AdminComboEditPage() {
     if (!dirty || offer) return;
     const t = window.setTimeout(() => {
       if (!dirtyRef.current || savingRef.current) return;
-      keepDraft(browserStore(), draftId, { form, baseVersion: baseVersion ?? null, savedAt: Date.now(), pendingSave });
+      keepDraft(browserStore(), draftId, { form, baseVersion: draftBaseRef.current ?? baseVersion ?? null, savedAt: Date.now(), pendingSave });
     }, 300);
     return () => window.clearTimeout(t);
   }, [form, dirty, offer, draftId, baseVersion, pendingSave]);
@@ -206,6 +217,7 @@ function AdminComboEditPage() {
     if (offer.pendingSave && typeof navigator !== "undefined" && navigator.onLine === false) setPendingSave(true);
     if (!isNew && combo && offer.baseVersion != null && offer.baseVersion !== combo.version) {
       setRestoredBase(offer.baseVersion);
+      draftBaseRef.current = offer.baseVersion;
       toast.warning("Someone saved this combo after your changes were made. Check them before you save.", { duration: 12000 });
     }
     setOffer(null);
@@ -219,7 +231,7 @@ function AdminComboEditPage() {
   async function reloadAsk() {
     if (dirty) {
       if (!window.confirm("Reload this combo? Your unsaved changes leave the screen but stay kept on this device, and you can bring them back.")) return;
-      keepDraft(browserStore(), draftId, { form, baseVersion: baseVersion ?? null, savedAt: Date.now() });
+      keepDraft(browserStore(), draftId, { form, baseVersion: draftBaseRef.current ?? baseVersion ?? null, savedAt: Date.now() });
     }
     await load();
   }
@@ -259,7 +271,9 @@ function AdminComboEditPage() {
   /** Someone else saved this combo first: say so in the store's words, with a way to reload their version. */
   function editedElsewhere(e: unknown): boolean {
     if (!(e instanceof ApiError) || e.code !== "COMBO_EDITED_ELSEWHERE") return false;
-    // Said once: a second Save after this message is a deliberate choice.
+    // Said once: a second Save after this message is a deliberate choice. The kept copy still remembers the
+    // version the edits started from.
+    draftBaseRef.current ??= baseVersion ?? null;
     setRestoredBase(null);
     toast.error(e.message, { duration: 30000, action: { label: "Reload", onClick: () => { void reloadAsk(); } } });
     return true;
@@ -280,21 +294,24 @@ function AdminComboEditPage() {
     setSaving(true);
     savingRef.current = true;
     const sent = form;
+    let saved = false;
     try {
       if (isNew) {
         const c = await adminComboApi.create(toBody(form));
         dropDraft(browserStore(), draftId);
         dirtyRef.current = false;
         // Typed while it was saving: kept under the new combo, offered back once it opens.
-        if (!sameForm(formRef.current, sent)) keepDraft(browserStore(), c.id, { form: formRef.current, baseVersion: c.version, savedAt: Date.now() });
+        if (!sameForm(formRef.current, sent)) keepDraft(browserStore(), draftScope(staffId, c.id), { form: formRef.current, baseVersion: c.version, savedAt: Date.now() });
         setPendingSave(false);
         setDirty(false);
         toast.success("Saved as a draft.");
+        saved = true;
         navigate(`/admin/combos/${c.id}?new=1&step=${(nextStep ?? step) + 1}`, { replace: true });
       } else {
         const c = await adminComboApi.update(id, { ...toBody(form), version: baseVersion });
         setPendingSave(false);
         setRestoredBase(null);
+        draftBaseRef.current = null;
         setCombo(c);
         if (sameForm(formRef.current, sent)) {
           dropDraft(browserStore(), draftId);
@@ -303,6 +320,7 @@ function AdminComboEditPage() {
           setDirty(false);
         }
         // else: typed while it was saving; those edits stay on screen, unsaved, and are kept on the device.
+        saved = true;
         await loadExtras(id);
         toast.success(c.pictureId && !c.pictureCurrent ? "Saved. The picture waits for a new yes (the products changed)." : "Saved.");
         if (nextStep != null) go(nextStep);
@@ -313,13 +331,18 @@ function AdminComboEditPage() {
     } finally {
       setSaving(false);
       savingRef.current = false;
+      // The keep timer skips writing during a save: after one that did not succeed, keep what is on screen now.
+      if (!saved && dirtyRef.current && !offerRef.current) {
+        keepDraft(browserStore(), draftId, { form: formRef.current, baseVersion: draftBaseRef.current ?? baseVersion ?? null, savedAt: Date.now(), pendingSave: pendingSaveRef.current });
+      }
     }
   }
 
   /** Offline: keep the changes on this device and save them by itself when the connection returns. */
   function waitToSave() {
     setPendingSave(true);
-    keepDraft(browserStore(), draftId, { form, baseVersion: baseVersion ?? null, savedAt: Date.now(), pendingSave: true });
+    pendingSaveRef.current = true;
+    keepDraft(browserStore(), draftId, { form: formRef.current, baseVersion: draftBaseRef.current ?? baseVersion ?? null, savedAt: Date.now(), pendingSave: true });
     toast.warning("You are offline. Your changes are kept on this device and will be saved when the connection returns.");
   }
 
@@ -367,6 +390,7 @@ function AdminComboEditPage() {
     try {
       const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString(), version: baseVersion });
       setRestoredBase(null);
+      draftBaseRef.current = null;
       dropDraft(browserStore(), draftId);
       dirtyRef.current = false;
       setPendingSave(false);

@@ -9,7 +9,9 @@ vi.mock("@/layouts/AdminLayout", async () => {
   const { createContext } = await import("react");
   return { AdminEmbeddedContext: createContext(false), AdminLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> };
 });
-vi.mock("@/contexts/AdminAuthContext", () => ({ useAuth: () => ({ isAdmin: true, user: null }) }));
+const authUser = vi.hoisted(() => ({ current: null as { id: string } | null }));
+const nameBox = () => screen.getByLabelText("Name") as HTMLInputElement;
+vi.mock("@/contexts/AdminAuthContext", () => ({ useAuth: () => ({ isAdmin: true, user: authUser.current }) }));
 vi.mock("@/components/admin/combos/ComboHostTools", () => ({ ComboHostTools: () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn(), message: vi.fn() } }));
 
@@ -17,8 +19,9 @@ import AdminCombosIndexPage from "./_adminAuth.admin.combos.index";
 import AdminComboEditPage from "./_adminAuth.admin.combos.$id";
 import { adminComboApi, type AdminCombo } from "@/services/adminComboApi";
 import { navSections, resolveActiveNav } from "@/layouts/adminNav";
-import { draftKey } from "@/lib/comboEditDraft";
+import { draftKey, draftScope } from "@/lib/comboEditDraft";
 import { toast } from "sonner";
+import { ApiError } from "@/services/adminApi";
 
 function combo(over: Partial<AdminCombo> = {}): AdminCombo {
   return {
@@ -58,6 +61,7 @@ const rowsOf = () => screen.queryAllByTestId(/^combo-row-/);
 
 beforeEach(() => {
   online = true;
+  authUser.current = null;
   Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => online });
   vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(adminComboApi, "kinds").mockResolvedValue([]);
@@ -140,7 +144,6 @@ describe("combos list: search, reload, offline", () => {
 });
 
 describe("combo editor: work is never lost", () => {
-  const nameBox = () => screen.getByLabelText("Name") as HTMLInputElement;
 
   it("keeps unsaved changes on the device and offers them back on the next visit", async () => {
     openAt("/admin/combos/c1?step=1");
@@ -302,5 +305,53 @@ describe("combo editor: products step", () => {
     act(() => undo.onClick());
     const boxes = screen.getAllByLabelText(/^Quantity of /).map((b) => b.getAttribute("aria-label"));
     expect(boxes).toEqual(["Quantity of Pan", "Quantity of Tray"]);
+  });
+
+  it("edits typed while a save fails offline are the ones kept", async () => {
+    let fail!: (e: unknown) => void;
+    vi.spyOn(adminComboApi, "update").mockImplementation(() => new Promise((_, rej) => { fail = rej; }));
+    openAt("/admin/combos/c1?step=1");
+    await waitFor(() => expect(nameBox().value).toBe("Cafe pack"));
+    fireEvent.change(nameBox(), { target: { value: "First" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.change(nameBox(), { target: { value: "Second typed during save" } });
+    setOnline(false);
+    await act(async () => { fail(new TypeError("Failed to fetch")); });
+    await waitFor(() => expect(localStorage.getItem(draftKey("c1"))).toContain("Second typed during save"));
+    expect(JSON.parse(localStorage.getItem(draftKey("c1"))!).pendingSave).toBe(true);
+  });
+
+  it("a copy kept after the edited-elsewhere warning still remembers the version it started from", async () => {
+    vi.mocked(adminComboApi.get).mockResolvedValue(combo({ version: 3 }));
+    vi.spyOn(adminComboApi, "update").mockRejectedValue(new ApiError({ message: "Someone else saved", status: 409, code: "COMBO_EDITED_ELSEWHERE" }));
+    openAt("/admin/combos/c1?step=1");
+    await waitFor(() => expect(nameBox().value).toBe("Cafe pack"));
+    fireEvent.change(nameBox(), { target: { value: "Old edit" } });
+    await waitFor(() => expect(localStorage.getItem(draftKey("c1"))).toContain("Old edit"));
+    const kept = JSON.parse(localStorage.getItem(draftKey("c1"))!);
+    kept.baseVersion = 1;
+    localStorage.setItem(draftKey("c1"), JSON.stringify(kept));
+    cleanup();
+    openAt("/admin/combos/c1?step=1");
+    fireEvent.click(await screen.findByRole("button", { name: "Bring back my changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    fireEvent.change(nameBox(), { target: { value: "Old edit 2" } });
+    await waitFor(() => expect(localStorage.getItem(draftKey("c1"))).toContain("Old edit 2"));
+    expect(JSON.parse(localStorage.getItem(draftKey("c1"))!).baseVersion).toBe(1);
+  });
+
+  it("kept copies are separate for each signed-in staff member", async () => {
+    authUser.current = { id: "u1" };
+    openAt("/admin/combos/c1?step=1");
+    await waitFor(() => expect(nameBox().value).toBe("Cafe pack"));
+    fireEvent.change(nameBox(), { target: { value: "Mine" } });
+    await waitFor(() => expect(localStorage.getItem(draftKey(draftScope("u1", "c1")))).toContain("Mine"));
+    expect(localStorage.getItem(draftKey("c1"))).toBeNull();
+    cleanup();
+    authUser.current = { id: "u2" };
+    openAt("/admin/combos/c1?step=1");
+    await waitFor(() => expect(nameBox().value).toBe("Cafe pack"));
+    expect(screen.queryByTestId("kept-offer")).toBeNull();
   });
 });

@@ -20,6 +20,9 @@ export interface DraftStore {
 /** A copy older than this is treated as forgotten and removed. */
 export const DRAFT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
+/** The id a copy is kept under: staff on one browser each get their own copies. No user id: the combo id alone. */
+export const draftScope = (userId: string | null | undefined, comboId: string) => (userId ? `${userId}.${comboId}` : comboId);
+
 export const draftKey = (comboId: string) => `moments.comboDraft.${comboId}`;
 
 /** The browser's local storage, or null where there is none (private mode that refuses it, tests without it). */

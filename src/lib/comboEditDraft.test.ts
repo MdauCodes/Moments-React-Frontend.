@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { DRAFT_MAX_AGE_MS, draftKey, dropDraft, keepDraft, keptWhen, looksOffline, readDraft, sameForm, type DraftStore } from "./comboEditDraft.ts";
+import { DRAFT_MAX_AGE_MS, draftKey, draftScope, dropDraft, keepDraft, keptWhen, looksOffline, readDraft, sameForm, type DraftStore } from "./comboEditDraft.ts";
 
 function memStore(): DraftStore & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -47,5 +47,11 @@ describe("combo edits kept on the device", () => {
     assert.equal(looksOffline(new Error("anything"), false), true);
     assert.equal(looksOffline(new TypeError("Failed to fetch"), true), true);
     assert.equal(looksOffline(new Error("Percent too high"), true), false);
+  });
+  it("scopes the key by staff user, falling back to the combo id alone", () => {
+    assert.equal(draftScope("u1", "c1"), "u1.c1");
+    assert.equal(draftScope(null, "c1"), "c1");
+    assert.equal(draftScope(undefined, "c1"), "c1");
+    assert.notEqual(draftKey(draftScope("u1", "c1")), draftKey(draftScope("u2", "c1")));
   });
 });
