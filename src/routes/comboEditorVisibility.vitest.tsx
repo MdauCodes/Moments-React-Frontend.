@@ -123,7 +123,7 @@ describe("combo editor says why customers do not see or cannot buy it", () => {
     vi.spyOn(adminComboApi, "get").mockResolvedValue(combo({ status: "OFF", visibility: { ...SCHEDULED, state: "OFF", sentence: "Off: customers cannot see it" } }));
     vi.spyOn(adminComboApi, "setStatus").mockResolvedValue(combo());
     openAt("/admin/combos/c1?step=5");
-    fireEvent.click(await screen.findByRole("button", { name: "Switch ON" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Combo switched on" }));
     expect((await screen.findByTestId("status-note")).textContent)
       .toBe("Switched on, but not live: On, but customers see it only from Thu 10 Dec, 09:00.");
     expect(toast.warning).toHaveBeenCalled();
@@ -133,8 +133,22 @@ describe("combo editor says why customers do not see or cannot buy it", () => {
     vi.spyOn(adminComboApi, "get").mockResolvedValue(combo({ status: "OFF", visibility: { ...SCHEDULED, state: "OFF", sentence: "Off: customers cannot see it" } }));
     vi.spyOn(adminComboApi, "setStatus").mockRejectedValue(new Error("This combo cannot be switched on: the end date has already passed."));
     openAt("/admin/combos/c1?step=5");
-    fireEvent.click(await screen.findByRole("button", { name: "Switch ON" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Combo switched on" }));
     expect(await screen.findByText("Not switched on: the end date has already passed.")).toBeTruthy();
+  });
+
+  it("the switch asks before switching a live combo off, and cancel leaves it on", async () => {
+    vi.spyOn(adminComboApi, "get").mockResolvedValue(combo());
+    const set = vi.spyOn(adminComboApi, "setStatus").mockResolvedValue(combo({ status: "OFF" }));
+    const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    openAt("/admin/combos/c1?step=5");
+    const sw = await screen.findByRole("switch", { name: "Combo switched on" });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(sw);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(set).not.toHaveBeenCalled();
+    fireEvent.click(sw);
+    await vi.waitFor(() => expect(set).toHaveBeenCalledWith("c1", "OFF"));
   });
 });
 

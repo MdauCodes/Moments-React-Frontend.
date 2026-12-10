@@ -1114,10 +1114,37 @@ function CheckStep({ comboId, combo, form, never, dirty, changes, saving, startN
             </li>
           ))}
         </ul>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button type="button" className="admin-btn admin-btn-primary" disabled={busy || combo.status === "ON" || dirty} onClick={() => void setStatus("ON")}>Switch ON</button>
-          <button type="button" className="admin-btn admin-btn-ghost" disabled={busy || combo.status !== "ON"} onClick={() => void setStatus("OFF")}>Switch OFF</button>
-          <span className={`admin-badge ${combo.status === "ON" ? "admin-badge-ok" : "admin-badge-muted"}`}>Now {combo.status}</span>
+        {/* One switch instead of two buttons and a badge (owner, 10 Dec 2026). Off asks first: customers lose it at once. */}
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={combo.status === "ON"}
+            aria-label="Combo switched on"
+            data-testid="combo-switch"
+            disabled={busy || (combo.status !== "ON" && dirty)}
+            title={combo.status !== "ON" && dirty ? "Save first, then switch on" : undefined}
+            onClick={() => {
+              if (combo.status === "ON") {
+                if (!window.confirm("Switch this combo OFF? Customers stop seeing it and cannot buy it until it is switched on again.")) return;
+                void setStatus("OFF");
+              } else {
+                void setStatus("ON");
+              }
+            }}
+            style={{
+              position: "relative", width: 52, height: 28, borderRadius: 999, border: "none", padding: 0,
+              cursor: busy ? "wait" : "pointer", opacity: busy || (combo.status !== "ON" && dirty) ? 0.5 : 1,
+              background: combo.status === "ON" ? "var(--admin-accent)" : "var(--admin-border)", transition: "background .15s",
+            }}
+          >
+            <span aria-hidden="true" style={{
+              position: "absolute", top: 3, left: combo.status === "ON" ? 27 : 3, width: 22, height: 22, borderRadius: 999,
+              background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)", transition: "left .15s",
+            }} />
+          </button>
+          <span style={{ fontWeight: 700, fontSize: 14 }}>{combo.status === "ON" ? "ON" : "OFF"}</span>
+          {busy && <span style={{ fontSize: 12, color: "var(--admin-muted)" }}>Saving…</span>}
         </div>
         {statusError && <p role="alert" style={{ marginTop: 8, fontSize: 13, color: "var(--admin-clay)" }}>{statusError}</p>}
         {statusNote && !statusError && <p role="status" data-testid="status-note" style={{ marginTop: 8, fontSize: 13 }}>{statusNote}</p>}
