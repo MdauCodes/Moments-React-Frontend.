@@ -8,6 +8,8 @@ import { ComboInsideList } from "@/components/combos/ComboInsideList";
 import { EditableCombo } from "@/components/combos/EditableCombo";
 import { ComboShareButton } from "@/components/combos/ComboShare";
 import { MoreCombos } from "@/components/combos/MoreCombos";
+import { RelatedCombos } from "@/components/combos/RelatedCombos";
+import { RelatedProducts } from "@/components/combos/RelatedProducts";
 import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi, ComboApiError } from "@/services/comboApi";
@@ -286,7 +288,8 @@ function ComboDetailPage() {
         </div>
       </section>
       )}
-      <MoreCombos currentSlug={slug} />
+      <RelatedCombos current={c} />
+      <RelatedProducts items={c.itemsPreview ?? []} />
     </SiteLayout>
   );
 }

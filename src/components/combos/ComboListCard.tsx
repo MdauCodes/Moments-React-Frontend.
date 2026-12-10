@@ -1,15 +1,16 @@
 import { Link } from "react-router-dom";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { NewPill } from "@/components/combos/NewPill";
+import { ComboNamesLine } from "@/components/combos/ComboNamesLine";
 import { SIZE_LABEL, fmtKes, forKindText, type ComboCard } from "@/lib/combos";
 
 /** A combo in the Combos page: picture, tag, saving sticker, words, price, button. */
-export function ComboListCard({ card: c }: { card: ComboCard }) {
+export function ComboListCard({ card: c, className = "" }: { card: ComboCard; className?: string }) {
   const items = c.itemsPreview ?? [];
   const forKind = forKindText(c.kind);
   const pct = c.percent && c.percent > 0 ? Math.round(c.percent) : 0;
   return (
-    <article aria-label={c.name} className="flex flex-col overflow-hidden rounded-3xl border border-[#d8e4db] bg-white shadow-sm">
+    <article aria-label={c.name} className={`flex flex-col overflow-hidden rounded-3xl border border-[#d8e4db] bg-white shadow-sm ${className}`}>
       <div className="relative aspect-[4/3] w-full bg-[#e8e4da]">
         <ComboPicture card={c} items={items} />
         <span className="absolute left-3 top-3 rounded-full bg-[#174d33] px-3 py-1 text-xs font-bold text-white">Combo</span>
@@ -22,6 +23,7 @@ export function ComboListCard({ card: c }: { card: ComboCard }) {
         {forKind && <p className="text-sm text-[#1f6b45]">{forKind}</p>}
         <h3 className="font-display text-xl font-semibold leading-tight"><Link to={`/combos/${c.slug}`} className="hover:underline">{c.name}</Link></h3>
         <p className="text-sm text-muted-foreground">{items.length > 0 ? `${items.length} products · ` : ""}{SIZE_LABEL[c.size] ?? c.size}</p>
+        <ComboNamesLine items={items} />
         {c.price != null && (
           <p className="mt-1 flex items-baseline gap-2">
             <span className="font-display text-xl font-bold text-[#9b3a22]">{fmtKes(c.price)}</span>

@@ -66,13 +66,33 @@ describe("home combos", () => {
     expect(screen.getByTestId("home-featured").textContent).toContain("Coffee Shop Small Combo");
   });
 
-  it("opens the inside list and adds the combo to the cart", async () => {
+  it("shows only the first few products, then the button to open the combo, and adds it to the cart", async () => {
+    list.mockResolvedValue([{ ...CARDS[0], itemsPreview: ["Cup", "Lid", "Sleeve", "Straw", "Bag"].map((name) => ({ name, packName: null, quantity: 1, replacementCount: 0, imageUrl: null })) }, ...CARDS.slice(1)]);
     show();
-    await screen.findByTestId("home-featured");
-    fireEvent.click(screen.getByRole("button", { name: /See what's inside/ }));
-    expect(screen.getByTestId("home-inside").textContent).toContain("Pack of 50");
+    const f = await screen.findByTestId("home-featured");
+    expect(within(f).getByTestId("combo-names").textContent).toBe("Cup, Lid, Sleeve, …");
+    expect(f.textContent).not.toContain("Straw");
+    expect(within(f).getByRole("link", { name: "See this combo: Coffee Shop Small Combo" }).getAttribute("href")).toBe("/combos/coffee");
     fireEvent.click(screen.getByRole("button", { name: "Add the combo" }));
     await waitFor(() => expect(addCombo).toHaveBeenCalledWith("coffee"));
+  });
+
+  it("shows 5 combos in the list, fades the bottom out and offers See more combos", async () => {
+    list.mockResolvedValue(Array.from({ length: 9 }, (_, i) => card(`c${i}`, `Combo ${i}`, "Cafes", 100 + i)));
+    show();
+    await screen.findByTestId("home-featured");
+    expect(within(screen.getByTestId("home-combo-list")).getAllByRole("button")).toHaveLength(5);
+    expect(screen.getByTestId("home-combo-fade")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See more combos" }).getAttribute("href")).toBe("/combos");
+    fireEvent.click(screen.getByRole("button", { name: "Cafes · 9" }));
+    expect(screen.getByRole("link", { name: "See more combos" }).getAttribute("href")).toBe("/combos?kind=Cafes");
+  });
+
+  it("has no fade and no See more button when the list is short", async () => {
+    show();
+    await screen.findByTestId("home-featured");
+    expect(screen.queryByTestId("home-combo-fade")).toBeNull();
+    expect(screen.queryByRole("link", { name: "See more combos" })).toBeNull();
   });
 
   it("says so when nothing matches, and hides when there are no combos", async () => {

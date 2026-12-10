@@ -966,3 +966,56 @@ export function kindFromKeywords(kinds: string[], param: string | null): string 
   }
   return "ALL";
 }
+
+/** How many product names a combo card shows before "…". */
+export const CARD_PRODUCT_NAMES = 3;
+
+/** The first few product names of a combo, and whether more follow (the card then ends in "…"). */
+export function previewNames(items: { name: string }[] | null | undefined, max = CARD_PRODUCT_NAMES): { names: string[]; more: boolean } {
+  const list = (items ?? []).map((i) => (i.name ?? "").trim()).filter(Boolean);
+  return { names: list.slice(0, Math.max(0, max)), more: list.length > max };
+}
+
+/** How many combos the home list shows before it fades out into "See more combos". */
+export const HOME_LIST_MAX = 5;
+
+/** The first few combos of a list, and whether more are left out (then the list fades out). */
+export function firstFew<T>(list: T[], max = HOME_LIST_MAX): { shown: T[]; more: boolean } {
+  return { shown: list.slice(0, Math.max(0, max)), more: list.length > max };
+}
+
+const sameText = (a: string | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Combos to show under a combo: the same kind of business first, then the same size, then the rest,
+ *  each group in the shop's own order. The combo itself is left out. */
+export function relatedCombos(all: ComboCard[], current: Pick<ComboCard, "slug" | "kind" | "size">, limit = 8): ComboCard[] {
+  const score = (c: ComboCard) => (sameText(c.kind, current.kind) ? 2 : 0) + (c.size === current.size ? 1 : 0);
+  return all
+    .filter((c) => c.slug !== current.slug)
+    .map((c, i) => ({ c, i, s: score(c) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .slice(0, Math.max(0, limit))
+    .map((x) => x.c);
+}
+
+/** Products under a combo: the combo's own products first, then products like them, taking one from each
+ *  subcategory in turn so one kind does not fill the row. Each product once. */
+export function relatedProducts<P extends { id: string; subcategoryId?: string | null }>(own: P[], similar: P[], limit = 8): P[] {
+  const out: P[] = [];
+  const seen = new Set<string>();
+  const add = (p: P) => { if (out.length < limit && p?.id && !seen.has(p.id)) { seen.add(p.id); out.push(p); } };
+  own.forEach(add);
+  const groups = new Map<string, P[]>();
+  for (const p of similar) {
+    if (!p?.id || seen.has(p.id)) continue;
+    const k = p.subcategoryId ?? "";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(p);
+  }
+  const queues = [...groups.values()];
+  while (out.length < limit && queues.some((q) => q.length > 0)) {
+    for (const q of queues) { const p = q.shift(); if (p) add(p); }
+  }
+  return out;
+}
