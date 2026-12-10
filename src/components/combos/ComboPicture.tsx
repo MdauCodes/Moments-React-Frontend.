@@ -21,9 +21,9 @@ export function ComboPicture({ card, items, className = "", sizes = COMBO_THUMB_
   if (spec.kind === "picture") {
     return <img {...sizedImage(spec.url, sizes)} alt={card.name} loading="lazy" decoding="async" data-picture="own" className={`h-full w-full object-cover ${className}`} />;
   }
-  const grid = spec.layout === "pair" ? "grid-cols-2" : spec.layout === "grid" ? "grid-cols-2 grid-rows-2" : "grid-cols-1";
+  const grid = spec.layout === "pair" ? "grid-cols-2 grid-rows-1" : spec.layout === "grid" ? "grid-cols-2 grid-rows-2" : "grid-cols-1 grid-rows-1";
   return (
-    <div role="img" aria-label={card.name} data-picture="collage" data-layout={spec.layout} className={`grid h-full w-full gap-0.5 overflow-hidden bg-white ${grid} ${className}`}>
+    <div role="img" aria-label={card.name} data-picture="collage" data-layout={spec.layout} className={`grid h-full w-full gap-0.5 overflow-hidden bg-white [&>*]:min-h-0 [&>*]:min-w-0 ${grid} ${className}`}>
       {spec.tiles.length === 0 ? <div className="bg-[#e8e4da]" /> : spec.tiles.map((t, i) => <Tile key={i} t={t} sizes={sizes} />)}
     </div>
   );
