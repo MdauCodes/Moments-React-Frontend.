@@ -90,7 +90,7 @@ describe("combos test page", () => {
     const before = frame();
     const beforeSrc = before.src;
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
     });
     await waitFor(() => expect(frame()).not.toBe(before));
     expect(frame().src).not.toBe(beforeSrc);

@@ -149,7 +149,9 @@ describe("combo editor: work is never lost", () => {
 
     openAt("/admin/combos/c1?step=1");
     await screen.findByTestId("kept-offer");
-    expect(nameBox().value).toBe("Cafe pack");
+    // nothing to type into until the kept copy is answered, so it cannot be written over
+    expect(screen.getByTestId("editor-blocked").textContent).toContain("Choose first");
+    expect(screen.queryByLabelText("Name")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Bring back my changes" }));
     expect(nameBox().value).toBe("Cafe pack big");
     expect(screen.queryByTestId("kept-offer")).toBeNull();
@@ -173,6 +175,7 @@ describe("combo editor: work is never lost", () => {
     fireEvent.click(screen.getByTestId("reload-combo"));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     await screen.findByTestId("kept-offer");
+    fireEvent.click(screen.getByRole("button", { name: "Throw them away" }));
     expect(nameBox().value).toBe("Cafe pack");
   });
 
@@ -210,6 +213,64 @@ describe("combo editor: work is never lost", () => {
     fireEvent.change(nameBox(), { target: { value: "Saved by keys" } });
     fireEvent.keyDown(window, { key: "s", ctrlKey: true });
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("combo editor: reviewer points", () => {
+  const nameBox = () => screen.getByLabelText("Name") as HTMLInputElement;
+
+  it("Ctrl+S twice on a new combo creates it once", async () => {
+    let resolve!: (c: AdminCombo) => void;
+    const create = vi.spyOn(adminComboApi, "create").mockImplementation(() => new Promise((r) => { resolve = r; }));
+    openAt("/admin/combos/new");
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "New one" } });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    await act(async () => { resolve(combo({ id: "n1" })); });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a brought-back copy is saved against the version it started from, so the store can refuse it", async () => {
+    vi.mocked(adminComboApi.get).mockResolvedValue(combo({ version: 3 }));
+    const update = vi.spyOn(adminComboApi, "update").mockResolvedValue(combo({ version: 4 }));
+    // a real kept copy made on version 1: open, edit, leave
+    openAt("/admin/combos/c1?step=1");
+    await waitFor(() => expect(nameBox().value).toBe("Cafe pack"));
+    fireEvent.change(nameBox(), { target: { value: "Old edit" } });
+    await waitFor(() => expect(localStorage.getItem(draftKey("c1"))).toContain("Old edit"));
+    const kept = JSON.parse(localStorage.getItem(draftKey("c1"))!);
+    kept.baseVersion = 1;
+    localStorage.setItem(draftKey("c1"), JSON.stringify(kept));
+    cleanup();
+    openAt("/admin/combos/c1?step=1");
+    fireEvent.click(await screen.findByRole("button", { name: "Bring back my changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][1].version).toBe(1);
+  });
+
+  it("opened while offline: nothing to edit, and the combo loads when the connection returns", async () => {
+    const get = vi.mocked(adminComboApi.get);
+    get.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    online = false;
+    openAt("/admin/combos/c1?step=1");
+    await waitFor(() => expect(screen.getByTestId("editor-blocked").textContent).toContain("has not loaded yet"));
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    setOnline(true);
+    await waitFor(() => expect(nameBox().value).toBe("Cafe pack"));
+  });
+
+  it("typing while a save runs keeps the new typing", async () => {
+    let resolve!: (c: AdminCombo) => void;
+    vi.spyOn(adminComboApi, "update").mockImplementation(() => new Promise((r) => { resolve = r; }));
+    openAt("/admin/combos/c1?step=1");
+    await waitFor(() => expect(nameBox().value).toBe("Cafe pack"));
+    fireEvent.change(nameBox(), { target: { value: "First" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.change(nameBox(), { target: { value: "First and more" } });
+    await act(async () => { resolve(combo({ name: "First", version: 2 })); });
+    expect(nameBox().value).toBe("First and more");
+    expect(screen.getByTestId("unsaved-chip")).toBeTruthy();
   });
 });
 

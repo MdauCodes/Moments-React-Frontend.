@@ -126,6 +126,15 @@ function AdminComboEditPage() {
   const draftId = isNew ? "new" : id;
   const [offer, setOffer] = useState<KeptDraft<Form> | null>(null);
   const [pendingSave, setPendingSave] = useState(false);
+  // The version a brought-back copy started from: the first save sends it, so the store refuses it when someone saved
+  // in between (instead of silently undoing their changes).
+  const [restoredBase, setRestoredBase] = useState<number | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const savingRef = useRef(false);
+  const formRef = useRef(form);
+  formRef.current = form;
+  const comboRef = useRef<AdminCombo | null>(null);
+  comboRef.current = combo;
 
   const loadExtras = useCallback(async (comboId: string) => {
     const [p, c, n] = await Promise.all([adminComboApi.pictures(comboId), adminComboApi.changes(comboId), adminComboApi.neverList(comboId)]);
@@ -139,6 +148,8 @@ function AdminComboEditPage() {
     setCombo(c);
     return c;
   }, [id]);
+
+  const baseVersion = restoredBase ?? combo?.version;
 
   /** A copy kept on this device that differs from what is on screen is offered back; one that says the same is dropped. */
   const offerKept = useCallback((onScreen: Form) => {
@@ -156,10 +167,13 @@ function AdminComboEditPage() {
         const f = fromCombo(c);
         setForm(f);
         setDirty(false);
+        setRestoredBase(null);
+        setLoadFailed(false);
         offerKept(f);
         await loadExtras(id);
       }
     } catch (e) {
+      setLoadFailed(true);
       if (looksOffline(e)) toast.error("You are offline. The combo will load when the connection returns.");
       else reportAdminError(e, "Failed to load the combo");
     }
@@ -173,18 +187,20 @@ function AdminComboEditPage() {
   useEffect(() => {
     if (!dirty || offer) return;
     const t = window.setTimeout(() => {
-      keepDraft(browserStore(), draftId, { form, baseVersion: combo?.version ?? null, savedAt: Date.now(), pendingSave });
+      keepDraft(browserStore(), draftId, { form, baseVersion: baseVersion ?? null, savedAt: Date.now(), pendingSave });
     }, 300);
     return () => window.clearTimeout(t);
-  }, [form, dirty, offer, draftId, combo?.version, pendingSave]);
+  }, [form, dirty, offer, draftId, baseVersion, pendingSave]);
 
   function bringBack() {
     if (!offer) return;
     setForm(offer.form);
     setDirty(true);
     setProblems([]);
-    if (offer.pendingSave) setPendingSave(true);
+    // Waiting to be saved: only while still offline (online, Save changes is pressed as usual).
+    if (offer.pendingSave && typeof navigator !== "undefined" && navigator.onLine === false) setPendingSave(true);
     if (!isNew && combo && offer.baseVersion != null && offer.baseVersion !== combo.version) {
+      setRestoredBase(offer.baseVersion);
       toast.warning("Someone saved this combo after your changes were made. Check them before you save.", { duration: 12000 });
     }
     setOffer(null);
@@ -198,7 +214,7 @@ function AdminComboEditPage() {
   async function reloadAsk() {
     if (dirty) {
       if (!window.confirm("Reload this combo? Your unsaved changes leave the screen but stay kept on this device, and you can bring them back.")) return;
-      keepDraft(browserStore(), draftId, { form, baseVersion: combo?.version ?? null, savedAt: Date.now() });
+      keepDraft(browserStore(), draftId, { form, baseVersion: baseVersion ?? null, savedAt: Date.now() });
     }
     await load();
   }
@@ -238,12 +254,17 @@ function AdminComboEditPage() {
   /** Someone else saved this combo first: say so in the store's words, with a way to reload their version. */
   function editedElsewhere(e: unknown): boolean {
     if (!(e instanceof ApiError) || e.code !== "COMBO_EDITED_ELSEWHERE") return false;
+    // Said once: a second Save after this message is a deliberate choice.
+    setRestoredBase(null);
     toast.error(e.message, { duration: 30000, action: { label: "Reload", onClick: () => { void reloadAsk(); } } });
     return true;
   }
 
   /** Saves the form; a new combo is created and the screen moves to it. */
   async function save(nextStep?: number): Promise<void> {
+    // One save at a time (Ctrl+S twice, or the connection coming back twice, must not create two combos).
+    if (savingRef.current) return;
+    if (offer || (!isNew && !combo)) return;
     if (!form.name.trim()) { setProblems(["Give the combo a name."]); go(0); return; }
     if (typeof navigator !== "undefined" && navigator.onLine === false) { waitToSave(); return; }
     // A combo that is not a draft gets the same step checks the store runs, before anything is sent.
@@ -252,21 +273,29 @@ function AdminComboEditPage() {
       if (bad >= 0) { const p = COMBO_STEPS.flatMap((s) => stepProblems(s.id, stepInput)); setProblems(p); toast.error(p[0]); go(bad); return; }
     }
     setSaving(true);
+    savingRef.current = true;
+    const sent = form;
     try {
       if (isNew) {
         const c = await adminComboApi.create(toBody(form));
         dropDraft(browserStore(), draftId);
+        // Typed while it was saving: kept under the new combo, offered back once it opens.
+        if (!sameForm(formRef.current, sent)) keepDraft(browserStore(), c.id, { form: formRef.current, baseVersion: c.version, savedAt: Date.now() });
         setPendingSave(false);
         setDirty(false);
         toast.success("Saved as a draft.");
         navigate(`/admin/combos/${c.id}?new=1&step=${(nextStep ?? step) + 1}`, { replace: true });
       } else {
-        const c = await adminComboApi.update(id, { ...toBody(form), version: combo?.version });
-        dropDraft(browserStore(), draftId);
+        const c = await adminComboApi.update(id, { ...toBody(form), version: baseVersion });
         setPendingSave(false);
+        setRestoredBase(null);
         setCombo(c);
-        setForm(fromCombo(c));
-        setDirty(false);
+        if (sameForm(formRef.current, sent)) {
+          dropDraft(browserStore(), draftId);
+          setForm(fromCombo(c));
+          setDirty(false);
+        }
+        // else: typed while it was saving; those edits stay on screen, unsaved, and are kept on the device.
         await loadExtras(id);
         toast.success(c.pictureId && !c.pictureCurrent ? "Saved. The picture waits for a new yes (the products changed)." : "Saved.");
         if (nextStep != null) go(nextStep);
@@ -276,23 +305,30 @@ function AdminComboEditPage() {
       else if (!editedElsewhere(e)) reportAdminError(e, "Could not save the combo");
     } finally {
       setSaving(false);
+      savingRef.current = false;
     }
   }
 
   /** Offline: keep the changes on this device and save them by itself when the connection returns. */
   function waitToSave() {
     setPendingSave(true);
-    keepDraft(browserStore(), draftId, { form, baseVersion: combo?.version ?? null, savedAt: Date.now(), pendingSave: true });
+    keepDraft(browserStore(), draftId, { form, baseVersion: baseVersion ?? null, savedAt: Date.now(), pendingSave: true });
     toast.warning("You are offline. Your changes are kept on this device and will be saved when the connection returns.");
   }
 
   // Back online: a save asked for while offline goes ahead; other unsaved changes get a button to save them now.
   const saveRef = useRef(save);
   saveRef.current = save;
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const isNewRef = useRef(isNew);
+  isNewRef.current = isNew;
   const stateRef = useRef({ dirty, pendingSave });
   stateRef.current = { dirty, pendingSave };
   useEffect(() => {
     const back = () => {
+      // The combo never loaded (opened while offline): load it now; kept changes are offered once it is here.
+      if (!isNewRef.current && !comboRef.current) { void loadRef.current(); return; }
       if (stateRef.current.pendingSave) { toast.info("Back online. Saving your changes."); void saveRef.current(); }
       else if (stateRef.current.dirty) toast.info("Back online. Your changes are not saved yet.", { duration: 15000, action: { label: "Save changes now", onClick: () => { void saveRef.current(); } } });
     };
@@ -318,9 +354,12 @@ function AdminComboEditPage() {
       ? "Start now? Customers will see the combo straight away. Your other unsaved changes are saved too."
       : "Start now? Customers will see the combo straight away.";
     if (!window.confirm(ask)) return;
+    if (savingRef.current) return;
     setSaving(true);
+    savingRef.current = true;
     try {
-      const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString(), version: combo?.version });
+      const c = await adminComboApi.update(id, { ...toBody(form), startsAt: new Date().toISOString(), version: baseVersion });
+      setRestoredBase(null);
       dropDraft(browserStore(), draftId);
       setPendingSave(false);
       setCombo(c);
@@ -333,6 +372,7 @@ function AdminComboEditPage() {
       if (!editedElsewhere(e)) reportAdminError(e, "Could not start the combo");
     } finally {
       setSaving(false);
+      savingRef.current = false;
     }
   }
 
@@ -356,6 +396,9 @@ function AdminComboEditPage() {
     name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,
     quantity: i.quantity, replacementCount: i.replacements.length, productId: i.primary.productId,
   }));
+
+  // Nothing to edit until a kept copy is answered, or while an existing combo has not loaded (typing would write over the kept copy).
+  const blocked = !!offer || (!isNew && !combo);
 
   // Inside the test page the preview lives on its left pane: hand it the draft, and do not draw it here too.
   const embedded = useContext(AdminEmbeddedContext);
@@ -427,6 +470,15 @@ function AdminComboEditPage() {
               <strong>Needs attention:</strong> {(combo.warnings ?? []).join(" ")}
             </div>
           )}
+          {blocked && (
+            <div data-testid="editor-blocked" style={{ ...card, ...muted, fontSize: 13 }}>
+              {offer ? "Choose first: bring back your kept changes, or throw them away."
+                : !loadFailed && online ? "Loading the combo…"
+                : <>This combo has not loaded yet{online ? "" : " (you are offline)"}. Changes kept on this device are safe and are offered once it loads.{" "}
+                  {online && <button type="button" className="admin-btn admin-btn-ghost" onClick={() => void load()}>Load the combo again</button>}</>}
+            </div>
+          )}
+          {!blocked && <>
           {step === 0 && <BasicsStep form={form} set={set} kinds={kinds} preview={bannerPreview} />}
           {step === 1 && <ProductsStep form={form} set={set} setItem={setItem} stock={combo?.stock ?? null}
             putBack={(i, it) => { setForm((f) => ({ ...f, items: [...f.items.slice(0, i), it, ...f.items.slice(i)] })); setDirty(true); }} />}
@@ -443,6 +495,7 @@ function AdminComboEditPage() {
               startNow={startNow} after={async () => { await reloadCombo(); await loadExtras(id); }} />
           )}
           {step === 4 && !combo && <p style={muted}>Save the basics first.</p>}
+          </>}
         </div>
 
         <footer data-testid="combo-footer" style={{
@@ -456,11 +509,11 @@ function AdminComboEditPage() {
               : pendingSave ? <span style={{ color: "#92400e", fontWeight: 600 }}>Kept on this device. Saves when the connection returns.</span>
               : dirty ? <span style={{ color: "#92400e", fontWeight: 600 }}>Not saved yet. Ctrl+S saves.</span> : null}
           </div>
-          <button type="button" className="admin-btn admin-btn-ghost" disabled={saving || (!dirty && !isNew)} onClick={() => void save()}>
+          <button type="button" className="admin-btn admin-btn-ghost" disabled={saving || blocked || (!dirty && !isNew)} onClick={() => void save()}>
             {saving ? "Saving…" : "Save changes"}
           </button>
           {step < COMBO_STEPS.length - 1 && (
-            <button type="button" className="admin-btn admin-btn-primary" disabled={saving} onClick={() => void next()}>
+            <button type="button" className="admin-btn admin-btn-primary" disabled={saving || blocked} onClick={() => void next()}>
               {wizard && (dirty || isNew) ? "Save and next →" : "Next →"}
             </button>
           )}

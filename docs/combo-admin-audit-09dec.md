@@ -14,7 +14,8 @@ Checked against common UI and UX practice: one clear place to search, buttons th
 
 ## Editing a combo (tabs and steps)
 7. **Work could be lost.** Reload put the saved copy back over unsaved changes without asking, and a dropped connection or closed tab lost them. **Changed:** unsaved changes are kept on this device as you type. Reload asks first when there are unsaved changes. Opening the combo again offers "Bring back my changes" or "Throw them away".
-8. Offline: Save just failed. **Changed:** a clear note while offline ("Your changes are kept on this device"); pressing Save offline saves by itself when the connection returns; when it returns with unsaved work, a "Save changes now" button shows.
+   While the "Bring back" question shows, the form waits for the answer, so the kept copy cannot be written over by accident. If someone else saved the combo after your copy was made, the first Save is refused with the store's message instead of quietly undoing their work.
+8. Offline: Save just failed. **Changed:** a clear note while offline ("Your changes are kept on this device"); pressing Save offline saves by itself when the connection returns; when it returns with unsaved work, a "Save changes now" button shows. A combo opened while offline shows nothing to edit until it loads, then loads by itself when the connection returns. Pressing Save twice, or Ctrl+S twice, saves once.
 9. "Not saved yet" was small grey text in the footer. **Changed:** a clear "Unsaved changes" mark in the header, and Ctrl+S (Cmd+S) saves.
 10. The quantity box jumped to 1 when cleared, so typing 5 gave 15. **Changed:** it can be empty while typing and settles on leaving the box.
 11. Remove product took the product and its replacements away with no way back. **Changed:** an "Undo" button on the message.
