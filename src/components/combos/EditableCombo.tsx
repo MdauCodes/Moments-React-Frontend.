@@ -3,6 +3,7 @@ import { sizedImage } from "@/lib/cloudinaryImage";
 import { Link, useNavigate } from "react-router-dom";
 import { Minus, Plus, ShoppingCart, X } from "lucide-react";
 import { toast } from "sonner";
+import { ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
 import { ComboSheet } from "@/components/combos/ComboSheet";
 import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
 import { useCart } from "@/contexts/CartContext";
@@ -274,9 +275,11 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
           </div>
           <div className="flex justify-between border-t border-border pt-2 font-display text-lg" data-testid="edit-total"><dt>Total</dt><dd>{kesPlain(result?.totalToPay ?? value)}</dd></div>
         </dl>
+        {!belowLowest && <FreeDeliveryNote price={result?.totalToPay ?? value} />}
         {belowLowest && <p className="mt-2 text-xs text-muted-foreground">Add products to reach {kesPlain(lowest)} and the {fmtPercent(pct)} off comes back.</p>}
         {message && !belowLowest && <p role="alert" className="mt-3 text-sm font-semibold text-destructive" data-testid="edit-message">{message}</p>}
         <div ref={summaryButtonRef}>{addButton("add-to-cart", "mt-4 w-full")}</div>
+        <ComboWhatsAppButton name={c.name} slug={slug} />
         {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
       </div>
 

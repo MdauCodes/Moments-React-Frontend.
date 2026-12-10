@@ -127,8 +127,14 @@ export interface ComboChoice {
   sellable: boolean;
 }
 
+export interface ComboFaq { question: string; answer: string }
+
+/** The kind of business, as the combo page gets it. whoFor and faqs arrive once the store has them. */
+export interface ComboKindInfo { name: string; slug: string; whoFor?: string | null; faqs?: ComboFaq[] | null }
+
 export interface ComboDetail {
   combo: ComboCard;
+  kind?: ComboKindInfo | null;
   description: string | null;
   startsAt: string | null;
   endsAt: string | null;

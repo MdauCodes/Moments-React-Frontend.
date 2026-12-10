@@ -81,8 +81,9 @@ export interface TryBody {
 export interface TryAnswer { result: ComboPriceResult; largestPercent: number; notSellable?: string[] }
 export interface ComboChange { id: string; actor: string | null; at: string; what: string; before: unknown; after: unknown }
 export interface ComboPicture { id: string; url: string; status: PictureStatus; comboVersion: number; current: boolean; costUsd: number | null; madeBy: string | null; approvedBy: string | null; approvedAt: string | null }
-export interface BusinessKind { id: string; name: string; slug: string; industryId: string | null; industryName: string | null; position: number | null; active: boolean }
-export interface BusinessKindBody { name: string; industryId?: string | null; position?: number | null; active: boolean }
+export interface BusinessKind { id: string; name: string; slug: string; industryId: string | null; industryName: string | null; position: number | null; active: boolean; whoFor?: string | null; faqs?: KindFaq[] | null }
+export interface KindFaq { question: string; answer: string }
+export interface BusinessKindBody { name: string; industryId?: string | null; position?: number | null; active: boolean; whoFor?: string | null; faqs?: KindFaq[] }
 export interface ComboLimits { largestPercent: number; updatedBy: string | null; updatedAt: string | null }
 export interface NeverDiscounted { id: string; comboId: string | null; productId: string; productName: string; addedBy: string | null; addedAt: string }
 export interface ProductTier { id: string; collectionName: string; quantity: number }

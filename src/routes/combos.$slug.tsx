@@ -10,6 +10,7 @@ import { ComboShareButton } from "@/components/combos/ComboShare";
 import { MoreCombos } from "@/components/combos/MoreCombos";
 import { RelatedCombos } from "@/components/combos/RelatedCombos";
 import { RelatedProducts } from "@/components/combos/RelatedProducts";
+import { ComboKindExtras, ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
 import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
 import { ArrowLeftRight, ShoppingCart } from "lucide-react";
 import { lookParts, resolveLook } from "@/lib/comboLook";
@@ -196,8 +197,8 @@ function ComboDetailPage() {
           <EditableCombo key={`${slug}:${cartParam(search) ?? ""}`} detail={detail} slug={slug} cartId={cartParam(search)} />
         </section>
       ) : (
-      <section className="mx-auto grid max-w-6xl gap-8 px-5 pb-12 lg:grid-cols-5 lg:px-8">
-        <div className="lg:col-span-3">
+      <section className="mx-auto grid max-w-6xl gap-6 px-5 pb-10 lg:grid-cols-5 lg:gap-8 lg:px-8">
+        <div className="order-2 min-w-0 lg:order-1 lg:col-span-3">
           {detail.description && <p className="text-sm text-muted-foreground">{detail.description}</p>}
           {leftOut && <p className="mt-2 text-sm text-amber-900" data-testid="left-out">{leftOut}</p>}
 
@@ -210,7 +211,7 @@ function ComboDetailPage() {
             </div>
           )}
 
-          <h2 id="your-combo" className="mt-6 scroll-mt-24 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
+          <h2 id="your-combo" className="mt-8 scroll-mt-24 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
           <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card">
             {slots.map((s, i) => {
               const item = detail.items[i];
@@ -256,18 +257,19 @@ function ComboDetailPage() {
           </ul>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="order-1 min-w-0 lg:order-2 lg:col-span-2">
           <div className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
             {figures ? (
               <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{fmtKes(figures.normalTotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(figures.percent)} off</dd></div>
               <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{fmtKes(figures.saving)}</dd></div>
-              <div className="flex justify-between border-t border-border pt-2 font-display text-lg"><dt>Total</dt><dd>{fmtKes(figures.total)}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-border pt-2 font-display text-lg"><dt>Total</dt><dd>{fmtKes(figures.total)}</dd></div>
               </dl>
             ) : (
               <p className="text-sm font-semibold text-destructive" data-testid="combo-unavailable">{unavailable ?? "This combo cannot be bought right now."}</p>
             )}
+            {figures && <FreeDeliveryNote price={figures.total} />}
             {blocked && figures != null && (
               <p className="mt-3 text-xs font-semibold text-destructive">
                 {unavailable ?? (slots.some((s) => !s.packSold) ? "A pack in this combo is no longer sold." : "A product is out of stock. Swap it to add this combo.")}
@@ -282,6 +284,7 @@ function ComboDetailPage() {
             >
               {adding ? "Adding…" : "Add to cart"}
             </button>
+            <ComboWhatsAppButton name={c.name} slug={slug} />
             {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
           </div>
 
@@ -313,6 +316,7 @@ function ComboDetailPage() {
           )}
         </ComboFab>
       )}
+      <ComboKindExtras whoFor={detail.kind?.whoFor} faqs={detail.kind?.faqs} />
       <RelatedCombos current={c} />
       <RelatedProducts items={c.itemsPreview ?? []} />
     </SiteLayout>
