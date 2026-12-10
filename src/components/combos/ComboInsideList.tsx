@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { sizedImage } from "@/lib/cloudinaryImage";
 import { fmtKes, insideView, swappedNote, swapsText, type ComboItemPreview } from "@/lib/combos";
 import type { LookParts } from "@/lib/comboLook";
 
@@ -25,7 +26,7 @@ export function ComboInsideList({ items, parts, defaultOpen = false, photos = fa
       <li key={`${i}-${it.name}`} className={`flex items-baseline gap-2 py-1 text-sm ${faded ? "opacity-45" : ""}`} aria-hidden={faded || undefined}>
         {photos && (
           it.imageUrl ? (
-            <img src={it.imageUrl} alt={it.name} loading="lazy" className="h-12 w-12 shrink-0 self-center rounded-lg bg-white object-cover" data-testid="inside-photo" />
+            <img {...sizedImage(it.imageUrl, "48px", 160)} alt={it.name} loading="lazy" decoding="async" className="h-12 w-12 shrink-0 self-center rounded-lg bg-white object-cover" data-testid="inside-photo" />
           ) : (
             <span role="img" aria-label={it.name} data-testid="inside-initial" className="flex h-12 w-12 shrink-0 items-center justify-center self-center rounded-lg bg-white/70 font-display text-lg text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</span>
           )
