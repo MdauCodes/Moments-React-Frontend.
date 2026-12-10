@@ -124,8 +124,7 @@ function AdminComboEditPage() {
   const [problems, setProblems] = useState<string[]>([]);
   const online = useOnline();
   // Unsaved edits kept on this device (one copy per combo), and a kept copy waiting to be brought back or thrown away.
-  const { user: staffUser } = useAuth();
-  const staffId = staffUser?.id ?? null;
+  const staffId = useAuth().user?.id ?? null;
   const draftId = draftScope(staffId, isNew ? "new" : id);
   const [offer, setOffer] = useState<KeptDraft<Form> | null>(null);
   const [pendingSave, setPendingSave] = useState(false);
