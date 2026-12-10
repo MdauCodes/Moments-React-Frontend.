@@ -143,7 +143,7 @@ export function HomeCombos() {
             <button type="button" onClick={() => { setQ(""); setKind("ALL"); }} className="mt-4 text-sm font-semibold underline">Show all combos</button>
           </div>
         ) : (
-          <div className="mt-4 grid gap-5 lg:grid-cols-[3fr_2fr]">
+          <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div>
               {first && featured.id !== first.id && (
                 <p className="mb-3 rounded-xl border border-[#e3dcc8] bg-white px-4 py-2 text-sm" data-testid="home-showing">
