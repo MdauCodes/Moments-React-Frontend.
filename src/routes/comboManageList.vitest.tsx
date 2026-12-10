@@ -65,7 +65,7 @@ describe("staff combos list", () => {
     expect(rowsOf()).toHaveLength(1);
     fireEvent.change(screen.getByLabelText("Search combos"), { target: { value: "zzz" } });
     expect(screen.getByText(/No combos match/)).toBeTruthy();
-    fireEvent.click(within(screen.getByText(/No combos match/).parentElement!).getByText("Clear"));
+    fireEvent.click(within(screen.getByText(/No combos match/).parentElement!).getByText("Clear search and filters"));
     expect(rowsOf()).toHaveLength(3);
   });
 

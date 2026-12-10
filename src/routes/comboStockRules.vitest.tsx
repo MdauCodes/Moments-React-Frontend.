@@ -80,7 +80,7 @@ describe("staff oversell choice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change replacements for Pan" }));
     const both = screen.getAllByTestId("oversell-choice") as HTMLSelectElement[];
     fireEvent.change(both[1], { target: { value: "keep" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     const item = update.mock.calls[0][1].items[0];
     expect(item.allowOversell).toBe(true);
