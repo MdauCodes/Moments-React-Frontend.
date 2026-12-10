@@ -8,7 +8,8 @@ import { COMBO_SIZES, type ComboCard, type ComboSize } from "@/lib/combos";
 /** What customers see for the SMALL / MEDIUM / BIG position of a business combo. */
 export const FAMILY_SIZE_LABEL: Record<ComboSize, string> = { SMALL: "Starter", MEDIUM: "Growing", BIG: "Chain" };
 
-const SIZE_WORDS = /\b(launch|boost|mega|starter|growing|chain|ka-?\s?sherehe|sherehe\s+kuu|overflow)\b/gi;
+// Longest first so "Sherehe Overflow" goes as one; "Pack" is dropped so "X Overflow" and "X ... Pack" match.
+const SIZE_WORDS = /\b(sherehe\s+overflow|sherehe\s+kuu|ka-?\s?sherehe|launch|boost|mega|starter|growing|chain|overflow|pack)\b/gi;
 const CHRISTMAS_WORDS: Array<[RegExp, string]> = [
   [/ka-?\s?sherehe/i, "Ka-sherehe"],
   [/sherehe\s+kuu/i, "Sherehe Kuu"],
