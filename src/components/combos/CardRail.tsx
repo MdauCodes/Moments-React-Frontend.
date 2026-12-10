@@ -12,7 +12,7 @@ export function CardRail({ label, children, testId }: { label: string; children:
   return (
     <div className="relative mt-5 flex items-center gap-2">
       <button type="button" onClick={() => move(-1)} aria-label={`Scroll ${label} back`} className={arrow}><ChevronLeft className="h-5 w-5" aria-hidden="true" /></button>
-      <ul ref={ref} aria-label={label} data-testid={testId} className="relative -mx-5 flex min-w-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-5 pb-2 sm:mx-0 sm:gap-5 sm:px-0">
+      <ul ref={ref} aria-label={label} data-testid={testId} className="relative -mx-5 flex min-w-0 flex-1 snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto scroll-smooth px-5 pb-2 sm:mx-0 sm:scroll-px-0 sm:gap-5 sm:px-0">
         {children}
       </ul>
       <button type="button" onClick={() => move(1)} aria-label={`Scroll ${label} on`} className={arrow}><ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
