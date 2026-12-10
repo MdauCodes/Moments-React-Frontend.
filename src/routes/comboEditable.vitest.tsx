@@ -176,7 +176,7 @@ describe("editable combo page", () => {
     expect(within(lineNamed("Containers")).getByTestId("qty").textContent).toBe("70");
     await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(false));
     expect(screen.getByTestId("add-to-cart").textContent).toBe("Save changes");
-    expect(screen.getByTestId("add-to-cart-bar").textContent).toBe("Save changes");
+    expect(screen.getByTestId("add-to-cart-bar").textContent).toContain("Save changes");
     fireEvent.click(screen.getByTestId("add-to-cart"));
     await waitFor(() => expect(cartState.value.replaceComboLines).toHaveBeenCalledTimes(1));
     expect(cartState.value.replaceComboLines).toHaveBeenCalledWith("g1", [

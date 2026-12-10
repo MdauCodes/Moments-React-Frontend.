@@ -422,6 +422,10 @@ function AdminComboEditPage() {
     percent: Number(form.percentOff) || 0, version: combo?.version ?? 1, inStock: true,
     headline: form.headline, tagline: form.tagline, badgeText: form.badgeText, buttonText: form.buttonText,
     bannerStyle: LEGACY_STYLE[form.look.preset ?? "BOLD"], bannerLook: form.look,
+    // What the shop's own card shows too: the New tag (from its start date, else when it was made, as the store does), the end date, and for a
+    // combo customers may change, "From" its lowest value.
+    newSince: fromLocalInput(form.startsAt) ?? combo?.createdAt ?? new Date().toISOString(), endsAt: fromLocalInput(form.endsAt),
+    editable: form.editable, fromValue: form.editable && Number(form.minValue) > 0 ? Number(form.minValue) : null,
   };
   const previewItems = form.items.map((i) => ({
     name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,

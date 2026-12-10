@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sizedImage } from "@/lib/cloudinaryImage";
 import { Link, useNavigate } from "react-router-dom";
-import { Minus, Plus, X } from "lucide-react";
+import { Minus, Plus, ShoppingCart, X } from "lucide-react";
 import { toast } from "sonner";
 import { ComboSheet } from "@/components/combos/ComboSheet";
+import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
@@ -52,6 +53,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const missingGroup = !!cartId && !group && !waiting;
   const c = detail.combo;
   const lowest = c.lowestValue ?? 0;
+  // The floating buttons step aside while the summary's own Add to cart button is on screen.
+  const { ref: summaryButtonRef, onScreen: summaryButtonOnScreen } = useOnScreen<HTMLDivElement>();
 
   const allChoices = useMemo(() => detail.items.flatMap((i) => (i.choices ?? []).map((ch) => ({ ...ch, comboItemId: i.comboItemId }))), [detail]);
   const choices = useMemo(() => choicesOf(detail.items), [detail]);
@@ -187,7 +190,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   );
 
   return (
-    <div className="pb-44 md:pb-24 lg:pb-0" data-testid="editable-combo">
+    <div className="pb-24" data-testid="editable-combo">
       <h2 className="font-display text-lg">Your combo <span className="text-sm font-normal text-muted-foreground">(change anything you like)</span></h2>
       <p className="text-sm text-muted-foreground">Use the plus and minus buttons, remove a product, or add another from this combo's list.</p>
 
@@ -273,17 +276,23 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         </dl>
         {belowLowest && <p className="mt-2 text-xs text-muted-foreground">Add products to reach {kesPlain(lowest)} and the {fmtPercent(pct)} off comes back.</p>}
         {message && !belowLowest && <p role="alert" className="mt-3 text-sm font-semibold text-destructive" data-testid="edit-message">{message}</p>}
-        <div className="hidden lg:block">{addButton("add-to-cart", "mt-4 w-full")}</div>
+        <div ref={summaryButtonRef}>{addButton("add-to-cart", "mt-4 w-full")}</div>
         {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-border bg-white px-5 py-3 lg:hidden" style={{ bottom: "var(--bottom-nav-height, 0px)" }} data-testid="sticky-bar">
-        <div>
-          <p className="text-xs text-muted-foreground">{belowLowest ? "Combo value" : "Total"}</p>
-          <p className="font-display text-xl font-semibold">{kesPlain(belowLowest ? value : result?.totalToPay ?? value)}</p>
-        </div>
-        {addButton("add-to-cart-bar", "flex-1 max-w-[220px]")}
-      </div>
+      <ComboFab hide={summaryButtonOnScreen || sheet} testId="sticky-bar">
+        <FabSmall icon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => setSheet(true)} testId="fab-add-product" tabbable={!summaryButtonOnScreen}>Add a product</FabSmall>
+        {added && !(cartId && group) ? (
+          <Link to="/cart" className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground shadow-xl shadow-black/25" data-testid="fab-view-cart">
+            <ShoppingCart className="h-5 w-5" aria-hidden="true" />View cart
+          </Link>
+        ) : (
+          <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => void submit()} disabled={disabled}
+            price={belowLowest ? null : kesPlain(result?.totalToPay ?? value)} testId="add-to-cart-bar" tabbable={!summaryButtonOnScreen}>
+            {busy ? "Working…" : verb}
+          </FabMain>
+        )}
+      </ComboFab>
 
       {sheet && (
         <ComboSheet title="Add to your combo" subtitle="Pick from this combo's own products and replacements." onClose={() => setSheet(false)}>
