@@ -97,3 +97,12 @@ describe("combo page rows", () => {
     expect(getProducts).not.toHaveBeenCalled();
   });
 });
+
+describe("See more combos opens the right kind", () => {
+  it("a whole kind name wins over word matching, even with a comma in it", async () => {
+    const { kindFromKeywords } = await import("@/lib/combos");
+    expect(kindFromKeywords(["Barbershop", "Shop"], "Shop")).toBe("Shop");
+    expect(kindFromKeywords(["Cafés, bakeries", "Bakeries only"], "Cafés, bakeries")).toBe("Cafés, bakeries");
+    expect(kindFromKeywords(["Supermarket and retail shop", "Farm"], "shop,farm")).toBe("Supermarket and retail shop");
+  });
+});

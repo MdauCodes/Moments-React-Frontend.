@@ -957,6 +957,10 @@ export function pointsBase(pointsEligible: number, delivery: number, promoDiscou
 
 /** Pick the first kind whose name contains any keyword of a comma list (case-insensitive); else "ALL". */
 export function kindFromKeywords(kinds: string[], param: string | null): string | "ALL" {
+  // A whole kind name (as the home page's "See more combos" sends it) wins first, even if it holds a comma.
+  const whole = (param ?? "").trim().toLowerCase();
+  const exact = whole ? kinds.find((k) => k.trim().toLowerCase() === whole) : undefined;
+  if (exact) return exact;
   const words = (param ?? "").split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
   if (words.length === 0) return "ALL";
   // The words are in order of preference: the first word that names a kind wins, so "shop,...,farm" opens the shops, not the farms.

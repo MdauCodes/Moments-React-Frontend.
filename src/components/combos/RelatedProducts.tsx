@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ProductCard } from "@/components/ProductCard";
 import { ConfiguratorModal } from "@/components/ConfiguratorModal";
-import { CardRail, RAIL_ITEM } from "@/components/combos/CardRail";
+import { CardRail, RAIL_ITEM_PRODUCT } from "@/components/combos/CardRail";
 import type { Product } from "@/data/products";
 import { api } from "@/services/api";
 import { relatedProducts, type ComboItemPreview } from "@/lib/combos";
@@ -36,7 +36,7 @@ export function RelatedProducts({ items }: { items: ComboItemPreview[] }) {
         <p className="mt-1 text-sm text-muted-foreground">Buy one on its own, or add more of what you use most.</p>
         <CardRail label="products like these" testId="related-products-row">
           {products.map((p) => (
-            <li key={p.id} className={`${RAIL_ITEM} max-w-[220px] sm:max-w-none`} data-testid="related-product">
+            <li key={p.id} className={RAIL_ITEM_PRODUCT} data-testid="related-product">
               <div className="grid w-full"><ProductCard product={p} onConfigure={(x, tier) => { setPreTier(tier ?? null); setConfiguring(x); }} /></div>
             </li>
           ))}

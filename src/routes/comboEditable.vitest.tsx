@@ -236,27 +236,16 @@ describe("share and more combos", () => {
     expect(writeText).toHaveBeenCalledWith(url);
   });
 
-  it("More combos leaves out this combo, searches, filters by kind and says so when nothing matches", async () => {
+  it("Combos like this one leaves out this combo and links to all combos", async () => {
     open();
-    const more = await screen.findByTestId("more-combos");
-    await waitFor(() => expect(within(more).getAllByTestId("more-combo-card")).toHaveLength(2));
-    const names = () => within(more).getAllByTestId("more-combo-card").map((c) => c.textContent);
-    expect(names().join("|")).not.toContain("Feast Combo");
-    expect(names()[0]).toContain("From KES 5,000");
+    const row = await screen.findByTestId("related-combos-row");
+    await waitFor(() => expect(within(row).getAllByTestId("related-combo")).toHaveLength(2));
+    const names = within(row).getAllByTestId("related-combo").map((c) => c.textContent ?? "");
+    expect(names.join("|")).not.toContain("Feast Combo");
+    expect(names.join("|")).toContain("Bakery Moments");
+    expect(names.join("|")).toContain("Cafe Opening");
     expect(comboApi.list).toHaveBeenCalled();
-
-    fireEvent.change(within(more).getByLabelText("Search combos"), { target: { value: "cafes" } });
-    expect(names()).toHaveLength(1);
-    expect(names()[0]).toContain("Bakery Moments");
-
-    fireEvent.change(within(more).getByLabelText("Search combos"), { target: { value: "" } });
-    fireEvent.click(within(more).getByRole("button", { name: "Cafe" }));
-    expect(names()).toHaveLength(1);
-    expect(names()[0]).toContain("Cafe Opening");
-    expect(within(more).queryByRole("button", { name: "Restaurant" })).toBeNull();
-
-    fireEvent.change(within(more).getByLabelText("Search combos"), { target: { value: "zzz" } });
-    expect(within(more).getByTestId("more-empty").textContent).toBe("No combos match, see all combos");
-    expect(within(more).getAllByRole("link", { name: "See all combos" }).every((a) => a.getAttribute("href") === "/combos")).toBe(true);
+    expect(screen.getByRole("link", { name: "See all combos" }).getAttribute("href")).toBe("/combos");
+    expect(screen.queryByTestId("more-combos")).toBeNull();
   });
 });
