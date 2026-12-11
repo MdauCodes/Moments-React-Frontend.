@@ -1,10 +1,11 @@
+import { ksh } from "@/lib/comboSaving";
 import { NewPill } from "@/components/combos/NewPill";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { comboApi } from "@/services/comboApi";
-import { filterByKind, fmtPercent, kesPlain, kindCounts, matchesSearch, type ComboCard } from "@/lib/combos";
+import { filterByKind, fmtPercent, kindCounts, matchesSearch, type ComboCard } from "@/lib/combos";
 
 /** "More combos for your shop": the other live combos, with a search box and business kind chips. */
 export function MoreCombos({ currentSlug }: { currentSlug: string }) {
@@ -60,7 +61,7 @@ export function MoreCombos({ currentSlug }: { currentSlug: string }) {
                     <div className="min-w-0 flex-1 sm:p-3">
                       <p className="font-display font-semibold leading-tight">{c.name}</p>
                       {c.kind && <p className="text-xs text-muted-foreground">For {c.kind}</p>}
-                      {from != null && <p className="mt-1 text-sm font-semibold">From {kesPlain(from)}</p>}
+                      {from != null && <p className="mt-1 text-sm font-semibold">From {ksh(from)}</p>}
                     </div>
                   </Link>
                 </li>

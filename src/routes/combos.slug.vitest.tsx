@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 vi.mock("@/components/SiteLayout", () => ({ SiteLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/contexts/CartContext", () => ({ useCart: () => ({ addCombo: vi.fn() }), useOptionalCart: () => null }));
-vi.mock("@/components/combos/ComboSwapControl", () => ({ ComboSwapControl: () => null }));
 vi.mock("@/services/comboApi", () => ({
   comboApi: {
     detail: vi.fn(async () => ({
@@ -27,11 +26,12 @@ describe("live combo page", () => {
   it("always shows what is inside, with photo, name, pack, and price each", async () => {
     render(<MemoryRouter initialEntries={["/combos/cafe"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
     const inside = await waitFor(() => screen.getByTestId("combo-inside"));
-    expect(inside.textContent).toContain("See what's inside");
+    expect(inside.textContent).toContain("What's in your combo");
+    expect(screen.getAllByTestId("combo-row")).toHaveLength(2);
     expect(inside.textContent).toContain("Paper cup");
-    expect(inside.textContent).toContain("Pack of 50");
-    expect(screen.getAllByTestId("inside-price")).toHaveLength(2);
-    expect(screen.getByTestId("inside-photo").getAttribute("src")).toBe("https://x/cup.jpg");
-    expect(screen.getAllByTestId("inside-initial")).toHaveLength(1);
+    expect(inside.textContent).toContain("Pack of 50 pieces for KSh 300 · 100 pieces in all");
+    expect(screen.getAllByTestId("row-total")).toHaveLength(2);
+    expect(screen.getByTestId("row-photo").getAttribute("src")).toContain("https://x/cup.jpg");
+    expect(screen.getAllByTestId("swap-this")).toHaveLength(2);
   });
 });

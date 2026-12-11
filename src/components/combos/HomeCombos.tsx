@@ -10,6 +10,8 @@ import { useCart } from "@/contexts/CartContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { useEnquiry } from "@/contexts/EnquiryContext";
 import { comboApi } from "@/services/comboApi";
+import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
+import { defaultMember, groupFamilies, qualifiesFreeDelivery, sizeLabel, whatsappAskHref, type ComboFamily } from "@/lib/comboFamilies";
 import { CARD_PRODUCT_NAMES, firstFew, type ComboCard } from "@/lib/combos";
 import { bannerHeadline, featuredBadge, featuredLine, homeMatches, kindOf, ksh } from "@/lib/homeCombos";
 
@@ -35,8 +37,11 @@ function Thumbs({ c, max = CARD_PRODUCT_NAMES }: { c: ComboCard; max?: number })
   );
 }
 
-function Featured({ c }: { c: ComboCard }) {
+function Featured({ family }: { family: ComboFamily }) {
   const { addCombo } = useCart();
+  const { whatsappNumber } = useSiteConfig();
+  const [pickedId, setPickedId] = useState(defaultMember(family).id);
+  const c = family.members.find((m) => m.id === pickedId) ?? defaultMember(family);
   const [adding, setAdding] = useState(false);
   const canBuy = c.price != null && c.inStock;
   async function add() {
@@ -52,6 +57,7 @@ function Featured({ c }: { c: ComboCard }) {
       <NewPill since={c.newSince} className="ml-2" />
       <h3 className="mt-3 font-display text-2xl font-bold leading-tight sm:text-4xl">{bannerHeadline(c)}</h3>
       <p className="mt-2 text-sm text-[#3d3a30]"><span className="font-semibold">{c.name}</span>{featuredLine(c).slice(c.name.length)}</p>
+      <FamilySizeSwitch members={family.members} selectedId={c.id} onSelect={(m) => setPickedId(m.id)} className="mt-3" />
       <Thumbs c={c} />
       <ComboNamesLine items={c.itemsPreview} className="mt-3" />
       {c.price != null && (
@@ -70,6 +76,9 @@ function Featured({ c }: { c: ComboCard }) {
         <button type="button" onClick={add} disabled={adding || !canBuy} className="rounded-full bg-[#174d33] px-6 py-2.5 text-sm font-bold text-white hover:brightness-110 disabled:opacity-60">
           {adding ? "Adding…" : "Add the combo"}
         </button>
+        <a href={whatsappAskHref(whatsappNumber, c)} target="_blank" rel="noopener noreferrer" aria-label={`Ask on WhatsApp about ${c.name} (${sizeLabel(c)})`} data-testid="home-whatsapp"
+          className="rounded-full border border-[#25d366] px-4 py-2.5 text-sm font-bold text-[#128c7e] hover:bg-[#25d366]/10">Ask</a>
+        {qualifiesFreeDelivery(c) && <span className="text-xs font-semibold text-[#1f6b45]" data-testid="free-delivery-tag">Free delivery in Nairobi CBD</span>}
       </div>
     </article>
   );
@@ -99,9 +108,10 @@ export function HomeCombos() {
   }, [searched]);
   const kindNow = kinds.some(([k]) => k === kind) ? kind : "ALL";
   const shown = useMemo(() => searched.filter((c) => kindNow === "ALL" || kindOf(c) === kindNow), [searched, kindNow]);
-  const first = shown[0] ?? null;
-  const featured = shown.find((c) => c.id === picked) ?? first;
-  const list = shown.filter((c) => c.id !== featured?.id);
+  const families = useMemo(() => groupFamilies(shown), [shown]);
+  const first = families[0] ?? null;
+  const featured = families.find((f) => f.key === picked) ?? first;
+  const list = families.filter((f) => f.key !== featured?.key).map((f) => ({ f, c: defaultMember(f) }));
   const few = firstFew(list);
   const moreHref = kindNow === "ALL" ? "/combos" : `/combos?kind=${encodeURIComponent(kindNow)}`;
 
@@ -133,7 +143,7 @@ export function HomeCombos() {
           </div>
         </div>
 
-        {shown.length === 0 || !featured ? (
+        {families.length === 0 || !featured ? (
           <div className="mt-5 rounded-2xl border-2 border-dashed border-[#d8cfae] p-6 text-center" data-testid="home-combos-none">
             <p className="font-display text-xl font-bold">No combo for “{q.trim()}” yet.</p>
             <p className="mt-2 text-sm text-muted-foreground">Ask us to build one: tell us what you sell and we will put a set together for you.</p>
@@ -146,21 +156,21 @@ export function HomeCombos() {
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div>
-              {first && featured.id !== first.id && (
+              {first && featured.key !== first.key && (
                 <p className="mb-3 rounded-xl border border-[#e3dcc8] bg-white px-4 py-2 text-sm" data-testid="home-showing">
-                  Showing <b>{featured.name}</b>{" "}
-                  <button type="button" onClick={() => setPicked(null)} className="font-semibold text-[#9b3a22] underline">Back to {first.name}</button>
+                  Showing <b>{defaultMember(featured).name}</b>{" "}
+                  <button type="button" onClick={() => setPicked(null)} className="font-semibold text-[#9b3a22] underline">Back to {defaultMember(first).name}</button>
                 </p>
               )}
-              <Featured c={featured} />
+              <Featured key={featured.key} family={featured} />
             </div>
             <div>
               <h3 className="mb-2 text-sm font-semibold text-[#6b6a60]">More combos, tap to see</h3>
               <div className="relative">
                 <ul className="space-y-2" data-testid="home-combo-list">
-                  {few.shown.map((c) => (
-                    <li key={c.id}>
-                      <button type="button" onClick={() => setPicked(c.id)} aria-label={`See ${c.name}`} className="flex w-full items-center gap-3 rounded-xl border border-[#e3dcc8] bg-white p-2 text-left hover:shadow-md">
+                  {few.shown.map(({ f, c }) => (
+                    <li key={f.key}>
+                      <button type="button" onClick={() => setPicked(f.key)} aria-label={`See ${c.name}`} className="flex w-full items-center gap-3 rounded-xl border border-[#e3dcc8] bg-white p-2 text-left hover:shadow-md">
                         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#e8e4da]"><ComboPicture card={c} items={c.itemsPreview ?? []} sizes="48px" /></div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold">{c.name}</p>

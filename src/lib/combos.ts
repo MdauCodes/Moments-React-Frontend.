@@ -1,3 +1,4 @@
+import { ksh } from "@/lib/comboSaving";
 import type { ComboLook } from "@/lib/comboLook";
 import type { AdminCombo, ComboVisibility, ProductStock, SlotStock, TryAnswer, VisibilityState } from "@/services/adminComboApi";
 
@@ -50,6 +51,10 @@ export interface ComboCard {
   description?: string | null;
   /** When the combo went live (ISO instant), from the store. Missing or null: no "New" badge. */
   newSince?: string | null;
+  /** The brands a customer can swap between ("Tech", "Pan"), most used first (store, 11 Dec 2026). */
+  swapBrands?: string[] | null;
+  /** How many products have a swap a customer can pick now. */
+  swapSlots?: number | null;
 }
 
 /** A combo counts as new for this many days after it went live. */
@@ -78,6 +83,9 @@ export interface ComboItemPreview {
   inStock?: boolean | null;
   /** Set when this product stands in for another that is out right now. */
   autoSwappedFrom?: string | null;
+  brand?: string | null;
+  /** Units in one pack (a carton of 250 is 250). Optional: when missing it is read from the pack name. */
+  packQuantity?: number | null;
 }
 
 export interface ComboSwap {
@@ -92,6 +100,13 @@ export interface ComboSwap {
   match: string | null;
   position: number | null;
   comboTotalToPay: number | null;
+  /** "Pan", or null. */
+  brand?: string | null;
+  /** How many of this pack keep the slot's own amount, and what that costs at normal prices. */
+  quantity?: number | null;
+  lineTotal?: number | null;
+  /** STAFF (picked by hand) or BRAND (a confirmed brand match). */
+  source?: string | null;
 }
 
 export interface ComboItemView {
@@ -115,6 +130,9 @@ export interface ComboItemView {
   autoSwappedFrom?: string | null;
   /** Editable combos: this item's primary product and its replacements, the only products a customer may add. */
   choices?: ComboChoice[];
+  /** The least of this line a customer may take (the combo's own amount on a Fixed combo; 1 on an editable one). */
+  minQuantity?: number | null;
+  brand?: string | null;
 }
 
 /** One product a customer may use in an editable combo, as listed by the combo item it belongs to. Never a stock number. */
@@ -125,10 +143,21 @@ export interface ComboChoice {
   unitPrice: number;
   pictureUrl: string | null;
   sellable: boolean;
+  brand?: string | null;
+  /** How many of this pack keep the item's own amount. */
+  quantity?: number | null;
+  /** PRIMARY, STAFF or BRAND. */
+  source?: string | null;
 }
+
+export interface ComboFaq { question: string; answer: string }
+
+/** The kind of business, as the combo page gets it. whoFor and faqs arrive once the store has them. */
+export interface ComboKindInfo { name: string; slug: string; whoFor?: string | null; faqs?: ComboFaq[] | null }
 
 export interface ComboDetail {
   combo: ComboCard;
+  kind?: ComboKindInfo | null;
   description: string | null;
   startsAt: string | null;
   endsAt: string | null;
@@ -362,6 +391,50 @@ export function noDiscountText(reason: string | null | undefined): string | null
 export const MAX_REPLACEMENTS = 5;
 
 /** "Pack of 50", "Carton (of 100)" or "single unit": the size is added only when the pack's name does not already say it. */
+const PACK_WORDS = ["carton", "bale", "packet", "pack", "box", "bundle", "roll", "case", "tray", "sleeve", "bag"];
+
+/** How many units come in one pack: the given number, else the number in a name like "Carton of 250". */
+export function unitsPerPack(packName: string | null | undefined, packQuantity?: number | null): number {
+  if (packQuantity != null && packQuantity > 1) return packQuantity;
+  const m = (packName ?? "").match(/\bof\s+(\d[\d,]*)\b/i) ?? (packName ?? "").match(/\b(\d[\d,]*)\b/);
+  const n = m ? Number(m[1].replace(/,/g, "")) : 1;
+  return Number.isFinite(n) && n > 1 ? n : 1;
+}
+
+function plural(word: string, n: number): string {
+  if (n === 1) return word;
+  return /(x|s|ch|sh)$/.test(word) ? `${word}es` : `${word}s`;
+}
+
+const units = (n: number) => `${n.toLocaleString("en-KE")} ${n === 1 ? "piece" : "pieces"}`;
+
+/**
+ * The amount of one combo line in plain words: "60 pieces", or for packs "3 cartons" with "750 pieces inside".
+ * `quantity` is how many packs (or single units) the line holds. `per` says what one price is for: "each" or "a carton".
+ */
+export function amountText(quantity: number, packName: string | null | undefined, packQuantity?: number | null): { main: string; inside: string | null; per: string } {
+  const per = unitsPerPack(packName, packQuantity);
+  const name = (packName ?? "").trim();
+  if (per <= 1 && !name) return { main: units(quantity), inside: null, per: "each" };
+  const first = name.split(/\s+/)[0]?.toLowerCase() ?? "";
+  const word = PACK_WORDS.find((w) => first === w || first === `${w}s` || first === `${w}es`) ?? "pack";
+  return { main: `${quantity.toLocaleString("en-KE")} ${plural(word, quantity)}`, inside: per > 1 ? `${units(quantity * per)} inside` : null, per: `a ${word}` };
+}
+
+/** One pack in plain words for customers: "Carton of 40 pieces" (a single unit is "Single piece"). */
+export function packOfText(packName: string | null | undefined, packQuantity?: number | null): string {
+  const per = unitsPerPack(packName, packQuantity);
+  if (per <= 1) return "Single piece";
+  const word = amountText(1, packName || "pack", per).main.replace(/^1 /, "");
+  return `${word[0].toUpperCase()}${word.slice(1)} of ${units(per)}`;
+}
+
+/** One line of amountText: "60 pieces" or "3 cartons, 750 pieces inside". */
+export function amountLine(quantity: number, packName: string | null | undefined, packQuantity?: number | null): string {
+  const a = amountText(quantity, packName, packQuantity);
+  return a.inside ? `${a.main}, ${a.inside}` : a.main;
+}
+
 export function packLabel(packName: string | null | undefined, packQuantity: number | null | undefined): string {
   const q = packQuantity ?? 1;
   if (q <= 1) return "single unit";
@@ -821,7 +894,7 @@ export function wholeShillings(n: number | null | undefined): number {
 
 /** "Add KES 650 more to keep your combo". */
 export function addMoreText(amountToAdd: number | null | undefined): string {
-  return `Add ${kesPlain(wholeShillings(amountToAdd))} more to keep your combo`;
+  return `Add ${ksh(wholeShillings(amountToAdd))} more to keep your combo`;
 }
 
 /** The line a customer works on: one product and pack under the combo item whose list holds it. */
@@ -888,7 +961,7 @@ export function quickAddChips(addable: ReadonlyArray<ItemChoice>, removedKeys: R
   return ordered.filter((c) => c.unitPrice > 0).slice(0, max).map((c) => {
     const quantity = Math.max(1, Math.ceil(gap / c.unitPrice));
     const price = quantity * c.unitPrice;
-    return { choice: c, quantity, price, text: `+ ${c.name} x${quantity}, ${kesPlain(price)}` };
+    return { choice: c, quantity, price, text: `+ ${c.name} x${quantity}, ${ksh(price)}` };
   });
 }
 

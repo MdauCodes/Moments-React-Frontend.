@@ -183,6 +183,7 @@ const AdminRefundRequestsPage = lazy(() => import("@/routes/_adminAuth.admin.ref
 const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos.index"));
 const AdminComboEditPage = lazy(() => import("@/routes/_adminAuth.admin.combos.$id"));
 const AdminComboKindsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.kinds"));
+const AdminComboSwapsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.swaps"));
 const AdminComboLimitsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.limits"));
 const CombosTestPage = lazy(() => import("@/routes/_adminAuth.combos-test"));
 // The combos test page exists only on the test hosts (staff-test) and locally, never on a live host.
@@ -419,6 +420,7 @@ export default function App() {
                       <Route path="/admin/refund-requests" element={<Suspense fallback={<AdminRouteFallback />}><AdminRefundRequestsPage /></Suspense>} />
                       <Route path="/admin/combos" element={<Suspense fallback={<AdminRouteFallback />}><AdminCombosIndexPage /></Suspense>} />
                       <Route path="/admin/combos/kinds" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboKindsPage /></Suspense>} />
+                      <Route path="/admin/combos/swaps" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboSwapsPage /></Suspense>} />
                       <Route path="/admin/combos/limits" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboLimitsPage /></Suspense>} />
                       <Route path="/admin/combos/:id" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboEditPage /></Suspense>} />
                       {COMBOS_TEST_HERE && <Route path="/combos-test" element={<Suspense fallback={<AdminRouteFallback />}><CombosTestPage /></Suspense>} />}

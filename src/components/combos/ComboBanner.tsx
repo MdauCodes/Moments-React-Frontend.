@@ -1,11 +1,13 @@
 import { NewPill } from "@/components/combos/NewPill";
+import { savingText, ksh } from "@/lib/comboSaving";
+import { swapHeadline } from "@/lib/comboSwapRules";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useOptionalCart } from "@/contexts/CartContext";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { sizedImage } from "@/lib/cloudinaryImage";
-import { endsText, fmtKes, fmtPercent, kesPlain, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
+import { amountLine, endsText, fmtPercent, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import {
   alignFor, autoTextColor, backgroundCss, backgroundStops, buttonTextOf, contrastRatio, ensureLookFonts, fontWeightFor, FONTS, luminance,
   resolveLook, sizePx, withAlpha, type ComboLook, type LookDevice,
@@ -24,6 +26,8 @@ interface Props {
   look?: ComboLook;
   /** Kept for older callers; ignored. */
   device?: LookDevice;
+  /** Phone width only: leave out the "Whole box" price panel, because the page shows its own price block right below. */
+  hidePhoneBox?: boolean;
 }
 
 const GREEN = "#174d33";
@@ -120,12 +124,12 @@ export function themeFor(l: ComboLook | null, device: LookDevice): Theme {
 }
 
 function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: string }) {
-  const pack = it.packName ? (it.quantity > 1 ? `${it.quantity} × ${it.packName}` : it.packName) : it.quantity > 1 ? `${it.quantity} ×` : "";
+  const pack = amountLine(it.quantity, it.packName, it.packQuantity);
   return (
     <li className="flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-white text-[#17241c] shadow-sm" data-testid="banner-product">
-      <div className="aspect-square w-full bg-[#e8e4da]">
+      <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-[#e8e4da]">
         {it.imageUrl ? (
-          <img {...sizedImage(it.imageUrl, "144px", 360)} alt={it.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+          <img {...sizedImage(it.imageUrl, "144px", 360)} alt={it.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
           <div role="img" aria-label={it.name} data-testid="photo-initial" className="flex h-full w-full items-center justify-center font-display text-3xl text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</div>
         )}
@@ -133,7 +137,7 @@ function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: str
       <div className="flex flex-1 flex-col gap-0.5 p-2.5">
         <p className="line-clamp-2 break-words text-sm font-semibold leading-tight">{it.name}</p>
         {pack && <p className="text-xs text-[#5b6259]">{pack}</p>}
-        {it.unitPrice != null && <p className="text-sm font-semibold" style={{ color: priceColor }}>{fmtKes(it.unitPrice)}</p>}
+        {it.unitPrice != null && <p className="mt-auto text-sm font-semibold" style={{ color: priceColor }}>{ksh(it.unitPrice)}</p>}
         {(it.replacementCount ?? 0) > 0 && (
           <span className="mt-1 w-fit rounded-full bg-[#e8f1ea] px-2 py-0.5 text-xs font-semibold text-[#1f6b45]">
             {it.replacementCount === 1 ? "1 other choice" : `${it.replacementCount} other choices`}
@@ -145,7 +149,7 @@ function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: str
 }
 
 /** A combo as a shop banner: a coloured band (the combo's look, else shop green) with the words on the left, its products, then the whole box on the right. */
-export function ComboBanner({ card: c, items, variant = "card", className = "", look }: Props) {
+export function ComboBanner({ card: c, items, variant = "card", className = "", look, hidePhoneBox = false }: Props) {
   const rootRef = useRef<HTMLElement>(null);
   const width = useOwnWidth(rootRef);
   const layout = layoutForWidth(width);
@@ -227,12 +231,12 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       {c.editable && (
         <p className={`flex flex-wrap items-center gap-2 ${center ? "justify-center" : ""}`}>
           {(c.percent ?? 0) > 0 && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-percent">{fmtPercent(c.percent)} off</span>}
-          {c.fromValue != null && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-from-chip">From {kesPlain(c.fromValue)}</span>}
+          {c.fromValue != null && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-from-chip">From {ksh(c.fromValue)}</span>}
         </p>
       )}
       {!c.editable && c.price != null && (c.saving ?? 0) > 0 && (
         <p className={`flex flex-wrap items-center gap-2 ${center ? "justify-center" : ""}`}>
-          <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-save">Save {fmtKes(c.saving)}</span>
+          <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-save">{savingText({ price: c.price, saving: c.saving, percent: c.percent })}</span>
           {ends && <span className="text-sm" style={sub} data-testid="banner-ends">{ends}</span>}
         </p>
       )}
@@ -247,13 +251,13 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
         <p className={`text-lg ${t.fromLook ? "font-bold" : "font-display font-semibold"}`}>Whole box</p>
         {c.editable && c.fromValue != null ? (
           <p className="mt-1" data-testid="banner-from">
-            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>From {kesPlain(c.fromValue)}</span>
+            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>From {ksh(c.fromValue)}</span>
           </p>
         ) : c.price != null ? (
           <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>{fmtKes(c.price)}</span>
+            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>{ksh(c.price)}</span>
             {c.startingNormalTotal != null && c.startingNormalTotal > c.price && (
-              <span className="text-sm line-through opacity-80"><span className="sr-only">Normally </span>{fmtKes(c.startingNormalTotal)}</span>
+              <span className="text-sm line-through opacity-80"><span className="sr-only">Normally </span>{ksh(c.startingNormalTotal)}</span>
             )}
           </p>
         ) : inert ? null : (
@@ -264,13 +268,16 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
             <li>{inside.length} {inside.length === 1 ? "product" : "products"}</li>
             {(c.percent ?? 0) > 0 && <li className="font-semibold">{fmtPercent(c.percent)} off</li>}
             <li>Change anything you like</li>
+            {swapHeadline(c.swapBrands, c.swapSlots) && <li data-testid="banner-swaps">{swapHeadline(c.swapBrands, c.swapSlots)}</li>}
           </ul>
         )}
         {!c.editable && c.price != null && (
           <ul className="mt-2 space-y-0.5 text-sm" data-testid="banner-box-facts">
             <li>{inside.length} {inside.length === 1 ? "product" : "products"}</li>
-            {(c.saving ?? 0) > 0 && <li className="font-semibold">You save {fmtKes(c.saving)}</li>}
-            {inside.some((i) => (i.replacementCount ?? 0) > 0) && <li>Swap any product</li>}
+            {(c.saving ?? 0) > 0 && <li className="font-semibold">{savingText({ price: c.price, saving: c.saving, percent: c.percent })}</li>}
+            {(swapHeadline(c.swapBrands, c.swapSlots) ?? (inside.some((i) => (i.replacementCount ?? 0) > 0) ? "Swap a product" : null)) && (
+              <li data-testid="banner-swaps">{swapHeadline(c.swapBrands, c.swapSlots) ?? "Swap a product"}</li>
+            )}
           </ul>
         )}
       </div>
@@ -324,13 +331,15 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
     >
       {words}
       {inside.length > 0 || wide ? rail : null}
-      {wide && <div className="flex shrink-0 py-6 pl-3 pr-6">{box}</div>}
-      {!wide && (
+      {wide && <div className={`flex shrink-0 pl-3 pr-6 ${header ? "pb-6 pt-16" : "py-6"}`}>{box}</div>}
+      {!wide && (hidePhoneBox ? (
+        seeBtn ? <div className="flex flex-col p-5 pt-3 [&>*]:w-full">{seeBtn}</div> : <div className="h-3" aria-hidden="true" />
+      ) : (
         <div className="flex flex-col gap-3 p-5 pt-3">
           {box}
           {seeBtn && <div className="flex flex-col [&>*]:w-full">{seeBtn}</div>}
         </div>
-      )}
+      ))}
     </article>
   );
 }

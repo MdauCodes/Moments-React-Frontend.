@@ -1,14 +1,18 @@
+import { ksh } from "@/lib/comboSaving";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sizedImage } from "@/lib/cloudinaryImage";
 import { Link, useNavigate } from "react-router-dom";
-import { Minus, Plus, ShoppingCart, X } from "lucide-react";
+import { Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
+import { ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
 import { ComboSheet } from "@/components/combos/ComboSheet";
 import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
+import { ComboProductsTable, type ProductRow, type SwapPicked } from "@/components/combos/ComboProductsTable";
+import { lowestQuantity } from "@/lib/comboSwapRules";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  addMoreText, addableChoices, choicesOf, fmtPercent, kesPlain, lineKey, mergeLines, packLabel, quickAddChips, toLineInputs,
+  addMoreText, addableChoices, amountText, packOfText, choicesOf, fmtPercent, lineKey, mergeLines, quickAddChips, toLineInputs,
   type ComboChoice, type ComboDetail, type ComboPriceResponse, type EditLine, type ItemChoice,
 } from "@/lib/combos";
 
@@ -35,7 +39,7 @@ export function ValueBar({ value, lowest, ok }: { value: number; lowest: number;
         <div className={`h-full rounded-full ${ok ? "bg-emerald-600" : "bg-amber-500"}`} style={{ width: `${fill}%` }} />
       </div>
       <div className="absolute top-[-3px] h-4 w-0.5 bg-[#174d33]" style={{ left: `${mark}%` }} aria-hidden="true" />
-      <span className="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground" style={{ left: `${Math.min(88, Math.max(12, mark))}%` }}>{kesPlain(lowest)}</span>
+      <span className="absolute top-4 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted-foreground" style={{ left: `${Math.min(88, Math.max(12, mark))}%` }}>{ksh(lowest)}</span>
     </div>
   );
 }
@@ -133,6 +137,29 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     return rl ? rl.lineTotal : l.unitPrice != null ? l.unitPrice * l.quantity : null;
   };
 
+  const value0 = result?.normalTotal ?? c.startingNormalTotal ?? 0;
+  const rows: ProductRow[] = lines.map((l, i) => {
+    const was = startQty.get(lineKey(l));
+    const rl = result?.lines.find((x) => lineKey(x) === lineKey(l) && x.quantity === l.quantity);
+    const item = detail.items.find((it) => it.comboItemId === l.comboItemId);
+    return {
+      key: lineKey(l), comboItemId: l.comboItemId, productId: l.productId, packQuantity: l.packQuantity, name: l.name,
+      packName: l.packName ?? null, imageUrl: l.imageUrl, unitPrice: l.unitPrice,
+      quantity: l.quantity, lineTotal: totalFor(l), saving: rl ? rl.share : null, percent: null,
+      lowest: lowestQuantity({ editable: true, minQuantity: 1, quantity: l.quantity, unitPrice: l.unitPrice, value: value0, lowestValue: lowest }),
+      moreAllowed: moreAllowedFor(l, i),
+      note: was != null && was !== l.quantity ? `${l.quantity > was ? "Up" : "Down"} from ${was}` : null,
+      original: item ? { productId: item.productId, packQuantity: item.packQuantity ?? 1, name: item.productName, unitPrice: item.unitPrice ?? null, imageUrl: item.imageUrl, packName: item.packName } : null,
+    };
+  });
+  const swapTo = (i: number, to: SwapPicked) => {
+    setLines((p) => mergeLines((p ?? []).map((l, n) => (n === i ? {
+      ...l, productId: to.productId, packQuantity: to.packQuantity, quantity: to.quantity, name: to.name, packName: to.packName,
+      unitPrice: to.unitPrice, imageUrl: to.imageUrl,
+    } : l))));
+    setLastRemoved(null);
+  };
+
   const setQty = (i: number, q: number) => { setLines((p) => (p ?? []).map((l, n) => (n === i ? { ...l, quantity: q } : l))); setLastRemoved(null); };
   const remove = (i: number) => {
     const line = lines[i];
@@ -195,14 +222,14 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
       <p className="text-sm text-muted-foreground">Use the plus and minus buttons, remove a product, or add another from this combo's list.</p>
 
       <div className={`mt-3 rounded-2xl border-2 p-4 ${belowLowest || tooFew ? "border-amber-400 bg-amber-50" : "border-emerald-600/40 bg-emerald-50"}`} data-testid="value-panel" aria-live="polite">
-        <p className="text-sm">Combo value <span className="font-bold">{kesPlain(value)}</span> <span className="text-muted-foreground">/ lowest {kesPlain(lowest)}</span></p>
+        <p className="text-sm">Combo value <span className="font-bold">{ksh(value)}</span> <span className="text-muted-foreground">/ lowest {ksh(lowest)}</span></p>
         <ValueBar value={value} lowest={lowest} ok={!belowLowest} />
         {belowLowest ? (
           <p className="text-sm font-semibold text-amber-900" data-testid="value-message">{addMoreText(gap)}</p>
         ) : (
           <p className="flex justify-between gap-3 text-sm" data-testid="value-ok">
             <span className="font-medium text-emerald-800">Above the lowest value</span>
-            {result && result.saving > 0 && <span className="font-bold text-[#9b3a22]">You save {kesPlain(result.saving)}</span>}
+            {result && result.saving > 0 && <span className="font-bold text-[#9b3a22]">You save {ksh(result.saving)}</span>}
           </p>
         )}
       </div>
@@ -214,40 +241,10 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         </p>
       )}
 
-      <ul className="mt-3 divide-y divide-border rounded-2xl border border-border bg-card" data-testid="edit-lines">
-        {lines.map((l, i) => {
-          const was = startQty.get(lineKey(l));
-          const total = totalFor(l);
-          return (
-            <li key={lineKey(l)} className="flex items-center gap-3 p-3" data-testid="edit-line">
-              <Photo url={l.imageUrl} name={l.name} />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium leading-tight">{l.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {l.packQuantity > 1 ? `${packLabel(l.packName, l.packQuantity)} · ` : ""}{l.unitPrice != null ? `${kesPlain(l.unitPrice)} each` : ""}
-                </p>
-                {was != null && was !== l.quantity && (
-                  <p className="text-xs font-semibold text-emerald-700" data-testid="was-note">{l.quantity > was ? "Up" : "Down"} from {was}</p>
-                )}
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <div className="flex items-center gap-1">
-                  {total != null && <span className="mr-1 text-sm font-semibold tabular-nums">{kesPlain(total)}</span>}
-                  <button type="button" onClick={() => remove(i)} aria-label={`Remove ${l.name}`} className="rounded-full p-1.5 text-muted-foreground hover:bg-secondary"><X className="h-4 w-4" /></button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setQty(i, l.quantity - 1)} disabled={l.quantity <= 1} aria-label={`Fewer ${l.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border disabled:opacity-40"><Minus className="h-4 w-4" /></button>
-                  <span className="w-8 text-center text-sm font-semibold tabular-nums" data-testid="qty">{l.quantity}</span>
-                  <button type="button" onClick={() => setQty(i, l.quantity + 1)} disabled={!moreAllowedFor(l, i)} aria-label={`More ${l.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border disabled:cursor-not-allowed disabled:opacity-40"><Plus className="h-4 w-4" /></button>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-        {lines.length === 0 && <li className="p-4 text-sm text-muted-foreground">Nothing left in your combo. Add a product to start again.</li>}
-      </ul>
+      <div className="mt-3" data-testid="edit-lines">
+        <ComboProductsTable slug={slug} rows={rows} disabled={busy} onQuantity={setQty} onSwap={swapTo} onRemove={remove} />
+        {lines.length === 0 && <p className="mt-2 rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">Nothing left in your combo. Add a product to start again.</p>}
+      </div>
 
       {chips.length > 0 && (
         <div className="mt-4" data-testid="quick-add">
@@ -267,16 +264,18 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
 
       <div className="mt-5 rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" data-testid="edit-summary">
         <dl className="space-y-1.5 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Combo value</dt><dd>{kesPlain(value)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Combo value</dt><dd>{ksh(value)}</dd></div>
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Combo discount {fmtPercent(pct)}</dt>
-            <dd className={belowLowest ? "text-amber-800" : "text-[#9b3a22]"}>{belowLowest ? `waits for ${kesPlain(lowest)}` : `minus ${kesPlain(result?.discount ?? 0)}`}</dd>
+            <dd className={belowLowest ? "text-amber-800" : "text-[#9b3a22]"}>{belowLowest ? `waits for ${ksh(lowest)}` : `minus ${ksh(result?.discount ?? 0)}`}</dd>
           </div>
-          <div className="flex justify-between border-t border-border pt-2 font-display text-lg" data-testid="edit-total"><dt>Total</dt><dd>{kesPlain(result?.totalToPay ?? value)}</dd></div>
+          <div className="flex justify-between border-t border-border pt-2 font-display text-lg" data-testid="edit-total"><dt>Total</dt><dd>{ksh(result?.totalToPay ?? value)}</dd></div>
         </dl>
-        {belowLowest && <p className="mt-2 text-xs text-muted-foreground">Add products to reach {kesPlain(lowest)} and the {fmtPercent(pct)} off comes back.</p>}
+        {!belowLowest && <FreeDeliveryNote price={result?.totalToPay ?? value} />}
+        {belowLowest && <p className="mt-2 text-xs text-muted-foreground">Add products to reach {ksh(lowest)} and the {fmtPercent(pct)} off comes back.</p>}
         {message && !belowLowest && <p role="alert" className="mt-3 text-sm font-semibold text-destructive" data-testid="edit-message">{message}</p>}
         <div ref={summaryButtonRef}>{addButton("add-to-cart", "mt-4 w-full")}</div>
+        <ComboWhatsAppButton name={c.name} slug={slug} />
         {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
       </div>
 
@@ -288,7 +287,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
           </Link>
         ) : (
           <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => void submit()} disabled={disabled}
-            price={belowLowest ? null : kesPlain(result?.totalToPay ?? value)} testId="add-to-cart-bar" tabbable={!summaryButtonOnScreen}>
+            price={belowLowest ? null : ksh(result?.totalToPay ?? value)} testId="add-to-cart-bar" tabbable={!summaryButtonOnScreen}>
             {busy ? "Working…" : verb}
           </FabMain>
         )}
@@ -296,7 +295,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
 
       {sheet && (
         <ComboSheet title="Add to your combo" subtitle="Pick from this combo's own products and replacements." onClose={() => setSheet(false)}>
-          {belowLowest && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">Combo value {kesPlain(value)}. Add {kesPlain(gap)} or more.</p>}
+          {belowLowest && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">Combo value {ksh(value)}. Add {ksh(gap)} or more.</p>}
           {addable.length === 0 && <p className="text-sm text-muted-foreground">Everything from this combo's list is already in your combo.</p>}
           {([["In this combo", addable.filter((a) => a.primary)], ["Replacements you can use", addable.filter((a) => !a.primary)]] as const).map(([title, list]) => list.length > 0 && (
             <div key={title} className="mb-4" data-testid={`sheet-${title === "In this combo" ? "inside" : "replacements"}`}>
@@ -307,7 +306,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
                     <Photo url={a.pictureUrl} name={a.name} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium leading-tight">{a.name}{a.packQuantity > 1 ? ` x${a.packQuantity}` : ""}</p>
-                      <p className="text-xs text-muted-foreground">{kesPlain(a.unitPrice)}</p>
+                      <p className="text-xs text-muted-foreground">{ksh(a.unitPrice)}</p>
                       {removedKeys.has(lineKey(a)) && <p className="text-xs font-semibold text-emerald-700">You removed this one</p>}
                     </div>
                     <button type="button" onClick={() => addChoice(a, a.primary ? a.startQuantity : 1)} aria-label={`Add ${a.name}`}

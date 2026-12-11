@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { reportAdminError } from "@/lib/adminErrorToast";
-import { adminComboApi, type BusinessKind } from "@/services/adminComboApi";
+import { KindExtrasEditor } from "@/components/admin/combos/KindExtrasEditor";
+import { adminComboApi, type BusinessKind, type KindFaq } from "@/services/adminComboApi";
 
 function AdminComboKindsPage() {
   const [rows, setRows] = useState<BusinessKind[]>([]);
@@ -22,12 +23,15 @@ function AdminComboKindsPage() {
       await load();
     } catch (e) { reportAdminError(e, "Could not add it"); }
   }
-  async function save(k: BusinessKind, patch: Partial<{ name: string; active: boolean; position: number | null }>) {
+  async function save(k: BusinessKind, patch: Partial<{ name: string; active: boolean; position: number | null; whoFor: string | null; faqs: KindFaq[] }>) {
     try {
       await adminComboApi.updateKind(k.id, {
         name: patch.name ?? k.name, industryId: k.industryId, position: patch.position === undefined ? k.position : patch.position,
         active: patch.active ?? k.active,
+        whoFor: patch.whoFor === undefined ? k.whoFor : patch.whoFor,
+        faqs: patch.faqs ?? k.faqs ?? undefined,
       });
+      toast.success("Saved.");
       await load();
     } catch (e) { reportAdminError(e, "Could not save it"); }
   }
@@ -46,7 +50,8 @@ function AdminComboKindsPage() {
             <tbody>
               {rows.length === 0 && <tr><td colSpan={4}>None yet.</td></tr>}
               {rows.map((k) => (
-                <tr key={k.id}>
+                <Fragment key={k.id}>
+                <tr>
                   <td>
                     <input className="admin-input" defaultValue={k.name}
                       onBlur={(e) => e.target.value.trim() && e.target.value !== k.name && void save(k, { name: e.target.value.trim() })} />
@@ -60,6 +65,11 @@ function AdminComboKindsPage() {
                     <label><input type="checkbox" checked={k.active} onChange={(e) => void save(k, { active: e.target.checked })} /> Active</label>
                   </td>
                 </tr>
+                <tr><td colSpan={4} style={{ paddingTop: 0 }}>
+                  <KindExtrasEditor key={`${k.id}:${k.whoFor ?? ""}:${JSON.stringify(k.faqs ?? [])}`} whoFor={k.whoFor ?? ""} faqs={k.faqs ?? []}
+                    onSave={(whoFor, faqs) => save(k, { whoFor: whoFor.trim() === "" ? null : whoFor.trim(), faqs })} />
+                </td></tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

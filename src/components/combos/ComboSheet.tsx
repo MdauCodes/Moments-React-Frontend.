@@ -9,7 +9,7 @@ export function ComboSheet({ title, subtitle, onClose, children }: { title: stri
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-6" onClick={onClose} data-testid="combo-sheet-backdrop">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 sm:items-center sm:p-6" onClick={onClose} data-testid="combo-sheet-backdrop">
       <div
         role="dialog"
         aria-modal="true"

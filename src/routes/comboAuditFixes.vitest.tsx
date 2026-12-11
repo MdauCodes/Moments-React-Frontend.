@@ -138,8 +138,8 @@ describe("Also in a combo on the product page", () => {
     const cards = await screen.findAllByTestId("also-combo-card");
     expect(cards).toHaveLength(1);
     expect(cards[0].textContent).toContain("Cafe starter");
-    expect(cards[0].textContent).toContain("KES 900");
-    expect(cards[0].textContent).toContain("Save Ksh 100");
+    expect(cards[0].textContent).toContain("KSh 900");
+    expect(cards[0].textContent).toContain("Save KSh 100");
     expect(screen.getByRole("link", { name: "See the combo" }).getAttribute("href")).toBe("/combos/cafe");
     expect(screen.getByRole("heading", { name: "Also in a combo" })).toBeTruthy();
   });
