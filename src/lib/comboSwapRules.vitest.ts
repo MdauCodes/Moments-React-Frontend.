@@ -78,3 +78,10 @@ describe("words", () => {
     expect(swapHeadline(null, 0)).toBeNull();
   });
 });
+
+describe("saving text never shows nothing as a saving", () => {
+  it("a percent that rounds to 0 shows no saving at all", () => {
+    expect(savingText({ price: 80, percent: 0.03 })).toBeNull();
+    expect(savingText({ price: 150, saving: 0.2, percent: 0.04 })).toBeNull();
+  });
+});

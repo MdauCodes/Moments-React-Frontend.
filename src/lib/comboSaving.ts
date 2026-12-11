@@ -31,6 +31,8 @@ export function savingText({ price, saving, percent }: SavingInput): string | nu
   const s = saving != null ? Number(saving) : percent != null ? (p * Number(percent)) / 100 : 0;
   const per = percent != null ? Number(percent) : p > 0 ? (s / (p + s)) * 100 : 0;
   if (!(s > 0) && !(per > 0)) return null;
-  if (p < SHILLINGS_FROM) return per > 0 ? `${pct(per)} off` : null;
-  return Math.round(s) > 0 ? `Save ${ksh(s)}` : `${pct(per)} off`;
+  // never "0% off" or "Save KSh 0" (owner): a saving too small to show is shown as none
+  const percentText = Math.round(per * 10) / 10 > 0 ? `${pct(per)} off` : null;
+  if (p < SHILLINGS_FROM) return percentText;
+  return Math.round(s) > 0 ? `Save ${ksh(s)}` : percentText;
 }
