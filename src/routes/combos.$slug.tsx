@@ -11,7 +11,7 @@ import { MoreCombos } from "@/components/combos/MoreCombos";
 import { RelatedCombos } from "@/components/combos/RelatedCombos";
 import { RelatedProducts } from "@/components/combos/RelatedProducts";
 import { ComboKindExtras, ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
-import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
+import { ComboFab, ComboFabRoom, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
 import { ArrowLeftRight, ShoppingCart } from "lucide-react";
 import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
@@ -181,13 +181,16 @@ function ComboDetailPage() {
   }));
   const leftOut = leftOutText(detail.leftOut ?? c.leftOut);
   const insideParts = lookParts(resolveLook(c));
+  // Swap only where a swap really exists: a product with other choices, one already swapped (to go back), or one that is out.
+  const canSwap = (s: Slot, i: number) => s.replacementCount > 0 || !s.inStock || s.productId !== detail.items[i]?.productId;
+  const anySwap = slots.some(canSwap);
 
   return (
     <SiteLayout>
       <section className="mx-auto max-w-6xl px-5 py-8 sm:py-12 lg:px-8">
         <Link to="/deals#combos" className="text-sm text-accent-ink hover:underline">← All deals</Link>
         <div className="relative mt-3">
-          <ComboBanner card={figures && !c.editable ? { ...c, price: figures.total, saving: figures.saving, percent: figures.percent, startingNormalTotal: figures.normalTotal } : c} items={insideItems} variant="header" />
+          <ComboBanner card={figures && !c.editable ? { ...c, price: figures.total, saving: figures.saving, percent: figures.percent, startingNormalTotal: figures.normalTotal } : c} items={insideItems} variant="header" hidePhoneBox={!c.editable} />
           <div className="absolute right-4 top-4 z-10"><ComboShareButton card={c} items={insideItems} /></div>
         </div>
       </section>
@@ -211,7 +214,7 @@ function ComboDetailPage() {
             </div>
           )}
 
-          <h2 id="your-combo" className="mt-8 scroll-mt-24 font-display text-lg">Your combo{slots.length > 0 ? " (swap a product if you like)" : ""}</h2>
+          <h2 id="your-combo" className="mt-8 scroll-mt-24 font-display text-lg">Your combo{anySwap ? " (swap a product if you like)" : ""}</h2>
           <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card">
             {slots.map((s, i) => {
               const item = detail.items[i];
@@ -242,7 +245,7 @@ function ComboDetailPage() {
                     </div>
                     {s.lineTotal != null && <p className="shrink-0 text-sm">{fmtKes(s.lineTotal)}</p>}
                   </div>
-                  <ComboSwapControl
+                  {canSwap(s, i) && <ComboSwapControl
                     slug={slug}
                     comboItemId={s.comboItemId}
                     current={{ productId: s.productId, packQuantity: s.packQuantity }}
@@ -250,7 +253,7 @@ function ComboDetailPage() {
                     highlight={!s.inStock}
                     disabled={pricing || adding}
                     onPick={(to) => onSwap(i, to, item)}
-                  />
+                  />}
                 </li>
               );
             })}
@@ -298,7 +301,7 @@ function ComboDetailPage() {
       )}
       {!c.editable && (
         <ComboFab hide={summaryButtonOnScreen}>
-          {slots.length > 0 && (
+          {anySwap && (
             <FabSmall icon={<ArrowLeftRight className="h-4 w-4" aria-hidden="true" />} testId="fab-swap" tabbable={!summaryButtonOnScreen}
               onClick={() => document.getElementById("your-combo")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
               Swap products
@@ -319,6 +322,7 @@ function ComboDetailPage() {
       <ComboKindExtras whoFor={detail.kind?.whoFor} faqs={detail.kind?.faqs} />
       <RelatedCombos current={c} />
       <RelatedProducts items={c.itemsPreview ?? []} />
+      <ComboFabRoom />
     </SiteLayout>
   );
 }

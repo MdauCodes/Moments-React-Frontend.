@@ -24,6 +24,8 @@ interface Props {
   look?: ComboLook;
   /** Kept for older callers; ignored. */
   device?: LookDevice;
+  /** Phone width only: leave out the "Whole box" price panel, because the page shows its own price block right below. */
+  hidePhoneBox?: boolean;
 }
 
 const GREEN = "#174d33";
@@ -123,9 +125,9 @@ function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: str
   const pack = it.packName ? (it.quantity > 1 ? `${it.quantity} × ${it.packName}` : it.packName) : it.quantity > 1 ? `${it.quantity} ×` : "";
   return (
     <li className="flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-white text-[#17241c] shadow-sm" data-testid="banner-product">
-      <div className="aspect-square w-full bg-[#e8e4da]">
+      <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-[#e8e4da]">
         {it.imageUrl ? (
-          <img {...sizedImage(it.imageUrl, "144px", 360)} alt={it.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+          <img {...sizedImage(it.imageUrl, "144px", 360)} alt={it.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
           <div role="img" aria-label={it.name} data-testid="photo-initial" className="flex h-full w-full items-center justify-center font-display text-3xl text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</div>
         )}
@@ -133,7 +135,7 @@ function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: str
       <div className="flex flex-1 flex-col gap-0.5 p-2.5">
         <p className="line-clamp-2 break-words text-sm font-semibold leading-tight">{it.name}</p>
         {pack && <p className="text-xs text-[#5b6259]">{pack}</p>}
-        {it.unitPrice != null && <p className="text-sm font-semibold" style={{ color: priceColor }}>{fmtKes(it.unitPrice)}</p>}
+        {it.unitPrice != null && <p className="mt-auto text-sm font-semibold" style={{ color: priceColor }}>{fmtKes(it.unitPrice)}</p>}
         {(it.replacementCount ?? 0) > 0 && (
           <span className="mt-1 w-fit rounded-full bg-[#e8f1ea] px-2 py-0.5 text-xs font-semibold text-[#1f6b45]">
             {it.replacementCount === 1 ? "1 other choice" : `${it.replacementCount} other choices`}
@@ -145,7 +147,7 @@ function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: str
 }
 
 /** A combo as a shop banner: a coloured band (the combo's look, else shop green) with the words on the left, its products, then the whole box on the right. */
-export function ComboBanner({ card: c, items, variant = "card", className = "", look }: Props) {
+export function ComboBanner({ card: c, items, variant = "card", className = "", look, hidePhoneBox = false }: Props) {
   const rootRef = useRef<HTMLElement>(null);
   const width = useOwnWidth(rootRef);
   const layout = layoutForWidth(width);
@@ -324,13 +326,15 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
     >
       {words}
       {inside.length > 0 || wide ? rail : null}
-      {wide && <div className="flex shrink-0 py-6 pl-3 pr-6">{box}</div>}
-      {!wide && (
+      {wide && <div className={`flex shrink-0 pl-3 pr-6 ${header ? "pb-6 pt-16" : "py-6"}`}>{box}</div>}
+      {!wide && (hidePhoneBox ? (
+        seeBtn ? <div className="flex flex-col p-5 pt-3 [&>*]:w-full">{seeBtn}</div> : <div className="h-3" aria-hidden="true" />
+      ) : (
         <div className="flex flex-col gap-3 p-5 pt-3">
           {box}
           {seeBtn && <div className="flex flex-col [&>*]:w-full">{seeBtn}</div>}
         </div>
-      )}
+      ))}
     </article>
   );
 }

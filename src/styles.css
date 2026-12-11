@@ -975,3 +975,13 @@ html { font-size: 16px; }
   color: var(--admin-sidebar-text);
 }
 
+
+/* Combo pages, phones: while the page's own Add to cart and WhatsApp buttons are on screen (ComboFab sets the flag),
+   the round Text size button steps aside so it never covers them. It stays while its own panel is open. */
+@media (max-width: 767px) {
+  html[data-combo-summary="on"] [data-a11y-fab]:not(:has([aria-expanded="true"])) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}

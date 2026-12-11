@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, Truck } from "lucide-react";
 import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { qualifiesFreeDelivery, sizeLabel, whatsappAskHref } from "@/lib/comboFamilies";
@@ -32,11 +32,15 @@ export function ComboListCard({ card, siblings, className = "" }: { card: ComboC
       </div>
       <div className="flex flex-1 flex-col gap-1 p-4">
         {forKind && <p className="text-sm text-[#1f6b45]">{forKind}</p>}
-        <h3 className="font-display text-xl font-semibold leading-tight"><Link to={`/combos/${c.slug}`} className="hover:underline">{c.name}</Link></h3>
+        <h3 className="line-clamp-2 font-display text-xl font-semibold leading-tight"><Link to={`/combos/${c.slug}`} className="hover:underline">{c.name}</Link></h3>
         <p className="text-sm text-muted-foreground">{items.length > 0 ? `${items.length} products · ` : ""}{sizeLabel(c)}</p>
-        <FamilySizeSwitch members={members} selectedId={c.id} onSelect={(m) => setPickedId(m.id)} className="my-1" />
+        <FamilySizeSwitch members={members} selectedId={c.id} onSelect={(m) => setPickedId(m.id)} className="my-1.5" />
         <ComboNamesLine items={items} />
-        {qualifiesFreeDelivery(c) && <p className="text-xs font-semibold text-[#1f6b45]" data-testid="free-delivery-tag">Free delivery in Nairobi CBD</p>}
+        {qualifiesFreeDelivery(c) && (
+          <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#e8c878]/30 px-2.5 py-1 text-xs font-semibold text-[#174d33]" data-testid="free-delivery-tag">
+            <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Free delivery in Nairobi CBD
+          </p>
+        )}
         {c.price != null && (
           <p className="mt-auto flex items-baseline gap-2 pt-1" data-testid="combo-card-price">
             <span className="font-display text-xl font-bold text-[#9b3a22]">{fmtKes(c.price)}</span>
@@ -46,11 +50,11 @@ export function ComboListCard({ card, siblings, className = "" }: { card: ComboC
           </p>
         )}
         <div className={`${c.price != null ? "mt-3" : "mt-auto"} flex items-center gap-2`}>
-        <Link to={`/combos/${c.slug}`} className="inline-flex min-w-0 flex-1 items-center justify-center rounded-full bg-[#1f6b45] px-5 py-2.5 text-sm font-bold text-white hover:brightness-110" aria-label={`See this combo: ${c.name}`}>
+        <Link to={`/combos/${c.slug}`} className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-full bg-[#1f6b45] px-5 text-sm font-bold text-white hover:brightness-110" aria-label={`See this combo: ${c.name}`}>
           See this combo
         </Link>
         <a href={whatsappAskHref(whatsappNumber, c)} target="_blank" rel="noopener noreferrer" aria-label={`Ask on WhatsApp about ${c.name}`} data-testid="card-whatsapp"
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#25d366] px-3 py-2.5 text-sm font-bold text-[#128c7e] hover:bg-[#25d366]/10">
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-[#25d366]/60 bg-white px-4 text-sm font-bold text-[#128c7e] hover:bg-[#25d366]/10">
           <MessageCircle className="h-4 w-4" aria-hidden="true" />Ask
         </a>
         </div>
