@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useOptionalCart } from "@/contexts/CartContext";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { sizedImage } from "@/lib/cloudinaryImage";
-import { endsText, fmtKes, fmtPercent, kesPlain, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
+import { amountLine, endsText, fmtKes, fmtPercent, kesPlain, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import {
   alignFor, autoTextColor, backgroundCss, backgroundStops, buttonTextOf, contrastRatio, ensureLookFonts, fontWeightFor, FONTS, luminance,
   resolveLook, sizePx, withAlpha, type ComboLook, type LookDevice,
@@ -122,7 +122,7 @@ export function themeFor(l: ComboLook | null, device: LookDevice): Theme {
 }
 
 function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: string }) {
-  const pack = it.packName ? (it.quantity > 1 ? `${it.quantity} × ${it.packName}` : it.packName) : it.quantity > 1 ? `${it.quantity} ×` : "";
+  const pack = amountLine(it.quantity, it.packName, it.packQuantity);
   return (
     <li className="flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-white text-[#17241c] shadow-sm" data-testid="banner-product">
       <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-[#e8e4da]">

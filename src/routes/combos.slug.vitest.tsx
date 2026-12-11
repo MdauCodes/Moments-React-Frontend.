@@ -29,7 +29,9 @@ describe("live combo page", () => {
     const inside = await waitFor(() => screen.getByTestId("combo-inside"));
     expect(inside.textContent).toContain("See what's inside");
     expect(inside.textContent).toContain("Paper cup");
-    expect(inside.textContent).toContain("Pack of 50");
+    expect(inside.textContent).toContain("2 packs, 100 pieces inside");
+    expect(inside.textContent).toContain("1 piece");
+    expect(inside.textContent).toMatch(/Ksh\s*300 a pack/);
     expect(screen.getAllByTestId("inside-price")).toHaveLength(2);
     expect(screen.getByTestId("inside-photo").getAttribute("src")).toBe("https://x/cup.jpg");
     expect(screen.getAllByTestId("inside-initial")).toHaveLength(1);

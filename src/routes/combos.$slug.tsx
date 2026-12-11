@@ -17,7 +17,7 @@ import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi, ComboApiError } from "@/services/comboApi";
 import {
-  cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
+  amountLine, cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, swapLine, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
 
@@ -176,7 +176,7 @@ function ComboDetailPage() {
   }
   const c = detail.combo;
   const insideItems = slots.map((s) => ({
-    name: s.name, packName: s.packName, quantity: s.quantity, replacementCount: s.replacementCount,
+    name: s.name, packName: s.packName, packQuantity: s.packQuantity, quantity: s.quantity, replacementCount: s.replacementCount,
     productId: s.productId, imageUrl: s.imageUrl, unitPrice: s.unitPrice, lineTotal: s.lineTotal, inStock: s.inStock, autoSwappedFrom: s.autoSwappedFrom,
   }));
   const leftOut = leftOutText(detail.leftOut ?? c.leftOut);
@@ -224,7 +224,7 @@ function ComboDetailPage() {
                     <div>
                       <p className="font-medium">{s.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {s.packName ? `${s.packName} · ` : ""}Quantity {s.quantity}
+                        {amountLine(s.quantity, s.packName, s.packQuantity)}
                       </p>
                       {swappedNote(s.autoSwappedFrom) && (
                         <p className="mt-1 text-xs text-muted-foreground" data-testid="auto-swapped">{swappedNote(s.autoSwappedFrom)}</p>

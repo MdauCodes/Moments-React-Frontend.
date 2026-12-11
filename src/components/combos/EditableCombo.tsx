@@ -9,7 +9,7 @@ import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/Co
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  addMoreText, addableChoices, choicesOf, fmtPercent, kesPlain, lineKey, mergeLines, packLabel, quickAddChips, toLineInputs,
+  addMoreText, addableChoices, amountText, packOfText, choicesOf, fmtPercent, kesPlain, lineKey, mergeLines, quickAddChips, toLineInputs,
   type ComboChoice, type ComboDetail, type ComboPriceResponse, type EditLine, type ItemChoice,
 } from "@/lib/combos";
 
@@ -225,7 +225,15 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
               <div className="min-w-0 flex-1">
                 <p className="font-medium leading-tight">{l.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {l.packQuantity > 1 ? `${packLabel(l.packName, l.packQuantity)} · ` : ""}{l.unitPrice != null ? `${kesPlain(l.unitPrice)} each` : ""}
+                  {(() => {
+                    // A carton is priced as a carton, and says how many pieces the chosen number of cartons holds.
+                    const a = amountText(l.quantity, l.packName, l.packQuantity);
+                    // "Carton of 40 pieces for Ksh 7,200", and with more than one carton, the pieces in all.
+                    if (l.packQuantity <= 1) return l.unitPrice != null ? `${kesPlain(l.unitPrice)} each` : "";
+                    const pack = packOfText(l.packName, l.packQuantity) + (l.unitPrice != null ? ` for ${kesPlain(l.unitPrice)}` : "");
+                    const all = l.quantity > 1 && a.inside ? a.inside.replace(/ inside$/, " in all") : null;
+                    return [pack, all].filter(Boolean).join(" · ");
+                  })()}
                 </p>
                 {was != null && was !== l.quantity && (
                   <p className="text-xs font-semibold text-emerald-700" data-testid="was-note">{l.quantity > was ? "Up" : "Down"} from {was}</p>
