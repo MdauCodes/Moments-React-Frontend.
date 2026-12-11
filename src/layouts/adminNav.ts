@@ -130,6 +130,7 @@ export const navSections: NavSection[] = [
       { label: "Kinds of Business", to: "/admin/combos/kinds", icon: ListTree, requiresAny: [PERM.PRODUCT_MANAGE] },
       { label: "Swaps", to: "/admin/combos/swaps", icon: ListTree, requiresAny: [PERM.PRODUCT_MANAGE] },
       { label: "Combo Limits", to: "/admin/combos/limits", icon: ShieldCheck, superAdminOnly: true },
+      { label: "Combo Profit", to: "/admin/combos/profit", icon: ShieldCheck, requiresAny: [PERM.PRODUCT_MANAGE] },
     ],
   },
   {

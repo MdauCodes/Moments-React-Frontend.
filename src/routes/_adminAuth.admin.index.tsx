@@ -13,6 +13,7 @@ import { adminResources } from "@/services/adminResources";
 import { PERM } from "@/lib/permissions";
 import { HelpPanel, HelpAnchor } from "@/components/admin/HelpPanel";
 import { TumaBodaStrategyNotice } from "@/components/admin/TumaBodaStrategyNotice";
+import { ComboProfitAlertsBanner } from "@/components/admin/ComboProfitAlertsBanner";
 
 
 
@@ -110,6 +111,7 @@ export function AdminDashboardPage() {
           {stats && <MockBanner source={stats.source} />}
 
           <TumaBodaStrategyNotice />
+          <ComboProfitAlertsBanner />
 
           {tiles.length > 0 && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }} data-admin-stats>
