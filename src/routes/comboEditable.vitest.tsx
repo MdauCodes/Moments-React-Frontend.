@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), message: vi.fn() } }));
 vi.mock("@/components/SiteLayout", () => ({ SiteLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock("@/components/combos/ComboSwapControl", () => ({ ComboSwapControl: () => null }));
 
 const cartState = vi.hoisted(() => ({
   value: {
@@ -74,7 +73,7 @@ vi.setConfig({ testTimeout: 20000 });
 function open(path = "/combos/feast") {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /><Route path="/cart" element={<p>cart page</p>} /></Routes></MemoryRouter>);
 }
-const lineNamed = (name: string) => screen.getAllByTestId("edit-line").find((li) => within(li).queryByText(name))!;
+const lineNamed = (name: string) => screen.getAllByTestId("combo-row").find((li) => within(li).queryByText(name))!;
 const ready = async () => { await screen.findByTestId("editable-combo"); await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled || screen.getByTestId("value-bar")).toBeTruthy()); };
 
 beforeEach(() => {
@@ -115,10 +114,10 @@ describe("editable combo page", () => {
   it("the plus button is greyed when the store says no more", async () => {
     open();
     await ready();
-    await waitFor(() => expect((screen.getByLabelText("More Containers") as HTMLButtonElement).disabled).toBe(true));
-    expect((screen.getByLabelText("More Sauce") as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(within(lineNamed("Sauce")).getByLabelText("More Sauce"));
-    expect(within(lineNamed("Sauce")).getByTestId("qty").textContent).toBe("91");
+    await waitFor(() => expect((screen.getByLabelText("One more Containers") as HTMLButtonElement).disabled).toBe(true));
+    expect((screen.getByLabelText("One more Sauce") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(lineNamed("Sauce")).getByLabelText("One more Sauce"));
+    expect((within(lineNamed("Sauce")).getByTestId("qty") as HTMLInputElement).value).toBe("91");
   });
 
   it("remove shows Undo, and Undo puts the line back where it was", async () => {
@@ -126,9 +125,9 @@ describe("editable combo page", () => {
     await ready();
     fireEvent.click(within(lineNamed("Containers")).getByLabelText("Remove Containers"));
     expect(screen.getByTestId("removed-note").textContent).toContain("Containers removed.");
-    expect(screen.getAllByTestId("edit-line")).toHaveLength(1);
+    expect(screen.getAllByTestId("combo-row")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    const rows = screen.getAllByTestId("edit-line");
+    const rows = screen.getAllByTestId("combo-row");
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain("Containers");
     expect(screen.queryByTestId("removed-note")).toBeNull();
@@ -144,7 +143,7 @@ describe("editable combo page", () => {
     fireEvent.click(chips[0]);
     await waitFor(() => expect(screen.getByTestId("value-bar").getAttribute("data-state")).toBe("ok"));
     expect(screen.queryByTestId("quick-add")).toBeNull();
-    expect(within(lineNamed("Sauce")).getByTestId("qty").textContent).toBe("80");
+    expect((within(lineNamed("Sauce")).getByTestId("qty") as HTMLInputElement).value).toBe("80");
   });
 
   it("Add a product lists only choices of this combo, not products already in it or ones that cannot be sold", async () => {
@@ -161,7 +160,7 @@ describe("editable combo page", () => {
     expect(within(dialog).queryAllByTestId("sheet-choice")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Done, back to my combo" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getAllByTestId("edit-line")).toHaveLength(3);
+    expect(screen.getAllByTestId("combo-row")).toHaveLength(3);
   });
 
   it("?cart= opens the cart's own lines and the button saves them with replace", async () => {
@@ -173,7 +172,7 @@ describe("editable combo page", () => {
     }];
     open("/combos/feast?cart=g1");
     await ready();
-    expect(within(lineNamed("Containers")).getByTestId("qty").textContent).toBe("70");
+    expect((within(lineNamed("Containers")).getByTestId("qty") as HTMLInputElement).value).toBe("70");
     await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(false));
     expect(screen.getByTestId("add-to-cart").textContent).toBe("Save changes");
     expect(screen.getByTestId("add-to-cart-bar").textContent).toContain("Save changes");
@@ -207,7 +206,7 @@ describe("?cart= on a reload", () => {
     cartState.value.combos = [group()];
     cartState.value.storeCartSynced = true;
     rerender(page());
-    await waitFor(() => expect(within(lineNamed("Containers")).getByTestId("qty").textContent).toBe("70"));
+    await waitFor(() => expect((within(lineNamed("Containers")).getByTestId("qty") as HTMLInputElement).value).toBe("70"));
     expect(screen.getByTestId("add-to-cart").textContent).toBe("Save changes");
   });
 

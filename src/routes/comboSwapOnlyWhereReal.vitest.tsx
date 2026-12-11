@@ -1,10 +1,11 @@
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 vi.mock("@/components/SiteLayout", () => ({ SiteLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/contexts/CartContext", () => ({ useCart: () => ({ addCombo: vi.fn() }), useOptionalCart: () => null }));
-vi.mock("@/components/combos/ComboSwapControl", () => ({ ComboSwapControl: () => <span data-testid="swap-control" /> }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn(), message: vi.fn() }) }));
 
 const item = (id: string, name: string) => ({ comboItemId: id, productId: `p-${id}`, productName: name, imageUrl: null, packQuantity: 1, packName: null, quantity: 1, unitPrice: 100, lineTotal: 100, packSold: true, inStock: true, needsSwap: false, inStockReplacements: [] });
 const detailWith = (counts: number[]) => ({
@@ -17,28 +18,36 @@ const detailWith = (counts: number[]) => ({
 });
 
 const detail = vi.fn();
-vi.mock("@/services/comboApi", () => ({ comboApi: { detail: (...a: unknown[]) => detail(...a), price: vi.fn() } }));
+const swaps = vi.fn();
+vi.mock("@/services/comboApi", () => ({ comboApi: { detail: (...a: unknown[]) => detail(...a), price: vi.fn(), swaps: (...a: unknown[]) => swaps(...a) } }));
 
 import ComboDetailPage from "./combos.$slug";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.mocked(toast).mockClear(); });
 const open = () => render(<MemoryRouter initialEntries={["/combos/eco"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
 
-describe("swap shows only where a swap really exists", () => {
-  it("a take-it-as-it-is combo with no other choices shows no Swap at all", async () => {
+describe("Swap this shows on every row; a friendly toast when there is nothing to swap for", () => {
+  it("a take-it-as-it-is combo with no other choices still shows Swap this, and says so kindly", async () => {
     detail.mockResolvedValueOnce(detailWith([0, 0]));
+    swaps.mockResolvedValue([]);
     open();
     await waitFor(() => screen.getByTestId("combo-inside"));
-    expect(screen.queryAllByTestId("swap-control")).toHaveLength(0);
-    expect(screen.queryByTestId("fab-swap")).toBeNull();
-    expect(document.getElementById("your-combo")?.textContent).toBe("Your combo");
+    expect(screen.getAllByTestId("swap-this")).toHaveLength(2);
+    expect(document.getElementById("your-combo")?.textContent).toBe("What's in your combo");
+    fireEvent.click(screen.getAllByTestId("swap-this")[0]);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to swap for this one yet. It is our best pick."));
+    expect(screen.queryByTestId("swap-option")).toBeNull();
   });
 
-  it("only the product with other choices gets Swap", async () => {
+  it("the product with other choices opens a sheet of options instead of the toast", async () => {
     detail.mockResolvedValueOnce(detailWith([2, 0]));
+    swaps.mockResolvedValue([{ productId: "alt", productName: "Alt item", packQuantity: 1, packName: null, imageUrl: null, unitPrice: 800, inStock: true, getsDiscount: true }]);
     open();
     await waitFor(() => screen.getByTestId("combo-inside"));
-    expect(screen.getAllByTestId("swap-control")).toHaveLength(1);
-    expect(screen.getByTestId("fab-swap")).toBeTruthy();
+    expect(screen.getAllByTestId("swap-this")).toHaveLength(2);
+    fireEvent.click(screen.getAllByTestId("swap-this")[0]);
+    await waitFor(() => expect(screen.getAllByTestId("swap-option")).toHaveLength(1));
+    expect(screen.getByTestId("swap-difference").textContent).toBe("KSh 700 more");
+    expect(toast).not.toHaveBeenCalled();
   });
 });

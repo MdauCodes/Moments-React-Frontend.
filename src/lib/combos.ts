@@ -50,6 +50,10 @@ export interface ComboCard {
   description?: string | null;
   /** When the combo went live (ISO instant), from the store. Missing or null: no "New" badge. */
   newSince?: string | null;
+  /** The brands a customer can swap between ("Tech", "Pan"), most used first (store, 11 Dec 2026). */
+  swapBrands?: string[] | null;
+  /** How many products have a swap a customer can pick now. */
+  swapSlots?: number | null;
 }
 
 /** A combo counts as new for this many days after it went live. */
@@ -78,6 +82,7 @@ export interface ComboItemPreview {
   inStock?: boolean | null;
   /** Set when this product stands in for another that is out right now. */
   autoSwappedFrom?: string | null;
+  brand?: string | null;
 }
 
 export interface ComboSwap {
@@ -92,6 +97,13 @@ export interface ComboSwap {
   match: string | null;
   position: number | null;
   comboTotalToPay: number | null;
+  /** "Pan", or null. */
+  brand?: string | null;
+  /** How many of this pack keep the slot's own amount, and what that costs at normal prices. */
+  quantity?: number | null;
+  lineTotal?: number | null;
+  /** STAFF (picked by hand) or BRAND (a confirmed brand match). */
+  source?: string | null;
 }
 
 export interface ComboItemView {
@@ -115,6 +127,9 @@ export interface ComboItemView {
   autoSwappedFrom?: string | null;
   /** Editable combos: this item's primary product and its replacements, the only products a customer may add. */
   choices?: ComboChoice[];
+  /** The least of this line a customer may take (the combo's own amount on a Fixed combo; 1 on an editable one). */
+  minQuantity?: number | null;
+  brand?: string | null;
 }
 
 /** One product a customer may use in an editable combo, as listed by the combo item it belongs to. Never a stock number. */
@@ -125,6 +140,11 @@ export interface ComboChoice {
   unitPrice: number;
   pictureUrl: string | null;
   sellable: boolean;
+  brand?: string | null;
+  /** How many of this pack keep the item's own amount. */
+  quantity?: number | null;
+  /** PRIMARY, STAFF or BRAND. */
+  source?: string | null;
 }
 
 export interface ComboFaq { question: string; answer: string }

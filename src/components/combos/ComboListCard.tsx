@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { MessageCircle, Truck } from "lucide-react";
+import { ArrowLeftRight, MessageCircle, Truck } from "lucide-react";
+import { savingText } from "@/lib/comboSaving";
+import { swapHeadline } from "@/lib/comboSwapRules";
 import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { qualifiesFreeDelivery, sizeLabel, whatsappAskHref } from "@/lib/comboFamilies";
@@ -20,6 +22,8 @@ export function ComboListCard({ card, siblings, className = "" }: { card: ComboC
   const items = c.itemsPreview ?? [];
   const forKind = forKindText(c.kind);
   const pct = c.percent && c.percent > 0 ? Math.round(c.percent) : 0;
+  const swaps = swapHeadline(c.swapBrands, c.swapSlots);
+  const saving = c.price != null ? savingText({ price: c.price, saving: c.saving, percent: c.percent }) : null;
   return (
     <article aria-label={c.name} className={`flex flex-col overflow-hidden rounded-3xl border border-[#d8e4db] bg-white shadow-sm ${className}`}>
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#e8e4da]">
@@ -36,6 +40,11 @@ export function ComboListCard({ card, siblings, className = "" }: { card: ComboC
         <p className="text-sm text-muted-foreground">{items.length > 0 ? `${items.length} products · ` : ""}{sizeLabel(c)}</p>
         <FamilySizeSwitch members={members} selectedId={c.id} onSelect={(m) => setPickedId(m.id)} className="my-1.5" />
         <ComboNamesLine items={items} />
+        {swaps && (
+          <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#e8f1ea] px-2.5 py-1 text-xs font-semibold text-[#174d33]" data-testid="card-swaps">
+            <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{swaps}
+          </p>
+        )}
         {qualifiesFreeDelivery(c) && (
           <p className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-[#e8c878]/30 px-2.5 py-1 text-xs font-semibold text-[#174d33]" data-testid="free-delivery-tag">
             <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Free delivery in Nairobi CBD
@@ -47,6 +56,7 @@ export function ComboListCard({ card, siblings, className = "" }: { card: ComboC
             {c.startingNormalTotal != null && c.startingNormalTotal > c.price && (
               <span className="text-sm text-muted-foreground line-through"><span className="sr-only">Normally </span>{fmtKes(c.startingNormalTotal)}</span>
             )}
+            {saving && <span className="text-xs font-semibold text-[#9b3a22]" data-testid="card-saving">{saving}</span>}
           </p>
         )}
         <div className={`${c.price != null ? "mt-3" : "mt-auto"} flex items-center gap-2`}>

@@ -1,4 +1,6 @@
 import { NewPill } from "@/components/combos/NewPill";
+import { savingText } from "@/lib/comboSaving";
+import { swapHeadline } from "@/lib/comboSwapRules";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -234,7 +236,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       )}
       {!c.editable && c.price != null && (c.saving ?? 0) > 0 && (
         <p className={`flex flex-wrap items-center gap-2 ${center ? "justify-center" : ""}`}>
-          <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-save">Save {fmtKes(c.saving)}</span>
+          <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-save">{savingText({ price: c.price, saving: c.saving, percent: c.percent })}</span>
           {ends && <span className="text-sm" style={sub} data-testid="banner-ends">{ends}</span>}
         </p>
       )}
@@ -266,13 +268,16 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
             <li>{inside.length} {inside.length === 1 ? "product" : "products"}</li>
             {(c.percent ?? 0) > 0 && <li className="font-semibold">{fmtPercent(c.percent)} off</li>}
             <li>Change anything you like</li>
+            {swapHeadline(c.swapBrands, c.swapSlots) && <li data-testid="banner-swaps">{swapHeadline(c.swapBrands, c.swapSlots)}</li>}
           </ul>
         )}
         {!c.editable && c.price != null && (
           <ul className="mt-2 space-y-0.5 text-sm" data-testid="banner-box-facts">
             <li>{inside.length} {inside.length === 1 ? "product" : "products"}</li>
-            {(c.saving ?? 0) > 0 && <li className="font-semibold">You save {fmtKes(c.saving)}</li>}
-            {inside.some((i) => (i.replacementCount ?? 0) > 0) && <li>Swap any product</li>}
+            {(c.saving ?? 0) > 0 && <li className="font-semibold">{savingText({ price: c.price, saving: c.saving, percent: c.percent })}</li>}
+            {(swapHeadline(c.swapBrands, c.swapSlots) ?? (inside.some((i) => (i.replacementCount ?? 0) > 0) ? "Swap a product" : null)) && (
+              <li data-testid="banner-swaps">{swapHeadline(c.swapBrands, c.swapSlots) ?? "Swap a product"}</li>
+            )}
           </ul>
         )}
       </div>

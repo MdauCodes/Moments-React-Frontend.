@@ -33,6 +33,8 @@ interface FormItem {
   /** The store's words when a pack is no longer sold (from the last save or load). */
   warning?: string | null;
   replacementWarnings: Record<string, string>;
+  /** Which replacements the store marked as a brand match (kept when saving). Missing key = picked by hand. */
+  replacementSources?: Record<string, "STAFF" | "BRAND">;
 }
 interface Form {
   name: string; description: string; businessKindId: string; size: ComboSize; percentOff: string;
@@ -62,6 +64,7 @@ function fromCombo(c: AdminCombo): Form {
       quantity: i.quantity,
       warning: i.warning ?? null,
       replacements: (i.replacements ?? []).map((r) => ({ productId: r.productId, productName: r.productName ?? r.productId, packQuantity: r.packQuantity ?? 1, packName: r.packName ?? null, allowOversell: r.allowOversell === true })),
+      replacementSources: Object.fromEntries((i.replacements ?? []).filter((r) => r.source === "BRAND").map((r) => [packKey(r), "BRAND" as const])),
       replacementWarnings: Object.fromEntries((i.replacements ?? []).filter((r) => r.warning).map((r) => [packKey(r), r.warning as string])),
     })),
   };
@@ -78,7 +81,7 @@ function toBody(f: Form): ComboSaveBody {
     bannerStyle: LEGACY_STYLE[f.look.preset ?? "BOLD"], bannerLook: f.look, buttonText: orNull(f.buttonText),
     items: f.items.map((i) => ({
       id: i.id, productId: i.primary.productId, packQuantity: i.primary.packQuantity, packName: i.primary.packName, quantity: i.quantity, allowOversell: i.primary.allowOversell === true,
-      replacements: i.replacements.map((r) => ({ productId: r.productId, packQuantity: r.packQuantity, packName: r.packName, allowOversell: r.allowOversell === true })),
+      replacements: i.replacements.map((r) => ({ productId: r.productId, packQuantity: r.packQuantity, packName: r.packName, allowOversell: r.allowOversell === true, source: i.replacementSources?.[packKey(r)] === "BRAND" ? "BRAND" as const : "STAFF" as const })),
     })),
   };
 }
@@ -742,6 +745,7 @@ function ProductsStep({ form, set, setItem, stock, putBack }: {
                   <span key={packKey(r)} title={it.replacementWarnings[packKey(r)] ?? undefined}
                     style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, padding: "2px 4px 2px 8px", borderRadius: 999, background: "var(--admin-bg)", border: "1px solid var(--admin-border)" }}>
                     {r.productName} · {packLabel(r.packName, r.packQuantity)}
+                    {it.replacementSources?.[packKey(r)] === "BRAND" && <span data-testid="brand-match-chip" style={{ fontSize: 10.5, padding: "1px 6px", borderRadius: 999, background: "#e8c878", color: "#174d33", fontWeight: 600 }}>Brand match</span>}
                     {rBadge && <ToneChip badge={rBadge} small testId="replacement-stock-badge" />}
                     <OversellChoice name={r.productName} value={r.allowOversell === true}
                       onChange={(v) => setItem(i, { replacements: it.replacements.map((x, k) => (k === n ? { ...x, allowOversell: v } : x)) })} />

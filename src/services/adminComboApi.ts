@@ -28,7 +28,7 @@ export interface ComboStockReport {
 }
 
 /** packQuantity 1 = single unit, else the pack size. packSold false = no live pack of that size now; warning says so in words. */
-export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean }
+export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean; source?: "STAFF" | "BRAND" }
 export interface AdminItem { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; quantity: number; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean; replacements: AdminReplacement[] }
 export interface AdminCombo {
   id: string; slug: string; name: string; description: string | null;
@@ -55,7 +55,7 @@ export interface ComboSaveItem {
   productId: string; packQuantity: number; packName: string | null; quantity: number;
   /** true = keep selling when this runs out; false (default) = stop at what we have. */
   allowOversell: boolean;
-  replacements: Array<{ productId: string; packQuantity: number; packName: string | null; allowOversell: boolean }>;
+  replacements: Array<{ productId: string; packQuantity: number; packName: string | null; allowOversell: boolean; source?: "STAFF" | "BRAND" }>;
 }
 export interface ComboSaveBody {
   /** The version this screen loaded; the store refuses the save (409 COMBO_EDITED_ELSEWHERE) when someone else saved since. */
@@ -92,6 +92,24 @@ export type FromTestStatus = "READY" | "MISSING" | "ALREADY_MOVED";
 export interface FromTestCombo { testId: string; name: string; pictureUrl: string | null; status: FromTestStatus; missing: string[]; liveComboId: string | null }
 export interface FromTestResult { testId: string; ok: boolean; liveComboId: string | null; message: string | null }
 export interface TestCatalogueRefresh { created: number; updated: number; skipped: number; skippedReasons: string[] }
+
+export type SwapSource = "STAFF" | "BRAND" | "SUGGESTED";
+export interface SwapOption {
+  replacementId: string | null; productId: string; productName: string; brand: string | null; imageUrl: string | null;
+  packQuantity: number; packName: string | null; unitPrice: number; quantity: number;
+  /** KES; plus means dearer for this product's amount. */
+  difference: number; source: SwapSource; available: boolean;
+}
+export interface SlotSwaps {
+  comboItemId: string; productId: string; productName: string; brand: string | null; imageUrl: string | null;
+  packQuantity: number; packName: string | null; quantity: number; unitPrice: number;
+  swaps: SwapOption[]; suggested: SwapOption[]; room: number;
+}
+export interface ComboSwaps {
+  comboId: string; name: string; slug: string; mode: "FIXED" | "FLEXIBLE"; status: ComboStatus; version: number;
+  slots: SlotSwaps[]; confirmed: number; suggested: number; brands: string[];
+}
+export interface SwapPick { productId: string; packQuantity: number }
 
 const j = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const put = (body: unknown): RequestInit => ({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -146,6 +164,13 @@ export const adminComboApi = {
   fromTestBring: (testIds: string[]) => saved(adminJson<FromTestResult[]>("/api/v1/admin/combos/from-test", j({ testIds }))),
   /** Test store only: copies the live products into the test store again. */
   refreshTestCatalogue: () => adminJson<TestCatalogueRefresh>("/api/v1/admin/test-catalogue/refresh", { method: "POST" }),
+  swapsAll: () => adminJson<ComboSwaps[]>("/api/v1/admin/combos/swaps"),
+  swaps: (id: string) => adminJson<ComboSwaps>(`/api/v1/admin/combos/${id}/swaps`),
+  swapConfirmAll: (id: string) => saved(adminJson<ComboSwaps>(`/api/v1/admin/combos/${id}/swaps/confirm-all`, { method: "POST" })),
+  /** A suggested match becomes BRAND, anything else STAFF. */
+  swapAdd: (id: string, itemId: string, b: SwapPick) => saved(adminJson<ComboSwaps>(`/api/v1/admin/combos/${id}/swaps/${itemId}`, j(b))),
+  swapDismiss: (id: string, itemId: string, b: SwapPick) => saved(adminJson<ComboSwaps>(`/api/v1/admin/combos/${id}/swaps/${itemId}/dismiss`, j(b))),
+  swapRemove: (id: string, itemId: string, replacementId: string) => saved(adminJson<ComboSwaps>(`/api/v1/admin/combos/${id}/swaps/${itemId}/${replacementId}`, { method: "DELETE" })),
   /** Pack sizes a product is sold in (for picking a pack). */
   async productTiers(productId: string): Promise<ProductTier[]> {
     const p = await adminJson<{ pricingTiers?: ProductTier[] }>(`/api/v1/admin/products/${productId}`);

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sizedImage } from "@/lib/cloudinaryImage";
 import { Link, useNavigate } from "react-router-dom";
-import { Minus, Plus, ShoppingCart, X } from "lucide-react";
+import { Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
 import { ComboSheet } from "@/components/combos/ComboSheet";
 import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
+import { ComboProductsTable, type ProductRow, type SwapPicked } from "@/components/combos/ComboProductsTable";
+import { lowestQuantity } from "@/lib/comboSwapRules";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
@@ -134,6 +136,29 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     return rl ? rl.lineTotal : l.unitPrice != null ? l.unitPrice * l.quantity : null;
   };
 
+  const value0 = result?.normalTotal ?? c.startingNormalTotal ?? 0;
+  const rows: ProductRow[] = lines.map((l, i) => {
+    const was = startQty.get(lineKey(l));
+    const rl = result?.lines.find((x) => lineKey(x) === lineKey(l) && x.quantity === l.quantity);
+    const item = detail.items.find((it) => it.comboItemId === l.comboItemId);
+    return {
+      key: lineKey(l), comboItemId: l.comboItemId, productId: l.productId, packQuantity: l.packQuantity, name: l.name,
+      packName: l.packQuantity > 1 ? packLabel(l.packName, l.packQuantity) : null, imageUrl: l.imageUrl, unitPrice: l.unitPrice,
+      quantity: l.quantity, lineTotal: totalFor(l), saving: rl ? rl.share : null, percent: null,
+      lowest: lowestQuantity({ editable: true, minQuantity: 1, quantity: l.quantity, unitPrice: l.unitPrice, value: value0, lowestValue: lowest }),
+      moreAllowed: moreAllowedFor(l, i),
+      note: was != null && was !== l.quantity ? `${l.quantity > was ? "Up" : "Down"} from ${was}` : null,
+      original: item ? { productId: item.productId, packQuantity: item.packQuantity ?? 1, name: item.productName, unitPrice: item.unitPrice ?? null, imageUrl: item.imageUrl, packName: item.packName } : null,
+    };
+  });
+  const swapTo = (i: number, to: SwapPicked) => {
+    setLines((p) => mergeLines((p ?? []).map((l, n) => (n === i ? {
+      ...l, productId: to.productId, packQuantity: to.packQuantity, quantity: to.quantity, name: to.name, packName: to.packName,
+      unitPrice: to.unitPrice, imageUrl: to.imageUrl,
+    } : l))));
+    setLastRemoved(null);
+  };
+
   const setQty = (i: number, q: number) => { setLines((p) => (p ?? []).map((l, n) => (n === i ? { ...l, quantity: q } : l))); setLastRemoved(null); };
   const remove = (i: number) => {
     const line = lines[i];
@@ -215,40 +240,10 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         </p>
       )}
 
-      <ul className="mt-3 divide-y divide-border rounded-2xl border border-border bg-card" data-testid="edit-lines">
-        {lines.map((l, i) => {
-          const was = startQty.get(lineKey(l));
-          const total = totalFor(l);
-          return (
-            <li key={lineKey(l)} className="flex items-center gap-3 p-3" data-testid="edit-line">
-              <Photo url={l.imageUrl} name={l.name} />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium leading-tight">{l.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {l.packQuantity > 1 ? `${packLabel(l.packName, l.packQuantity)} · ` : ""}{l.unitPrice != null ? `${kesPlain(l.unitPrice)} each` : ""}
-                </p>
-                {was != null && was !== l.quantity && (
-                  <p className="text-xs font-semibold text-emerald-700" data-testid="was-note">{l.quantity > was ? "Up" : "Down"} from {was}</p>
-                )}
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1.5">
-                <div className="flex items-center gap-1">
-                  {total != null && <span className="mr-1 text-sm font-semibold tabular-nums">{kesPlain(total)}</span>}
-                  <button type="button" onClick={() => remove(i)} aria-label={`Remove ${l.name}`} className="rounded-full p-1.5 text-muted-foreground hover:bg-secondary"><X className="h-4 w-4" /></button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setQty(i, l.quantity - 1)} disabled={l.quantity <= 1} aria-label={`Fewer ${l.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border disabled:opacity-40"><Minus className="h-4 w-4" /></button>
-                  <span className="w-8 text-center text-sm font-semibold tabular-nums" data-testid="qty">{l.quantity}</span>
-                  <button type="button" onClick={() => setQty(i, l.quantity + 1)} disabled={!moreAllowedFor(l, i)} aria-label={`More ${l.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border disabled:cursor-not-allowed disabled:opacity-40"><Plus className="h-4 w-4" /></button>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-        {lines.length === 0 && <li className="p-4 text-sm text-muted-foreground">Nothing left in your combo. Add a product to start again.</li>}
-      </ul>
+      <div className="mt-3" data-testid="edit-lines">
+        <ComboProductsTable slug={slug} rows={rows} disabled={busy} onQuantity={setQty} onSwap={swapTo} onRemove={remove} />
+        {lines.length === 0 && <p className="mt-2 rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">Nothing left in your combo. Add a product to start again.</p>}
+      </div>
 
       {chips.length > 0 && (
         <div className="mt-4" data-testid="quick-add">
