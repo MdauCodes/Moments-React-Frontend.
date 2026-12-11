@@ -1,12 +1,22 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { MessageCircle } from "lucide-react";
+import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
+import { useSiteConfig } from "@/contexts/SiteConfigContext";
+import { qualifiesFreeDelivery, sizeLabel, whatsappAskHref } from "@/lib/comboFamilies";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { NewPill } from "@/components/combos/NewPill";
 import { ComboNamesLine } from "@/components/combos/ComboNamesLine";
-import { SIZE_LABEL, fmtKes, forKindText, type ComboCard } from "@/lib/combos";
+import { fmtKes, forKindText, type ComboCard } from "@/lib/combos";
 
 /** A combo in the Combos page: picture, tag, saving sticker, words, price, button. The price and button sit at the
  *  bottom, so cards side by side line up whatever their words; the picture never grows past its 4:3 box. */
-export function ComboListCard({ card: c, className = "" }: { card: ComboCard; className?: string }) {
+export function ComboListCard({ card, siblings, className = "" }: { card: ComboCard; siblings?: ComboCard[]; className?: string }) {
+  // With siblings (the other sizes of the same family) the card gets a size switch; `card` is the size shown first.
+  const members = siblings && siblings.length > 1 ? siblings : [card];
+  const [pickedId, setPickedId] = useState(card.id);
+  const c = members.find((m) => m.id === pickedId) ?? card;
+  const { whatsappNumber } = useSiteConfig();
   const items = c.itemsPreview ?? [];
   const forKind = forKindText(c.kind);
   const pct = c.percent && c.percent > 0 ? Math.round(c.percent) : 0;
@@ -23,8 +33,10 @@ export function ComboListCard({ card: c, className = "" }: { card: ComboCard; cl
       <div className="flex flex-1 flex-col gap-1 p-4">
         {forKind && <p className="text-sm text-[#1f6b45]">{forKind}</p>}
         <h3 className="font-display text-xl font-semibold leading-tight"><Link to={`/combos/${c.slug}`} className="hover:underline">{c.name}</Link></h3>
-        <p className="text-sm text-muted-foreground">{items.length > 0 ? `${items.length} products · ` : ""}{SIZE_LABEL[c.size] ?? c.size}</p>
+        <p className="text-sm text-muted-foreground">{items.length > 0 ? `${items.length} products · ` : ""}{sizeLabel(c)}</p>
+        <FamilySizeSwitch members={members} selectedId={c.id} onSelect={(m) => setPickedId(m.id)} className="my-1" />
         <ComboNamesLine items={items} />
+        {qualifiesFreeDelivery(c) && <p className="text-xs font-semibold text-[#1f6b45]" data-testid="free-delivery-tag">Free delivery in Nairobi CBD</p>}
         {c.price != null && (
           <p className="mt-auto flex items-baseline gap-2 pt-1" data-testid="combo-card-price">
             <span className="font-display text-xl font-bold text-[#9b3a22]">{fmtKes(c.price)}</span>
@@ -33,9 +45,15 @@ export function ComboListCard({ card: c, className = "" }: { card: ComboCard; cl
             )}
           </p>
         )}
-        <Link to={`/combos/${c.slug}`} className={`${c.price != null ? "mt-3" : "mt-auto"} inline-flex items-center justify-center rounded-full bg-[#1f6b45] px-5 py-2.5 text-sm font-bold text-white hover:brightness-110`} aria-label={`See this combo: ${c.name}`}>
+        <div className={`${c.price != null ? "mt-3" : "mt-auto"} flex items-center gap-2`}>
+        <Link to={`/combos/${c.slug}`} className="inline-flex min-w-0 flex-1 items-center justify-center rounded-full bg-[#1f6b45] px-5 py-2.5 text-sm font-bold text-white hover:brightness-110" aria-label={`See this combo: ${c.name}`}>
           See this combo
         </Link>
+        <a href={whatsappAskHref(whatsappNumber, c)} target="_blank" rel="noopener noreferrer" aria-label={`Ask on WhatsApp about ${c.name}`} data-testid="card-whatsapp"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#25d366] px-3 py-2.5 text-sm font-bold text-[#128c7e] hover:bg-[#25d366]/10">
+          <MessageCircle className="h-4 w-4" aria-hidden="true" />Ask
+        </a>
+        </div>
       </div>
     </article>
   );
