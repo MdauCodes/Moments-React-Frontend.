@@ -6,7 +6,7 @@ import { ComboSheet } from "@/components/combos/ComboSheet";
 import { comboApi } from "@/services/comboApi";
 import { ksh, savingText } from "@/lib/comboSaving";
 import { clampQuantity, differenceText, NOTHING_TO_SWAP, swappedQuantity } from "@/lib/comboSwapRules";
-import { sameLine, type ComboSwap } from "@/lib/combos";
+import { amountText, packOfText, sameLine, type ComboSwap } from "@/lib/combos";
 
 /** One product of the combo as the customer has it now. */
 export interface ProductRow {
@@ -70,6 +70,17 @@ function Photo({ url, name }: { url: string | null; name: string }) {
 
 const each = (pack: number) => (pack > 1 ? "a pack" : "each");
 
+/** "KSh 25 each", or "Carton of 40 pieces for KSh 7,200 · 120 pieces in all" (pack wording from the look and feel pass). */
+export function packWords(quantity: number, packName: string | null, packQuantity: number, unitPrice: number | null): string {
+  if (packQuantity <= 1 && !packName) return unitPrice != null ? `${ksh(unitPrice)} each` : "";
+  const per = packOfText(packName, packQuantity);
+  if (per === "Single piece") return unitPrice != null ? `${ksh(unitPrice)} each` : "";
+  const pack = per + (unitPrice != null ? ` for ${ksh(unitPrice)}` : "");
+  const inside = amountText(quantity, packName, packQuantity).inside;
+  const all = quantity > 1 && inside ? inside.replace(/ inside$/, " in all") : null;
+  return [pack, all].filter(Boolean).join(" · ");
+}
+
 /** The combo's products: one compact row each, with the amount changer and "Swap this". */
 export function ComboProductsTable({ slug, rows, disabled, onQuantity, onSwap, onRemove }: Props) {
   const [sheet, setSheet] = useState<{ index: number; options: ComboSwap[] } | null>(null);
@@ -119,7 +130,7 @@ export function ComboProductsTable({ slug, rows, disabled, onQuantity, onSwap, o
               <div className="min-w-0">
                 <p className="line-clamp-2 text-sm font-medium leading-snug">{r.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {r.packName ? `${r.packName} · ` : ""}{r.unitPrice != null ? `${ksh(r.unitPrice)} ${each(r.packQuantity)}` : ""}
+                  {packWords(r.quantity, r.packName, r.packQuantity, r.unitPrice)}
                 </p>
                 {r.note && <p className={`text-xs ${r.warn ? "font-semibold text-amber-900" : "text-muted-foreground"}`} data-testid="row-note">{r.note}</p>}
               </div>
@@ -189,7 +200,7 @@ export function ComboProductsTable({ slug, rows, disabled, onQuantity, onSwap, o
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium leading-snug">{o.productName}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {o.brand ? `${o.brand} · ` : ""}{o.packName ? `${o.packName} · ` : ""}{ksh(o.unitPrice)} {each(pack)}{q !== current.quantity ? ` · ${q} of them` : ""}
+                        {o.brand ? `${o.brand} · ` : ""}{packWords(q, o.packName, pack, o.unitPrice)}{q !== current.quantity ? ` · ${q} of them` : ""}
                       </span>
                       {!o.getsDiscount && <span className="block text-xs text-muted-foreground">No combo discount on this one</span>}
                     </span>

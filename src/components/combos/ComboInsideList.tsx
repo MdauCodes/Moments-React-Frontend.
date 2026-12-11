@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { sizedImage } from "@/lib/cloudinaryImage";
-import { fmtKes, insideView, swappedNote, swapsText, type ComboItemPreview } from "@/lib/combos";
+import { amountText, fmtKes, insideView, swappedNote, swapsText, type ComboItemPreview } from "@/lib/combos";
 import type { LookParts } from "@/lib/comboLook";
 
 interface Props {
@@ -21,9 +21,9 @@ export function ComboInsideList({ items, parts, defaultOpen = false, photos = fa
   const v = insideView(items, open);
   const row = (it: ComboItemPreview, i: number, faded = false) => {
     const swaps = open ? swapsText(it.replacementCount) : null;
-    const pack = it.packName?.trim() || null;
+    const amount = amountText(it.quantity, it.packName, it.packQuantity);
     return (
-      <li key={`${i}-${it.name}`} className={`flex items-baseline gap-2 py-1 text-sm ${faded ? "opacity-45" : ""}`} aria-hidden={faded || undefined}>
+      <li key={`${i}-${it.name}`} className={`flex items-center gap-3 py-1.5 text-sm ${faded ? "opacity-45" : ""}`} aria-hidden={faded || undefined}>
         {photos && (
           it.imageUrl ? (
             <img {...sizedImage(it.imageUrl, "48px", 160)} alt={it.name} loading="lazy" decoding="async" className="h-12 w-12 shrink-0 self-center rounded-lg bg-white object-cover" data-testid="inside-photo" />
@@ -31,13 +31,14 @@ export function ComboInsideList({ items, parts, defaultOpen = false, photos = fa
             <span role="img" aria-label={it.name} data-testid="inside-initial" className="flex h-12 w-12 shrink-0 items-center justify-center self-center rounded-lg bg-white/70 font-display text-lg text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</span>
           )
         )}
-        <span className="shrink-0 font-semibold tabular-nums">{it.quantity}×</span>
         <span className="min-w-0 flex-1">
-          <span className="font-medium">{it.name}</span>
-          {pack && <span className="ml-1 text-xs" style={parts.sub}>· {pack}</span>}
+          <span className="block font-medium">{it.name}</span>
+          <span className="block text-xs" style={parts.sub} data-testid="inside-amount">
+            <span className="font-semibold">{amount.main}</span>{amount.inside && <>, {amount.inside}</>}
+          </span>
           {swappedNote(it.autoSwappedFrom) && <span className="block text-xs" style={parts.sub} data-testid="inside-swapped">{swappedNote(it.autoSwappedFrom)}</span>}
         </span>
-        {photos && it.unitPrice != null && <span className="shrink-0 text-xs font-semibold tabular-nums" data-testid="inside-price">{fmtKes(it.unitPrice)} each</span>}
+        {photos && it.unitPrice != null && <span className="shrink-0 text-xs font-semibold tabular-nums" data-testid="inside-price">{fmtKes(it.unitPrice)} {amount.per}</span>}
         {swaps && <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={parts.chip}>{swaps}</span>}
       </li>
     );

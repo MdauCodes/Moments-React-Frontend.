@@ -83,6 +83,8 @@ export interface ComboItemPreview {
   /** Set when this product stands in for another that is out right now. */
   autoSwappedFrom?: string | null;
   brand?: string | null;
+  /** Units in one pack (a carton of 250 is 250). Optional: when missing it is read from the pack name. */
+  packQuantity?: number | null;
 }
 
 export interface ComboSwap {
@@ -388,6 +390,50 @@ export function noDiscountText(reason: string | null | undefined): string | null
 export const MAX_REPLACEMENTS = 5;
 
 /** "Pack of 50", "Carton (of 100)" or "single unit": the size is added only when the pack's name does not already say it. */
+const PACK_WORDS = ["carton", "bale", "packet", "pack", "box", "bundle", "roll", "case", "tray", "sleeve", "bag"];
+
+/** How many units come in one pack: the given number, else the number in a name like "Carton of 250". */
+export function unitsPerPack(packName: string | null | undefined, packQuantity?: number | null): number {
+  if (packQuantity != null && packQuantity > 1) return packQuantity;
+  const m = (packName ?? "").match(/\bof\s+(\d[\d,]*)\b/i) ?? (packName ?? "").match(/\b(\d[\d,]*)\b/);
+  const n = m ? Number(m[1].replace(/,/g, "")) : 1;
+  return Number.isFinite(n) && n > 1 ? n : 1;
+}
+
+function plural(word: string, n: number): string {
+  if (n === 1) return word;
+  return /(x|s|ch|sh)$/.test(word) ? `${word}es` : `${word}s`;
+}
+
+const units = (n: number) => `${n.toLocaleString("en-KE")} ${n === 1 ? "piece" : "pieces"}`;
+
+/**
+ * The amount of one combo line in plain words: "60 pieces", or for packs "3 cartons" with "750 pieces inside".
+ * `quantity` is how many packs (or single units) the line holds. `per` says what one price is for: "each" or "a carton".
+ */
+export function amountText(quantity: number, packName: string | null | undefined, packQuantity?: number | null): { main: string; inside: string | null; per: string } {
+  const per = unitsPerPack(packName, packQuantity);
+  const name = (packName ?? "").trim();
+  if (per <= 1 && !name) return { main: units(quantity), inside: null, per: "each" };
+  const first = name.split(/\s+/)[0]?.toLowerCase() ?? "";
+  const word = PACK_WORDS.find((w) => first === w || first === `${w}s` || first === `${w}es`) ?? "pack";
+  return { main: `${quantity.toLocaleString("en-KE")} ${plural(word, quantity)}`, inside: per > 1 ? `${units(quantity * per)} inside` : null, per: `a ${word}` };
+}
+
+/** One pack in plain words for customers: "Carton of 40 pieces" (a single unit is "Single piece"). */
+export function packOfText(packName: string | null | undefined, packQuantity?: number | null): string {
+  const per = unitsPerPack(packName, packQuantity);
+  if (per <= 1) return "Single piece";
+  const word = amountText(1, packName || "pack", per).main.replace(/^1 /, "");
+  return `${word[0].toUpperCase()}${word.slice(1)} of ${units(per)}`;
+}
+
+/** One line of amountText: "60 pieces" or "3 cartons, 750 pieces inside". */
+export function amountLine(quantity: number, packName: string | null | undefined, packQuantity?: number | null): string {
+  const a = amountText(quantity, packName, packQuantity);
+  return a.inside ? `${a.main}, ${a.inside}` : a.main;
+}
+
 export function packLabel(packName: string | null | undefined, packQuantity: number | null | undefined): string {
   const q = packQuantity ?? 1;
   if (q <= 1) return "single unit";

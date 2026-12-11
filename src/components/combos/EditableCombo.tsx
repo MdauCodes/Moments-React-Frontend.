@@ -11,7 +11,7 @@ import { lowestQuantity } from "@/lib/comboSwapRules";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import {
-  addMoreText, addableChoices, choicesOf, fmtPercent, kesPlain, lineKey, mergeLines, packLabel, quickAddChips, toLineInputs,
+  addMoreText, addableChoices, amountText, packOfText, choicesOf, fmtPercent, kesPlain, lineKey, mergeLines, quickAddChips, toLineInputs,
   type ComboChoice, type ComboDetail, type ComboPriceResponse, type EditLine, type ItemChoice,
 } from "@/lib/combos";
 
@@ -143,7 +143,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     const item = detail.items.find((it) => it.comboItemId === l.comboItemId);
     return {
       key: lineKey(l), comboItemId: l.comboItemId, productId: l.productId, packQuantity: l.packQuantity, name: l.name,
-      packName: l.packQuantity > 1 ? packLabel(l.packName, l.packQuantity) : null, imageUrl: l.imageUrl, unitPrice: l.unitPrice,
+      packName: l.packName ?? null, imageUrl: l.imageUrl, unitPrice: l.unitPrice,
       quantity: l.quantity, lineTotal: totalFor(l), saving: rl ? rl.share : null, percent: null,
       lowest: lowestQuantity({ editable: true, minQuantity: 1, quantity: l.quantity, unitPrice: l.unitPrice, value: value0, lowestValue: lowest }),
       moreAllowed: moreAllowedFor(l, i),

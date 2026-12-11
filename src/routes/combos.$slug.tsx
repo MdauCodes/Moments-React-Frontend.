@@ -211,7 +211,7 @@ function ComboDetailPage() {
   }
   const c = detail.combo;
   const insideItems = slots.map((s) => ({
-    name: s.name, packName: s.packName, quantity: s.quantity, replacementCount: s.replacementCount,
+    name: s.name, packName: s.packName, packQuantity: s.packQuantity, quantity: s.quantity, replacementCount: s.replacementCount,
     productId: s.productId, imageUrl: s.imageUrl, unitPrice: s.unitPrice, lineTotal: s.lineTotal, inStock: s.inStock, autoSwappedFrom: s.autoSwappedFrom,
   }));
   const leftOut = leftOutText(detail.leftOut ?? c.leftOut);
