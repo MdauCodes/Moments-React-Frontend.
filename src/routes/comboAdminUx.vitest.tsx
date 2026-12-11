@@ -76,7 +76,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 describe("side menu", () => {
   it("has a Combos section of its own holding every combo screen", () => {
     const s = navSections.find((x) => x.label === "Combos");
-    expect(s?.items.map((i) => i.to)).toEqual(["/admin/combos", "/admin/combos/new", "/admin/combos/kinds", "/admin/combos/limits"]);
+    expect(s?.items.map((i) => i.to)).toEqual(["/admin/combos", "/admin/combos/new", "/admin/combos/kinds", "/admin/combos/limits", "/admin/combos/profit"]);
     expect(navSections.find((x) => x.label === "Products")?.items.some((i) => i.to.startsWith("/admin/combos"))).toBe(false);
     expect(resolveActiveNav("/admin/combos/abc123", navSections)).toEqual({ activeTo: "/admin/combos", activeSectionLabel: "Combos" });
     expect(resolveActiveNav("/admin/combos/kinds", navSections).activeTo).toBe("/admin/combos/kinds");
