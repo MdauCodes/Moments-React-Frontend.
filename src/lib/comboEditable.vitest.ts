@@ -12,7 +12,7 @@ describe("lowest value helpers", () => {
   it("rounds the amount to add up to a whole shilling and says it in plain words", () => {
     expect(wholeShillings(649.2)).toBe(650);
     expect(wholeShillings(650)).toBe(650);
-    expect(addMoreText(649.2)).toBe("Add KES 650 more to keep your combo");
+    expect(addMoreText(649.2)).toBe("Add KSh 650 more to keep your combo");
   });
 
   it("merges lines with the same product, pack and combo item only", () => {
@@ -31,7 +31,7 @@ describe("lowest value helpers", () => {
     expect(chips).toHaveLength(3);
     expect(chips[0].choice.productId).toBe("b");
     expect(chips.map((c) => c.quantity)).toEqual([3, 2, 4]);
-    expect(chips[0].text).toBe("+ B x3, KES 150");
+    expect(chips[0].text).toBe("+ B x3, KSh 150");
     expect(quickAddChips(list, new Set(), 0)).toEqual([]);
   });
 

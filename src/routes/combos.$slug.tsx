@@ -16,10 +16,10 @@ import { lookParts, resolveLook } from "@/lib/comboLook";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi, ComboApiError } from "@/services/comboApi";
 import {
-  cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtKes, fmtPercent, noDiscountText, wantsAutoAdd,
+  cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtPercent, noDiscountText, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
-import { savingText } from "@/lib/comboSaving";
+import { savingText, ksh } from "@/lib/comboSaving";
 import { swapHeadline } from "@/lib/comboSwapRules";
 
 const ENDED_TEXT = "This combo has ended";
@@ -274,10 +274,10 @@ function ComboDetailPage() {
           <div className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
             {figures ? (
               <dl className="space-y-1.5 text-sm">
-              <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{fmtKes(figures.normalTotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{ksh(figures.normalTotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(figures.percent)} off</dd></div>
-              <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{fmtKes(figures.saving)}</dd></div>
-              <div className="flex justify-between gap-3 border-t border-border pt-2 font-display text-lg"><dt>Total</dt><dd>{fmtKes(figures.total)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{ksh(figures.saving)}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-border pt-2 font-display text-lg"><dt>Total</dt><dd>{ksh(figures.total)}</dd></div>
               </dl>
             ) : (
               <p className="text-sm font-semibold text-destructive" data-testid="combo-unavailable">{unavailable ?? "This combo cannot be bought right now."}</p>
@@ -323,7 +323,7 @@ function ComboDetailPage() {
             </Link>
           ) : (
             <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => add()} disabled={blocked || adding || pricing || !figures}
-              price={figures ? fmtKes(figures.total) : null} testId="fab-add-to-cart" tabbable={!summaryButtonOnScreen}>
+              price={figures ? ksh(figures.total) : null} testId="fab-add-to-cart" tabbable={!summaryButtonOnScreen}>
               {adding ? "Adding…" : "Add to cart"}
             </FabMain>
           )}

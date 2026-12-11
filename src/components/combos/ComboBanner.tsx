@@ -1,5 +1,5 @@
 import { NewPill } from "@/components/combos/NewPill";
-import { savingText } from "@/lib/comboSaving";
+import { savingText, ksh } from "@/lib/comboSaving";
 import { swapHeadline } from "@/lib/comboSwapRules";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useOptionalCart } from "@/contexts/CartContext";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { sizedImage } from "@/lib/cloudinaryImage";
-import { amountLine, endsText, fmtKes, fmtPercent, kesPlain, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
+import { amountLine, endsText, fmtPercent, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import {
   alignFor, autoTextColor, backgroundCss, backgroundStops, buttonTextOf, contrastRatio, ensureLookFonts, fontWeightFor, FONTS, luminance,
   resolveLook, sizePx, withAlpha, type ComboLook, type LookDevice,
@@ -137,7 +137,7 @@ function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: str
       <div className="flex flex-1 flex-col gap-0.5 p-2.5">
         <p className="line-clamp-2 break-words text-sm font-semibold leading-tight">{it.name}</p>
         {pack && <p className="text-xs text-[#5b6259]">{pack}</p>}
-        {it.unitPrice != null && <p className="mt-auto text-sm font-semibold" style={{ color: priceColor }}>{fmtKes(it.unitPrice)}</p>}
+        {it.unitPrice != null && <p className="mt-auto text-sm font-semibold" style={{ color: priceColor }}>{ksh(it.unitPrice)}</p>}
         {(it.replacementCount ?? 0) > 0 && (
           <span className="mt-1 w-fit rounded-full bg-[#e8f1ea] px-2 py-0.5 text-xs font-semibold text-[#1f6b45]">
             {it.replacementCount === 1 ? "1 other choice" : `${it.replacementCount} other choices`}
@@ -231,7 +231,7 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
       {c.editable && (
         <p className={`flex flex-wrap items-center gap-2 ${center ? "justify-center" : ""}`}>
           {(c.percent ?? 0) > 0 && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-percent">{fmtPercent(c.percent)} off</span>}
-          {c.fromValue != null && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-from-chip">From {kesPlain(c.fromValue)}</span>}
+          {c.fromValue != null && <span className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: t.chipBg, color: t.chipText }} data-testid="banner-from-chip">From {ksh(c.fromValue)}</span>}
         </p>
       )}
       {!c.editable && c.price != null && (c.saving ?? 0) > 0 && (
@@ -251,13 +251,13 @@ export function ComboBanner({ card: c, items, variant = "card", className = "", 
         <p className={`text-lg ${t.fromLook ? "font-bold" : "font-display font-semibold"}`}>Whole box</p>
         {c.editable && c.fromValue != null ? (
           <p className="mt-1" data-testid="banner-from">
-            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>From {kesPlain(c.fromValue)}</span>
+            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>From {ksh(c.fromValue)}</span>
           </p>
         ) : c.price != null ? (
           <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>{fmtKes(c.price)}</span>
+            <span className={`text-2xl font-bold ${t.fromLook ? "" : "font-display"}`} style={{ color: t.boxPrice }}>{ksh(c.price)}</span>
             {c.startingNormalTotal != null && c.startingNormalTotal > c.price && (
-              <span className="text-sm line-through opacity-80"><span className="sr-only">Normally </span>{fmtKes(c.startingNormalTotal)}</span>
+              <span className="text-sm line-through opacity-80"><span className="sr-only">Normally </span>{ksh(c.startingNormalTotal)}</span>
             )}
           </p>
         ) : inert ? null : (

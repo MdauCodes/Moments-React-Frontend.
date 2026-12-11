@@ -91,7 +91,7 @@ describe("editable combo page", () => {
     await ready();
     await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(false));
     expect(screen.getByTestId("value-bar").getAttribute("data-state")).toBe("ok");
-    expect(screen.getByTestId("value-ok").textContent).toContain("You save KES 1,050");
+    expect(screen.getByTestId("value-ok").textContent).toContain("You save KSh 1,050");
     fireEvent.click(screen.getByTestId("add-to-cart"));
     await waitFor(() => expect(cartState.value.addCombo).toHaveBeenCalledTimes(1));
     expect(cartState.value.addCombo).toHaveBeenCalledWith("feast", [
@@ -105,10 +105,10 @@ describe("editable combo page", () => {
     await ready();
     fireEvent.click(within(lineNamed("Sauce")).getByLabelText("Remove Sauce"));
     await waitFor(() => expect(screen.getByTestId("value-bar").getAttribute("data-state")).toBe("below"));
-    expect(screen.getByTestId("value-message").textContent).toBe("Add KES 4,000 more to keep your combo");
+    expect(screen.getByTestId("value-message").textContent).toBe("Add KSh 4,000 more to keep your combo");
     await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(true));
     expect((screen.getByTestId("add-to-cart-bar") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("edit-summary").textContent).toContain("waits for KES 10,000");
+    expect(screen.getByTestId("edit-summary").textContent).toContain("waits for KSh 10,000");
   });
 
   it("the plus button is greyed when the store says no more", async () => {
@@ -139,7 +139,7 @@ describe("editable combo page", () => {
     fireEvent.click(within(lineNamed("Sauce")).getByLabelText("Remove Sauce"));
     const bar = await screen.findByTestId("quick-add");
     const chips = within(bar).getAllByRole("button");
-    expect(chips.map((c) => c.textContent)).toEqual(["+ Sauce x80, KES 4,000", "+ Bagasse containers x32, KES 4,000"]);
+    expect(chips.map((c) => c.textContent)).toEqual(["+ Sauce x80, KSh 4,000", "+ Bagasse containers x32, KSh 4,000"]);
     fireEvent.click(chips[0]);
     await waitFor(() => expect(screen.getByTestId("value-bar").getAttribute("data-state")).toBe("ok"));
     expect(screen.queryByTestId("quick-add")).toBeNull();

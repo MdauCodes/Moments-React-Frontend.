@@ -1,8 +1,9 @@
+import { ksh } from "@/lib/comboSaving";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Share2 } from "lucide-react";
 import { ComboSheet } from "@/components/combos/ComboSheet";
 import { ComboPicture } from "@/components/combos/ComboPicture";
-import { comboShareUrl, fmtPercent, kesPlain, whatsappShareUrl, type ComboCard, type ComboItemPreview } from "@/lib/combos";
+import { comboShareUrl, fmtPercent, whatsappShareUrl, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 
 function isPhone(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px)").matches;
@@ -16,7 +17,7 @@ export function ComboShareButton({ card, items }: { card: ComboCard; items: Read
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const url = comboShareUrl(typeof window !== "undefined" ? window.location.origin : "", card.slug);
   const from = card.fromValue ?? card.startingNormalTotal ?? card.price ?? null;
-  const pct = card.percent && card.percent > 0 ? `${fmtPercent(card.percent)} off${from != null ? `, from ${kesPlain(from)}` : ""}` : from != null ? `From ${kesPlain(from)}` : "";
+  const pct = card.percent && card.percent > 0 ? `${fmtPercent(card.percent)} off${from != null ? `, from ${ksh(from)}` : ""}` : from != null ? `From ${ksh(from)}` : "";
 
   async function onShare() {
     if (isPhone() && typeof navigator !== "undefined" && typeof navigator.share === "function") {

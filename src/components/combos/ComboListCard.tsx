@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeftRight, MessageCircle, Truck } from "lucide-react";
-import { savingText } from "@/lib/comboSaving";
+import { savingText, ksh } from "@/lib/comboSaving";
 import { swapHeadline } from "@/lib/comboSwapRules";
 import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
@@ -9,7 +9,7 @@ import { qualifiesFreeDelivery, sizeLabel, whatsappAskHref } from "@/lib/comboFa
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { NewPill } from "@/components/combos/NewPill";
 import { ComboNamesLine } from "@/components/combos/ComboNamesLine";
-import { fmtKes, forKindText, type ComboCard } from "@/lib/combos";
+import { forKindText, type ComboCard } from "@/lib/combos";
 
 /** A combo in the Combos page: picture, tag, saving sticker, words, price, button. The price and button sit at the
  *  bottom, so cards side by side line up whatever their words; the picture never grows past its 4:3 box. */
@@ -52,9 +52,9 @@ export function ComboListCard({ card, siblings, className = "" }: { card: ComboC
         )}
         {c.price != null && (
           <p className="mt-auto flex items-baseline gap-2 pt-1" data-testid="combo-card-price">
-            <span className="font-display text-xl font-bold text-[#9b3a22]">{fmtKes(c.price)}</span>
+            <span className="font-display text-xl font-bold text-[#9b3a22]">{ksh(c.price)}</span>
             {c.startingNormalTotal != null && c.startingNormalTotal > c.price && (
-              <span className="text-sm text-muted-foreground line-through"><span className="sr-only">Normally </span>{fmtKes(c.startingNormalTotal)}</span>
+              <span className="text-sm text-muted-foreground line-through"><span className="sr-only">Normally </span>{ksh(c.startingNormalTotal)}</span>
             )}
             {saving && <span className="text-xs font-semibold text-[#9b3a22]" data-testid="card-saving">{saving}</span>}
           </p>

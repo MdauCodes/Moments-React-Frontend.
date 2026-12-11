@@ -1,3 +1,4 @@
+import { ksh } from "@/lib/comboSaving";
 import type { ComboLook } from "@/lib/comboLook";
 import type { AdminCombo, ComboVisibility, ProductStock, SlotStock, TryAnswer, VisibilityState } from "@/services/adminComboApi";
 
@@ -893,7 +894,7 @@ export function wholeShillings(n: number | null | undefined): number {
 
 /** "Add KES 650 more to keep your combo". */
 export function addMoreText(amountToAdd: number | null | undefined): string {
-  return `Add ${kesPlain(wholeShillings(amountToAdd))} more to keep your combo`;
+  return `Add ${ksh(wholeShillings(amountToAdd))} more to keep your combo`;
 }
 
 /** The line a customer works on: one product and pack under the combo item whose list holds it. */
@@ -960,7 +961,7 @@ export function quickAddChips(addable: ReadonlyArray<ItemChoice>, removedKeys: R
   return ordered.filter((c) => c.unitPrice > 0).slice(0, max).map((c) => {
     const quantity = Math.max(1, Math.ceil(gap / c.unitPrice));
     const price = quantity * c.unitPrice;
-    return { choice: c, quantity, price, text: `+ ${c.name} x${quantity}, ${kesPlain(price)}` };
+    return { choice: c, quantity, price, text: `+ ${c.name} x${quantity}, ${ksh(price)}` };
   });
 }
 

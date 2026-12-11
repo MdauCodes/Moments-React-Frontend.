@@ -1,8 +1,9 @@
+import { ksh } from "@/lib/comboSaving";
 import { NewPill } from "@/components/combos/NewPill";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { comboApi } from "@/services/comboApi";
-import { combosWithProduct, kesPlain, type ComboCard } from "@/lib/combos";
+import { combosWithProduct, type ComboCard } from "@/lib/combos";
 
 /** "Also in a combo": the live combos that hold this product, shown on its product page. Nothing at all when there are none. */
 export function AlsoInACombo({ productId, productSlug }: { productId: string; productSlug?: string | null }) {
@@ -25,8 +26,8 @@ export function AlsoInACombo({ productId, productSlug }: { productId: string; pr
             <NewPill since={c.newSince} className="self-start" />
             <p className="font-display text-lg font-semibold leading-tight">{c.name}</p>
             <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
-              {c.price != null && <span className="font-semibold">{kesPlain(c.price)}</span>}
-              {c.saving != null && c.saving > 0 && <span className="font-semibold text-[#9b3a22]">Save {kesPlain(c.saving).replace("KES", "Ksh")}</span>}
+              {c.price != null && <span className="font-semibold">{ksh(c.price)}</span>}
+              {c.saving != null && c.saving > 0 && <span className="font-semibold text-[#9b3a22]">Save {ksh(c.saving)}</span>}
             </p>
             <Link to={`/combos/${c.slug}`} className="mt-1 inline-flex items-center justify-center rounded-full bg-[#1f6b45] px-5 py-2.5 text-sm font-bold text-white hover:brightness-110">See the combo</Link>
           </li>

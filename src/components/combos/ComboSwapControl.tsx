@@ -1,6 +1,7 @@
+import { ksh } from "@/lib/comboSaving";
 import { useState } from "react";
 import { comboApi } from "@/services/comboApi";
-import { fmtKes, sameLine, type ComboSwap } from "@/lib/combos";
+import { sameLine, type ComboSwap } from "@/lib/combos";
 
 export interface SwapTarget {
   productId: string;
@@ -98,8 +99,8 @@ export function ComboSwapControl({ slug, comboItemId, current, original, highlig
                   {isCurrent && <span className="ml-1 text-xs text-muted-foreground">Chosen</span>}
                 </span>
                 <span className="shrink-0 text-right text-xs">
-                  <span className="block">{fmtKes(o.unitPrice)} {(o.packQuantity ?? 1) > 1 ? "a pack" : "each"}</span>
-                  {o.comboTotalToPay != null && <span className="block text-muted-foreground">Combo {fmtKes(o.comboTotalToPay)}</span>}
+                  <span className="block">{ksh(o.unitPrice)} {(o.packQuantity ?? 1) > 1 ? "a pack" : "each"}</span>
+                  {o.comboTotalToPay != null && <span className="block text-muted-foreground">Combo {ksh(o.comboTotalToPay)}</span>}
                 </span>
               </button>
             );
