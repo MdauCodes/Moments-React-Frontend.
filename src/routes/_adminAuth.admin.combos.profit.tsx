@@ -61,6 +61,30 @@ function LinesTable({ c }: { c: ProfitCombo }) {
   );
 }
 
+/** Phone: each product as a small card, so nothing is wider than the screen. */
+function LinesCards({ c }: { c: ProfitCombo }) {
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      {c.lines.map((l, i) => (
+        <div key={`${l.productId}-${i}`} data-testid={`line-${c.comboId}-${i}`} style={{ borderTop: "1px solid #e5e7eb", paddingTop: 6, minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: 13, overflowWrap: "anywhere" }}>
+            {l.quantity} x {l.productName}{l.packName ? ` (${l.packName})` : ""}
+          </div>
+          {l.noDiscountReason ? <div style={{ fontSize: 11 }}>{l.noDiscountReason}</div> : null}
+          <dl style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, fontSize: 12, margin: 0 }}>
+            <dt>Cost</dt><dd>{l.costMissing ? "cost missing" : money(l.cost)}</dd>
+            <dt>Selling</dt><dd>{money(l.sellingTotal)}</dd>
+            <dt>Discount</dt><dd>{money(l.discount)}</dd>
+            <dt>Price paid</dt><dd>{money(l.pricePaid)}</dd>
+            <dt>Margin</dt><dd>{money(l.marginKsh)} ({percent(l.marginPercent)})</dd>
+          </dl>
+          <LightDot light={l.light} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function EditCell({ c, onEdit }: { c: ProfitCombo; onEdit: (c: ProfitCombo) => void }) {
   if (!c.discountEditable) return <span style={{ fontSize: 12 }}>Edit in the combo editor</span>;
   return <button type="button" className="admin-btn admin-btn-ghost" onClick={() => onEdit(c)}>Edit discount</button>;
@@ -177,7 +201,7 @@ function ComboPage() {
 
         {data && data.openAlerts > 0 && (
           <section className="admin-panel" role="alert" style={{ padding: 16, borderColor: "#f59e0b" }}>
-            <strong>{data.openAlerts} combo profit {data.openAlerts === 1 ? "alert" : "alerts"} need a look</strong>
+            <strong>{data.openAlerts === 1 ? "1 combo profit alert needs a look" : `${data.openAlerts} combo profit alerts need a look`}</strong>
             <ul style={{ marginTop: 8, display: "grid", gap: 6 }}>
               {alerts.map((a) => (
                 <li key={a.id} style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
@@ -198,7 +222,7 @@ function ComboPage() {
               const f = figsOf(c, afterHidden);
               const isOpen = open.has(c.comboId);
               return (
-                <div key={c.comboId} className="admin-panel" style={{ padding: 12 }} data-testid={`combo-card-${c.comboId}`}>
+                <div key={c.comboId} className="admin-panel" style={{ padding: 12, minWidth: 0, overflowWrap: "anywhere" }} data-testid={`combo-card-${c.comboId}`}>
                   <button type="button" aria-expanded={isOpen} onClick={() => toggle(c.comboId)} style={{ textAlign: "left", width: "100%", fontWeight: 600 }}>
                     {c.name}{c.familyName ? ` (${c.familyName})` : ""}
                   </button>
@@ -213,7 +237,7 @@ function ComboPage() {
                   </dl>
                   <LightDot light={f.light} /> <CostMissing c={c} />
                   <div style={{ marginTop: 6 }}><EditCell c={c} onEdit={setEditing} /></div>
-                  {isOpen && <div style={{ marginTop: 8 }}><LinesTable c={c} /></div>}
+                  {isOpen && <div style={{ marginTop: 8 }}><LinesCards c={c} /></div>}
                 </div>
               );
             })}

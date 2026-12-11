@@ -23,7 +23,7 @@ export function ComboProfitAlertsBanner() {
   return (
     <div role="status" className="admin-panel" style={{ padding: 12, borderColor: "#f59e0b", display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
       <span style={{ fontSize: 13 }}>
-        {alerts.length} combo profit {alerts.length === 1 ? "alert" : "alerts"} need a look: {names}.
+        {alerts.length === 1 ? "1 combo profit alert needs a look" : `${alerts.length} combo profit alerts need a look`}: {names}.
       </span>
       <Link to="/admin/combos/profit" style={{ fontSize: 13, fontWeight: 600 }}>Open combo profit</Link>
     </div>
