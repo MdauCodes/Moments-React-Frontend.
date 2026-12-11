@@ -20,7 +20,7 @@ export function useOnScreen<T extends HTMLElement>(): { ref: (el: T | null) => v
  * They sit above the phone's bottom bar and above the chat button, and step aside while `hide` is true (the page's
  * own Add to cart button is on screen), so a button is never shown twice.
  */
-export function ComboFab({ hide: hideAsked, children, testId = "combo-fab" }: { hide: boolean; children: ReactNode; testId?: string }) {
+export function ComboFab({ hide: hideAsked, hideOnLg = false, children, testId = "combo-fab" }: { hide: boolean; hideOnLg?: boolean; children: ReactNode; testId?: string }) {
   // They also step aside once the site footer comes up, so they never sit on its links at the end of the page.
   const footerOnScreen = useFooterOnScreen();
   const hide = hideAsked || footerOnScreen;
@@ -33,7 +33,7 @@ export function ComboFab({ hide: hideAsked, children, testId = "combo-fab" }: { 
   }, [hideAsked]);
   return (
     <div
-      className={`fixed right-4 z-40 flex flex-col items-end gap-3 transition-all duration-200 motion-reduce:transition-none sm:right-6 ${hide ? "pointer-events-none translate-y-4 opacity-0 motion-reduce:translate-y-0" : "opacity-100"}`}
+      className={`fixed right-4 z-40 flex flex-col items-end gap-3 transition-all duration-200 motion-reduce:transition-none sm:right-6 ${hide ? "pointer-events-none translate-y-4 opacity-0 motion-reduce:translate-y-0" : "opacity-100"} ${hideOnLg ? "lg:pointer-events-none lg:translate-y-4 lg:opacity-0" : ""}`}
       style={{ bottom: "calc(var(--bottom-nav-height, 0px) + 80px)" }}
       aria-hidden={hide || undefined}
       data-testid={testId}

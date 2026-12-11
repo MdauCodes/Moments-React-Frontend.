@@ -59,6 +59,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const lowest = c.lowestValue ?? 0;
   // The floating buttons step aside while the summary's own Add to cart button is on screen.
   const { ref: summaryButtonRef, onScreen: summaryButtonOnScreen } = useOnScreen<HTMLDivElement>();
+  const { ref: summaryCardRef, onScreen: summaryCardOnScreen } = useOnScreen<HTMLDivElement>();
 
   const allChoices = useMemo(() => detail.items.flatMap((i) => (i.choices ?? []).map((ch) => ({ ...ch, comboItemId: i.comboItemId }))), [detail]);
   const choices = useMemo(() => choicesOf(detail.items), [detail]);
@@ -217,7 +218,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   );
 
   return (
-    <div className="pb-24" data-testid="editable-combo">
+    <div className="pb-44 lg:pb-24" data-testid="editable-combo">
       <h2 className="font-display text-lg">Your combo <span className="text-sm font-normal text-muted-foreground">(change anything you like)</span></h2>
       <p className="text-sm text-muted-foreground">Use the plus and minus buttons, remove a product, or add another from this combo's list.</p>
 
@@ -262,7 +263,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         + Add a product
       </button>
 
-      <div className="mt-5 rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" data-testid="edit-summary">
+      <div ref={summaryCardRef} className="mt-5 rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" data-testid="edit-summary">
         <dl className="space-y-1.5 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Combo value</dt><dd>{ksh(value)}</dd></div>
           <div className="flex justify-between">
@@ -279,7 +280,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
       </div>
 
-      <ComboFab hide={summaryButtonOnScreen || sheet} testId="sticky-bar">
+      <ComboFab hide={summaryButtonOnScreen || sheet} hideOnLg={summaryCardOnScreen} testId="sticky-bar">
         <FabSmall icon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => setSheet(true)} testId="fab-add-product" tabbable={!summaryButtonOnScreen}>Add a product</FabSmall>
         {added && !(cartId && group) ? (
           <Link to="/cart" className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground shadow-xl shadow-black/25" data-testid="fab-view-cart">

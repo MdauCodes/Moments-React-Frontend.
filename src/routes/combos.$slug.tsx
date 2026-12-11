@@ -74,6 +74,7 @@ function ComboDetailPage() {
   const autoRan = useRef(false);
   // The floating buttons step aside while the summary's own Add to cart button is on screen.
   const { ref: summaryButtonRef, onScreen: summaryButtonOnScreen } = useOnScreen<HTMLButtonElement>();
+  const { ref: summaryCardRef, onScreen: summaryCardOnScreen } = useOnScreen<HTMLDivElement>();
 
   useEffect(() => {
     let cancelled = false;
@@ -253,7 +254,7 @@ function ComboDetailPage() {
           <EditableCombo key={`${slug}:${cartParam(search) ?? ""}`} detail={detail} slug={slug} cartId={cartParam(search)} />
         </section>
       ) : (
-      <section className="mx-auto grid max-w-6xl gap-6 px-5 pb-10 lg:grid-cols-5 lg:gap-8 lg:px-8">
+      <section className="mx-auto grid max-w-6xl gap-6 px-5 pb-48 lg:pb-10 lg:grid-cols-5 lg:gap-8 lg:px-8">
         <div className="order-2 min-w-0 lg:order-1 lg:col-span-3">
           {detail.description && <p className="text-sm text-muted-foreground">{detail.description}</p>}
           {leftOut && <p className="mt-2 text-sm text-amber-900" data-testid="left-out">{leftOut}</p>}
@@ -272,7 +273,7 @@ function ComboDetailPage() {
         </div>
 
         <div className="order-1 min-w-0 lg:order-2 lg:col-span-2">
-          <div className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
+          <div ref={summaryCardRef} className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
             {figures ? (
               <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{ksh(figures.normalTotal)}</dd></div>
@@ -311,7 +312,7 @@ function ComboDetailPage() {
       </section>
       )}
       {!c.editable && (
-        <ComboFab hide={summaryButtonOnScreen}>
+        <ComboFab hide={summaryButtonOnScreen} hideOnLg={summaryCardOnScreen}>
           {anySwap && (
             <FabSmall icon={<ArrowLeftRight className="h-4 w-4" aria-hidden="true" />} testId="fab-swap" tabbable={!summaryButtonOnScreen}
               onClick={() => document.getElementById("your-combo")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
