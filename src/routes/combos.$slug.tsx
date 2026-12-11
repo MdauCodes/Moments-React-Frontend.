@@ -13,6 +13,7 @@ import { RelatedProducts } from "@/components/combos/RelatedProducts";
 import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
 import { ArrowLeftRight, ShoppingCart } from "lucide-react";
 import { lookParts, resolveLook } from "@/lib/comboLook";
+import { shouldAutoAdd } from "@/lib/comboAddLink";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi, ComboApiError } from "@/services/comboApi";
 import {
@@ -130,7 +131,7 @@ function ComboDetailPage() {
     }
   }
 
-  async function add(fromLink = false) {
+  async function add(toCart = false) {
     if (!detail) return;
     setAdding(true);
     const out = await addCombo(slug, linesOf(slots));
@@ -138,19 +139,19 @@ function ComboDetailPage() {
     if (out.ok) {
       setAdded(true);
       if (out.note) toast.warning(out.note); else toast.success(`${detail.combo.name} is in your cart.`);
-      if (fromLink) navigate(`/combos/${slug}`, { replace: true });
+      if (toCart) navigate("/cart");
     } else {
       toast.error(out.message ?? "Could not add this combo.");
     }
   }
 
-  // ?add=1 (message links): put it in the cart on open, guests included, unless a product needs a swap first.
+  // ?add=1 (email links): add the combo as the page shows it, then go to the cart. Runs once; the param is dropped first so Back or reload never adds again.
   useEffect(() => {
-    if (!detail || autoRan.current || !wantsAutoAdd(search)) return;
+    if (autoRan.current || !detail || !wantsAutoAdd(search)) return;
     autoRan.current = true;
-    if (slots.some((s) => !s.inStock)) {
-      toast.message("Please choose a replacement for the product that is out of stock, then add the combo.");
-      navigate(`/combos/${slug}`, { replace: true });
+    navigate(`/combos/${slug}`, { replace: true });
+    if (!shouldAutoAdd(search, { loaded: true, blocked })) {
+      toast.error(unavailable ?? (slots.some((s) => !s.packSold) ? "A pack in this combo is no longer sold." : "A product is out of stock. Swap it to add this combo."));
       return;
     }
     void add(true);
