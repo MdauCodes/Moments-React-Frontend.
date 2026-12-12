@@ -2709,6 +2709,12 @@ function CheckoutModal() {
                             <span className="text-foreground/90">Combo: {g.name}</span>
                             {g.result && <span className="tabular-nums">{fmt(g.result.totalToPay)}</span>}
                           </div>
+                          {g.result && g.result.saving > 0 && (
+                            <div className="flex justify-between gap-3 text-xs font-semibold text-accent" data-testid="summary-combo-saving">
+                              <span>You save</span>
+                              <span className="tabular-nums">{fmt(g.result.saving)}</span>
+                            </div>
+                          )}
                           <ul className="mt-0.5 space-y-0.5 pl-3 text-xs text-muted-foreground">
                             {g.lines.map((l) => (
                               <li key={l.id}>
