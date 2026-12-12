@@ -930,7 +930,8 @@ export function mergeLines<T extends LineInput>(lines: T[]): T[] {
 }
 
 export function toLineInputs(lines: ReadonlyArray<LineInput>): LineInput[] {
-  return lines.map((l) => ({ comboItemId: l.comboItemId ?? null, productId: l.productId, packQuantity: l.packQuantity ?? 1, quantity: l.quantity }));
+  // "" means no combo item (a shop product added to an editable combo): sent as null
+  return lines.map((l) => ({ comboItemId: l.comboItemId || null, productId: l.productId, packQuantity: l.packQuantity ?? 1, quantity: l.quantity }));
 }
 
 /** A choice with the combo item it belongs to. */

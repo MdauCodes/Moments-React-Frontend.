@@ -6,6 +6,8 @@ import { Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
 import { ComboSheet } from "@/components/combos/ComboSheet";
+import { ShopProductPicker } from "@/components/combos/ShopProductPicker";
+import type { Product } from "@/data/products";
 import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
 import { ComboProductsTable, type ProductRow, type SwapPicked } from "@/components/combos/ComboProductsTable";
 import { lowestQuantity } from "@/lib/comboSwapRules";
@@ -178,6 +180,15 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     setLines((p) => mergeLines([...(p ?? []), lineFromChoice(ch, quantity)]));
     setLastRemoved(null);
   };
+  // any shop product (owner, 12 Dec 2026): a line with no combo item; the store checks it and the profit floor
+  const addShopProduct = (p: Product) => {
+    setLines((prev) => mergeLines([...(prev ?? []), {
+      comboItemId: "", productId: p.id, packQuantity: 1, quantity: 1, name: p.name, packName: null,
+      unitPrice: p.basePrice ?? null, imageUrl: p.image || null,
+    }]));
+    setLastRemoved(null);
+    toast.success(`${p.name} added to your combo`);
+  };
 
   const belowLowest = answer?.belowLowest === true;
   const value = result?.normalTotal ?? c.startingNormalTotal ?? 0;
@@ -295,9 +306,9 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
       </ComboFab>
 
       {sheet && (
-        <ComboSheet title="Add to your combo" subtitle="Pick from this combo's own products and replacements." onClose={() => setSheet(false)}>
+        <ComboSheet title="Add to your combo" subtitle="Pick from this combo's products, or search the whole shop." onClose={() => setSheet(false)}>
           {belowLowest && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">Combo value {ksh(value)}. Add {ksh(gap)} or more.</p>}
-          {addable.length === 0 && <p className="text-sm text-muted-foreground">Everything from this combo's list is already in your combo.</p>}
+
           {([["In this combo", addable.filter((a) => a.primary)], ["Replacements you can use", addable.filter((a) => !a.primary)]] as const).map(([title, list]) => list.length > 0 && (
             <div key={title} className="mb-4" data-testid={`sheet-${title === "In this combo" ? "inside" : "replacements"}`}>
               <h3 className="text-sm font-semibold text-muted-foreground">{title}</h3>
@@ -317,7 +328,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
               </ul>
             </div>
           ))}
-          <button type="button" onClick={() => setSheet(false)} className="mt-2 w-full rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">Done, back to my combo</button>
+          <ShopProductPicker onAdd={addShopProduct} inCombo={new Set(lines.map((l) => l.productId))} />
+          <button type="button" onClick={() => setSheet(false)} className="mt-3 w-full rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">Done, back to my combo</button>
         </ComboSheet>
       )}
     </div>
