@@ -1,3 +1,4 @@
+import { isChristmasSeason } from "@/lib/season";
 import { ksh } from "@/lib/comboSaving";
 import type { ComboLook } from "@/lib/comboLook";
 import type { AdminCombo, ComboVisibility, ProductStock, SlotStock, TryAnswer, VisibilityState } from "@/services/adminComboApi";
@@ -279,7 +280,12 @@ export function filterBySize(cards: ComboCard[], size: ComboSize | "ALL"): Combo
   return size === "ALL" ? cards : cards.filter((c) => c.size === size);
 }
 
-/** Kinds of business in alphabetical order ("Other" last); inside a kind: small, medium, big, then name. */
+/** True for a Christmas kind of business while it is the Christmas season. */
+export function xmasKindNow(kind: string | null | undefined, now: Date = new Date()): boolean {
+  return !!kind && /christmas|x-?mas|festive/i.test(kind) && isChristmasSeason(now);
+}
+
+/** Kinds of business: Christmas first in season, then alphabetical ("Other" last); inside a kind: small, medium, big, then name. */
 export function groupByKind(cards: ComboCard[]): KindGroup[] {
   const byKind = new Map<string, ComboCard[]>();
   for (const c of cards) {
@@ -295,6 +301,9 @@ export function groupByKind(cards: ComboCard[]): KindGroup[] {
       cards: [...list].sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name)),
     }))
     .sort((a, b) => {
+      // Christmas kinds first in season (owner, 12 Dec 2026)
+      const xa = xmasKindNow(a.kind), xb = xmasKindNow(b.kind);
+      if (xa !== xb) return xa ? -1 : 1;
       if (a.kind === OTHER_KIND) return 1;
       if (b.kind === OTHER_KIND) return -1;
       return a.kind.localeCompare(b.kind);

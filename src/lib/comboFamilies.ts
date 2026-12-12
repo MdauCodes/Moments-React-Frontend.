@@ -1,4 +1,5 @@
 import { COMBO_SIZES, type ComboCard, type ComboSize } from "@/lib/combos";
+import { isChristmasSeason } from "@/lib/season";
 
 // Combos come in families of up to 3 sizes. The store has no family field today, so a family is found by
 // (1) an explicit familyId/family on the card when the store sends one, else (2) the same kind of business and
@@ -49,8 +50,24 @@ export function defaultMember(f: ComboFamily): ComboCard {
   return f.members.find((m) => m.size === "MEDIUM") ?? f.members[Math.floor(f.members.length / 2)];
 }
 
-/** One entry per family, in the order the first member appears. Combos with no family stay single. */
-export function groupFamilies(cards: ComboCard[]): ComboFamily[] {
+/** A Christmas combo: its kind of business says Christmas, or its name has a Christmas size word. */
+export function isChristmasCombo(c: Pick<ComboCard, "name" | "kind">): boolean {
+  if (c.kind && /christmas|x-?mas|festive/i.test(c.kind)) return true;
+  return CHRISTMAS_WORDS.some(([re]) => re.test(c.name));
+}
+
+/** In the Christmas season, Christmas first (owner, 12 Dec 2026); the order is otherwise kept. */
+export function christmasFirst<T>(list: T[], isXmas: (t: T) => boolean, now: Date = new Date()): T[] {
+  if (!isChristmasSeason(now)) return list;
+  return [...list.filter(isXmas), ...list.filter((t) => !isXmas(t))];
+}
+
+/** One entry per family, in the order the first member appears; Christmas families first in season. */
+export function groupFamilies(cards: ComboCard[], now: Date = new Date()): ComboFamily[] {
+  return christmasFirst(groupFamiliesInOrder(cards), (f) => f.members.some(isChristmasCombo), now);
+}
+
+function groupFamiliesInOrder(cards: ComboCard[]): ComboFamily[] {
   const buckets = new Map<string, ComboCard[]>();
   for (const c of cards) {
     const k = familyKey(c);

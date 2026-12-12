@@ -12,7 +12,7 @@ import { useEnquiry } from "@/contexts/EnquiryContext";
 import { comboApi } from "@/services/comboApi";
 import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
 import { defaultMember, groupFamilies, qualifiesFreeDelivery, sizeLabel, whatsappAskHref, type ComboFamily } from "@/lib/comboFamilies";
-import { CARD_PRODUCT_NAMES, firstFew, type ComboCard } from "@/lib/combos";
+import { CARD_PRODUCT_NAMES, firstFew, xmasKindNow, type ComboCard } from "@/lib/combos";
 import { bannerHeadline, featuredBadge, featuredLine, homeMatches, kindOf, ksh } from "@/lib/homeCombos";
 
 function chipClass(on: boolean) {
@@ -104,7 +104,11 @@ export function HomeCombos() {
   const kinds = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of searched) m.set(kindOf(c), (m.get(kindOf(c)) ?? 0) + 1);
-    return [...m.entries()].sort((a, b) => (a[0] === "Other" ? 1 : b[0] === "Other" ? -1 : a[0].localeCompare(b[0])));
+    return [...m.entries()].sort((a, b) => {
+      const xa = xmasKindNow(a[0]), xb = xmasKindNow(b[0]);
+      if (xa !== xb) return xa ? -1 : 1;
+      return a[0] === "Other" ? 1 : b[0] === "Other" ? -1 : a[0].localeCompare(b[0]);
+    });
   }, [searched]);
   const kindNow = kinds.some(([k]) => k === kind) ? kind : "ALL";
   const shown = useMemo(() => searched.filter((c) => kindNow === "ALL" || kindOf(c) === kindNow), [searched, kindNow]);
