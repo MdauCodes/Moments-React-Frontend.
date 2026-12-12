@@ -1,12 +1,42 @@
 import { useEffect, useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ApiError } from "@/services/adminApi";
-import { adminProfitApi, type DiscountPreview, type ProfitChange, type ProfitCombo } from "@/services/adminProfitApi";
+import {
+  adminProfitApi,
+  type DiscountPreview,
+  type ProfitChange,
+  type ProfitCombo,
+} from "@/services/adminProfitApi";
 import { savingText } from "@/lib/comboSaving";
 import {
-  confirmSentence, describeChange, fmtKshPlain, fmtPct, fmtPct1, kshToPercent, kshToShare, lightFor,
-  marginAfterPercent, marginBeforeDiscount, percentToKsh, shareToKsh,
+  confirmSentence,
+  describeChange,
+  fmtKshPlain,
+  fmtPct,
+  fmtPct1,
+  kshToPercent,
+  kshToShare,
+  lightFor,
+  marginAfterPercent,
+  marginBeforeDiscount,
+  percentToKsh,
+  shareToKsh,
 } from "@/lib/comboProfit";
 import { LightDot } from "./LightDot";
 
@@ -19,7 +49,8 @@ interface Props {
   onChanged: () => void;
 }
 
-const parse = (s: string): number | null => (s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
+const parse = (s: string): number | null =>
+  s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s);
 
 export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, onChanged }: Props) {
   const D = combo.discountableTotal;
@@ -29,7 +60,10 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
 
   const [pct, setPct] = useState(String(combo.percentOff));
   const [ksh, setKsh] = useState(String(startKsh));
-  const [share, setShare] = useState(() => { const s = kshToShare(startKsh, base); return s == null ? "" : String(s); });
+  const [share, setShare] = useState(() => {
+    const s = kshToShare(startKsh, base);
+    return s == null ? "" : String(s);
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<DiscountPreview | null>(null);
@@ -37,8 +71,17 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
 
   useEffect(() => {
     let live = true;
-    adminProfitApi.changes(combo.comboId).then((c) => { if (live) setChanges(c); }).catch(() => { if (live) setChanges([]); });
-    return () => { live = false; };
+    adminProfitApi
+      .changes(combo.comboId)
+      .then((c) => {
+        if (live) setChanges(c);
+      })
+      .catch(() => {
+        if (live) setChanges([]);
+      });
+    return () => {
+      live = false;
+    };
   }, [combo.comboId]);
 
   const setFromPercent = (p: number) => {
@@ -47,7 +90,11 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
     const s = kshToShare(k, base);
     setShare(s == null ? "" : String(s));
   };
-  const onPct = (v: string) => { setPct(v); const n = parse(v); if (n != null) setFromPercent(n); };
+  const onPct = (v: string) => {
+    setPct(v);
+    const n = parse(v);
+    if (n != null) setFromPercent(n);
+  };
   const onKsh = (v: string) => {
     setKsh(v);
     const n = parse(v);
@@ -70,31 +117,55 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
   const cap = combo.maxPercentForFloor;
   const reason = useMemo(() => {
     if (p == null || p < 0) return "Type a percent of zero or more.";
-    if (p > largestPercent) return `Too high. The most any combo can give is ${fmtPct(largestPercent)}%.`;
-    if (cap != null && p > cap) return `Too high. This would take the margin under the profit floor. Most allowed: ${fmtPct(cap)}%.`;
+    if (p > largestPercent)
+      return `Too high. The most any combo can give is ${fmtPct(largestPercent)}%.`;
+    if (cap != null && p > cap)
+      return `Too high. We would keep less than the lowest profit we accept. Most allowed: ${fmtPct(cap)}%.`;
+    if (base != null) {
+      const halfKsh = Math.floor(base / 2);
+      const wantKsh = percentToKsh(D, p);
+      if (base <= 0 && p > 0)
+        return "No saving possible: we earn nothing on these products at normal prices.";
+      if (wantKsh > halfKsh)
+        return `Too high. A saving may be at most half of what we earn on this combo (KSh ${halfKsh.toLocaleString("en-KE")}), about ${fmtPct(kshToPercent(D, halfKsh))}%.`;
+    }
     return null;
-  }, [p, largestPercent, cap]);
+  }, [p, largestPercent, cap, base, D]);
   const unchanged = p != null && Math.abs(p - combo.percentOff) < 0.005;
 
-  const left = p == null ? null : marginAfterPercent({ sellingTotal: combo.sellingTotal, discountableTotal: D, coupons, cost: combo.cost }, p);
+  const left =
+    p == null
+      ? null
+      : marginAfterPercent(
+          { sellingTotal: combo.sellingTotal, discountableTotal: D, coupons, cost: combo.cost },
+          p,
+        );
   const light = lightFor(left, floorPercent);
   const discKsh = p == null ? 0 : percentToKsh(D, p);
-  const customers = p == null ? null : savingText({ price: combo.sellingTotal - discKsh, saving: discKsh, percent: p });
+  const customers =
+    p == null
+      ? null
+      : savingText({ price: combo.sellingTotal - discKsh, saving: discKsh, percent: p });
 
   async function save() {
     if (p == null || reason) return;
-    setBusy(true); setError(null);
+    setBusy(true);
+    setError(null);
     try {
       const pv = await adminProfitApi.previewDiscount(combo.comboId, p);
-      if (pv.allowed) setPreview(pv); else setError(pv.reason ?? "The store does not allow this discount.");
+      if (pv.allowed) setPreview(pv);
+      else setError(pv.reason ?? "The store does not allow this discount.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not check the new discount");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function confirm() {
     if (!preview) return;
-    setBusy(true); setError(null);
+    setBusy(true);
+    setError(null);
     try {
       await adminProfitApi.saveDiscount(combo.comboId, preview.after.percentOff, combo.version);
       setPreview(null);
@@ -103,56 +174,134 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
     } catch (e) {
       setPreview(null);
       if (e instanceof ApiError && e.status === 409) {
-        setError("Someone else changed this combo while you were looking. The screen has been reloaded, please check and try again.");
+        setError(
+          "Someone else changed this combo while you were looking. The screen has been reloaded, please check and try again.",
+        );
         onChanged();
       } else {
         setError(e instanceof Error ? e.message : "Could not save the discount");
       }
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <>
-      <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <Dialog
+        open
+        onOpenChange={(o) => {
+          if (!o) onClose();
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit discount: {combo.name}</DialogTitle>
             <DialogDescription>Change any one box and the other two follow.</DialogDescription>
           </DialogHeader>
 
-          <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))" }}>
-            <label style={{ fontSize: 13 }}>% of price
-              <input className="admin-input" type="number" min={0} step="0.01" value={pct} onChange={(e) => onPct(e.target.value)} />
+          <div
+            style={{
+              display: "grid",
+              gap: 10,
+              gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+            }}
+          >
+            <label style={{ fontSize: 13 }}>
+              % of price
+              <input
+                className="admin-input"
+                type="number"
+                min={0}
+                step="0.01"
+                value={pct}
+                onChange={(e) => onPct(e.target.value)}
+              />
             </label>
-            <label style={{ fontSize: 13 }}>KSh
-              <input className="admin-input" type="number" min={0} step="1" value={ksh} onChange={(e) => onKsh(e.target.value)} />
+            <label style={{ fontSize: 13 }}>
+              KSh
+              <input
+                className="admin-input"
+                type="number"
+                min={0}
+                step="1"
+                value={ksh}
+                onChange={(e) => onKsh(e.target.value)}
+              />
             </label>
-            <label style={{ fontSize: 13 }}>% of my margin
-              <input className="admin-input" type="number" min={0} step="0.01" value={share} disabled={base == null || !(base > 0)} onChange={(e) => onShare(e.target.value)} />
+            <label style={{ fontSize: 13 }}>
+              % of what we earn
+              <input
+                className="admin-input"
+                type="number"
+                min={0}
+                step="0.01"
+                value={share}
+                disabled={base == null || !(base > 0)}
+                onChange={(e) => onShare(e.target.value)}
+              />
             </label>
           </div>
 
           <div style={{ fontSize: 13, display: "grid", gap: 4 }}>
-            <div>Margin left: <strong>{left == null ? "not known (cost missing)" : `${fmtPct1(left)}%`}</strong> <LightDot light={light} /></div>
-            <div>{cap != null ? `Most allowed: ${fmtPct(cap)}%` : floorPercent == null ? "No profit floor yet, so no limit from it." : "Most allowed: not known (cost missing)."}</div>
+            <div>
+              We keep after this saving:{" "}
+              <strong>{left == null ? "not known (cost missing)" : `${fmtPct1(left)}%`}</strong>{" "}
+              <LightDot light={light} />
+            </div>
+            <div>
+              {cap != null
+                ? `Most allowed: ${fmtPct(cap)}%`
+                : floorPercent == null
+                  ? "No profit floor yet, so no limit from it."
+                  : "Most allowed: not known (cost missing)."}
+            </div>
             <div>The most any combo can give: {fmtPct(largestPercent)}%</div>
-            <div>Customers see: <strong>{customers ?? "no saving"}</strong></div>
+            <div>
+              Customers see: <strong>{customers ?? "no saving"}</strong>
+            </div>
           </div>
 
-          {reason && <p role="alert" style={{ color: "#b91c1c", fontSize: 13 }}>{reason}</p>}
-          {error && <p role="alert" style={{ color: "#b91c1c", fontSize: 13 }}>{error}</p>}
+          {reason && (
+            <p role="alert" style={{ color: "#b91c1c", fontSize: 13 }}>
+              {reason}
+            </p>
+          )}
+          {error && (
+            <p role="alert" style={{ color: "#b91c1c", fontSize: 13 }}>
+              {error}
+            </p>
+          )}
 
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-            <button type="button" className="admin-btn admin-btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="button" className="admin-btn admin-btn-primary" disabled={busy || !!reason || unchanged} onClick={() => void save()}>Save</button>
+            <button type="button" className="admin-btn admin-btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="admin-btn admin-btn-primary"
+              disabled={busy || !!reason || unchanged}
+              onClick={() => void save()}
+            >
+              Save
+            </button>
           </div>
 
           <div>
-            <h4 style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>Changes to this combo</h4>
-            {changes == null ? <p style={{ fontSize: 12 }}>Loading.</p> : changes.length === 0 ? <p style={{ fontSize: 12 }}>No changes yet.</p> : (
+            <h4 style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>
+              Changes to this combo
+            </h4>
+            {changes == null ? (
+              <p style={{ fontSize: 12 }}>Loading.</p>
+            ) : changes.length === 0 ? (
+              <p style={{ fontSize: 12 }}>No changes yet.</p>
+            ) : (
               <ul style={{ fontSize: 12, display: "grid", gap: 4 }}>
                 {changes.map((c) => (
-                  <li key={c.id}>{new Date(c.at).toLocaleString()} by {c.actorName ?? "the system"}. {describeChange(c.what, c.before, c.after)}</li>
+                  <li key={c.id}>
+                    {new Date(c.at).toLocaleString()} by {c.actorName ?? "the system"}.{" "}
+                    {describeChange(c.what, c.before, c.after)}
+                  </li>
                 ))}
               </ul>
             )}
@@ -160,7 +309,12 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!preview} onOpenChange={(o) => { if (!o) setPreview(null); }}>
+      <AlertDialog
+        open={!!preview}
+        onOpenChange={(o) => {
+          if (!o) setPreview(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Confirm the new discount</AlertDialogTitle>
@@ -170,20 +324,37 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
           </AlertDialogHeader>
           {preview && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
-              {([["Now", preview.before], ["After", preview.after]] as const).map(([title, f]) => (
+              {(
+                [
+                  ["Now", preview.before],
+                  ["After", preview.after],
+                ] as const
+              ).map(([title, f]) => (
                 <div key={title} className="admin-panel" style={{ padding: 10 }}>
                   <strong>{title}</strong>
-                  <div>Discount: {fmtPct(f.percentOff)}% ({fmtKshPlain(f.discount)})</div>
+                  <div>
+                    Discount: {fmtPct(f.percentOff)}% ({fmtKshPlain(f.discount)})
+                  </div>
                   <div>Price paid: {fmtKshPlain(f.pricePaid)}</div>
                   <div>Margin: {f.marginKsh == null ? "not known" : fmtKshPlain(f.marginKsh)}</div>
-                  <div>Margin left: {f.marginPercent == null ? "not known" : `${fmtPct1(f.marginPercent)}%`}</div>
+                  <div>
+                    Margin left:{" "}
+                    {f.marginPercent == null ? "not known" : `${fmtPct1(f.marginPercent)}%`}
+                  </div>
                 </div>
               ))}
             </div>
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>Go back</AlertDialogCancel>
-            <AlertDialogAction onClick={(e) => { e.preventDefault(); void confirm(); }}>Confirm</AlertDialogAction>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void confirm();
+              }}
+            >
+              Confirm
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

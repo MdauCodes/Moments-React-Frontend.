@@ -24,7 +24,11 @@ export function kshToPercent(discountableTotal: number, ksh: number): number {
 }
 
 /** The margin before any discount: sellingTotal - coupons - cost. Null when cost is missing. */
-export function marginBeforeDiscount(sellingTotal: number, coupons: number, cost: number | null): number | null {
+export function marginBeforeDiscount(
+  sellingTotal: number,
+  coupons: number,
+  cost: number | null,
+): number | null {
   if (cost == null) return null;
   return sellingTotal - coupons - cost;
 }
@@ -41,7 +45,11 @@ export function shareToKsh(share: number, baseMargin: number | null): number | n
   return roundKsh((share / 100) * baseMargin);
 }
 
-export function shareToPercent(discountableTotal: number, share: number, baseMargin: number | null): number | null {
+export function shareToPercent(
+  discountableTotal: number,
+  share: number,
+  baseMargin: number | null,
+): number | null {
   const ksh = shareToKsh(share, baseMargin);
   return ksh == null ? null : kshToPercent(discountableTotal, ksh);
 }
@@ -61,7 +69,10 @@ export function marginAfterPercent(m: MarginInput, percent: number): number | nu
   return round2(((pricePaid - m.coupons - m.cost) / pricePaid) * 100);
 }
 
-export function lightFor(marginPercent: number | null | undefined, floor: number | null | undefined): Light {
+export function lightFor(
+  marginPercent: number | null | undefined,
+  floor: number | null | undefined,
+): Light {
   if (floor == null || marginPercent == null) return "NONE";
   if (marginPercent < floor) return "RED";
   if (marginPercent < floor + AMBER_BAND) return "AMBER";
@@ -69,10 +80,10 @@ export function lightFor(marginPercent: number | null | undefined, floor: number
 }
 
 export const LIGHT_LABEL: Record<Light, string> = {
-  GREEN: "Healthy",
-  AMBER: "Close to the floor",
-  RED: "Under the floor",
-  NONE: "No light yet",
+  GREEN: "Good profit",
+  AMBER: "Profit getting low",
+  RED: "Profit too low",
+  NONE: "Set lowest profit first",
 };
 
 /** 5 -> "5", 7.5 -> "7.5", 7.504 -> "7.5". Percent without trailing zeros, 2 dp at most. */
@@ -96,7 +107,8 @@ export interface DiscountFigures {
 
 export function confirmSentence(before: DiscountFigures, after: DiscountFigures): string {
   const head = `Change discount from ${fmtPct(before.percentOff)}% (${fmtKshPlain(before.discount)}) to ${fmtPct(after.percentOff)}% (${fmtKshPlain(after.discount)})?`;
-  if (before.marginPercent == null || after.marginPercent == null) return `${head} Margin left cannot be worked out because a cost is missing.`;
+  if (before.marginPercent == null || after.marginPercent == null)
+    return `${head} Margin left cannot be worked out because a cost is missing.`;
   return `${head} Margin left goes from ${fmtPct1(before.marginPercent)}% to ${fmtPct1(after.marginPercent)}%.`;
 }
 
@@ -111,7 +123,9 @@ function obj(v: unknown): Record<string, unknown> {
     try {
       const p = JSON.parse(v);
       if (p && typeof p === "object") return p as Record<string, unknown>;
-    } catch { /* plain text */ }
+    } catch {
+      /* plain text */
+    }
   }
   return {};
 }
@@ -142,7 +156,11 @@ function side(what: string, v: unknown): string {
   }
   if (parts.length) return parts.join(", ");
   if (v == null || v === "") return "nothing";
-  return typeof v === "string" ? v : Object.entries(o).map(([k, x]) => `${k} ${String(x)}`).join(", ") || "nothing";
+  return typeof v === "string"
+    ? v
+    : Object.entries(o)
+        .map(([k, x]) => `${k} ${String(x)}`)
+        .join(", ") || "nothing";
 }
 
 const WHAT_LABEL: Record<string, string> = {
