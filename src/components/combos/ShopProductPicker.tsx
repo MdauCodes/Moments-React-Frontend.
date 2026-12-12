@@ -5,6 +5,10 @@ import type { Product } from "@/data/products";
 import { ksh } from "@/lib/comboSaving";
 import { sizedImage } from "@/lib/cloudinaryImage";
 
+/** The picture the shop list uses (primaryImageUrl), else image. */
+export const productPicture = (p: Product): string | null =>
+  (p as Product & { primaryImageUrl?: string }).primaryImageUrl || p.image || null;
+
 /**
  * Any shop product can go into an editable combo (owner, 12 Dec 2026): search, browse a short list, or pick a category.
  * Compact rows: picture, name, price, Add. The store checks the product and the profit floor when the combo is priced.
@@ -113,9 +117,9 @@ export function ShopProductPicker({
             className="flex items-center gap-2.5 rounded-xl bg-white p-2"
             data-testid="shop-choice"
           >
-            {p.image ? (
+            {productPicture(p) ? (
               <img
-                {...sizedImage(p.image, "40px", 120)}
+                {...sizedImage(productPicture(p) as string, "40px", 120)}
                 alt=""
                 loading="lazy"
                 decoding="async"

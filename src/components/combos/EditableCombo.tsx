@@ -6,7 +6,7 @@ import { Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
 import { ComboSheet } from "@/components/combos/ComboSheet";
-import { ShopProductPicker } from "@/components/combos/ShopProductPicker";
+import { ShopProductPicker, productPicture } from "@/components/combos/ShopProductPicker";
 import type { Product } from "@/data/products";
 import { ComboFab, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
 import { ComboProductsTable, type ProductRow, type SwapPicked } from "@/components/combos/ComboProductsTable";
@@ -184,7 +184,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const addShopProduct = (p: Product) => {
     setLines((prev) => mergeLines([...(prev ?? []), {
       comboItemId: "", productId: p.id, packQuantity: 1, quantity: 1, name: p.name, packName: null,
-      unitPrice: p.basePrice ?? null, imageUrl: p.image || null,
+      unitPrice: p.basePrice ?? null, imageUrl: productPicture(p),
     }]));
     setLastRemoved(null);
     toast.success(`${p.name} added to your combo`);
@@ -308,6 +308,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
       {sheet && (
         <ComboSheet title="Add to your combo" subtitle="Pick from this combo's products, or search the whole shop." onClose={() => setSheet(false)}>
           {belowLowest && <p className="mb-3 rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">Combo value {ksh(value)}. Add {ksh(gap)} or more.</p>}
+          <div className="mb-4"><ShopProductPicker onAdd={addShopProduct} inCombo={new Set(lines.map((l) => l.productId))} /></div>
 
           {([["In this combo", addable.filter((a) => a.primary)], ["Replacements you can use", addable.filter((a) => !a.primary)]] as const).map(([title, list]) => list.length > 0 && (
             <div key={title} className="mb-4" data-testid={`sheet-${title === "In this combo" ? "inside" : "replacements"}`}>
@@ -328,7 +329,6 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
               </ul>
             </div>
           ))}
-          <ShopProductPicker onAdd={addShopProduct} inCombo={new Set(lines.map((l) => l.productId))} />
           <button type="button" onClick={() => setSheet(false)} className="mt-3 w-full rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">Done, back to my combo</button>
         </ComboSheet>
       )}
