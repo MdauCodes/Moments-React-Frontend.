@@ -213,7 +213,7 @@ describe("Combo profit page", () => {
     await screen.findAllByText("Loss pack");
     expect(screen.getAllByText("Losing money").length).toBeGreaterThan(0);
     expect(screen.getByText("How to read this page")).toBeTruthy();
-    expect(screen.getAllByText("We keep").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Moments gets").length).toBeGreaterThan(0);
   });
 
   it("lists alerts with a Seen button", async () => {

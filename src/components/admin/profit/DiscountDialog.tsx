@@ -244,8 +244,15 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
           </div>
 
           <div style={{ fontSize: 13, display: "grid", gap: 4 }}>
+            {p != null && base != null && (
+              <div data-testid="split-line" style={{ fontSize: 14 }}>
+                Moments gets{" "}
+                <strong>KSh {Math.round(base - discKsh).toLocaleString("en-KE")}</strong>, customer
+                gets <strong>KSh {Math.round(discKsh).toLocaleString("en-KE")}</strong> off
+              </div>
+            )}
             <div>
-              We keep after this saving:{" "}
+              Moments keeps after this saving:{" "}
               <strong>{left == null ? "not known (cost missing)" : `${fmtPct1(left)}%`}</strong>{" "}
               <LightDot light={light} />
             </div>

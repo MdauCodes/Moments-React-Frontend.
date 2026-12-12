@@ -72,10 +72,10 @@ function LinesTable({ c }: { c: ProfitCombo }) {
             <th>Qty</th>
             <th>We pay</th>
             <th>Normal price</th>
-            <th>Customer saving</th>
+            <th>Customer gets</th>
             <th>Customer pays</th>
-            <th>We keep</th>
-            <th>We keep %</th>
+            <th>Moments gets</th>
+            <th>Moments gets %</th>
             <th>Profit check</th>
           </tr>
         </thead>
@@ -135,11 +135,11 @@ function LinesCards({ c }: { c: ProfitCombo }) {
             <dd>{l.costMissing ? "cost missing" : money(l.cost)}</dd>
             <dt>Normal price</dt>
             <dd>{money(l.sellingTotal)}</dd>
-            <dt>Customer saving</dt>
+            <dt>Customer gets</dt>
             <dd>{money(l.discount)}</dd>
             <dt>Customer pays</dt>
             <dd>{money(l.pricePaid)}</dd>
-            <dt>We keep</dt>
+            <dt>Moments gets</dt>
             <dd>
               {money(l.marginKsh)} ({percent(l.marginPercent)})
             </dd>
@@ -277,9 +277,9 @@ function ComboPage() {
           <p style={{ fontWeight: 600, marginBottom: 4 }}>How to read this page</p>
           <p>
             <b>We pay</b>: what the products in the combo cost us. <b>Normal price</b>: what they
-            cost a customer bought one by one. <b>Customer saving</b>: the combo discount.{" "}
-            <b>Customer pays</b>: normal price minus the saving. <b>We keep</b>: customer pays minus
-            we pay, our profit on one combo.
+            cost a customer bought one by one. <b>Customer gets</b>: the combo discount.{" "}
+            <b>Customer pays</b>: normal price minus the saving. <b>Moments gets</b>: customer pays
+            minus we pay, our profit on one combo.
           </p>
           <p>
             A saving should never be more than half of what we earn. If a row says{" "}
@@ -381,8 +381,8 @@ function ComboPage() {
             </div>
             {s.floorPercent == null && (
               <p style={{ fontSize: 13, marginTop: 10 }}>
-                No lowest profit set yet. Look at "We keep %" below, then type the lowest profit you
-                accept.
+                No lowest profit set yet. Look at "Moments gets %" below, then type the lowest
+                profit you accept.
               </p>
             )}
             <p style={{ fontSize: 12, marginTop: 6 }}>
@@ -470,18 +470,18 @@ function ComboPage() {
                       <dd>{money(c.cost)}</dd>
                       <dt>Normal price</dt>
                       <dd>{money(c.sellingTotal)}</dd>
-                      <dt>Customer saving</dt>
-                      <dd>
-                        {fmtPct(c.percentOff)}% ({money(c.discount)})
-                      </dd>
                       <dt>Customer pays</dt>
                       <dd>{money(c.pricePaid)}</dd>
-                      <dt>We keep</dt>
+                      <dt>Moments gets</dt>
                       <dd>
-                        {money(f.marginKsh)}
+                        <b>{money(f.marginKsh)}</b>
                         <LosingMoney ksh={f.marginKsh} />
                       </dd>
-                      <dt>We keep %</dt>
+                      <dt>Customer gets</dt>
+                      <dd>
+                        <b>{money(c.discount)}</b> ({fmtPct(c.percentOff)}% off)
+                      </dd>
+                      <dt>Moments gets %</dt>
                       <dd>{percent(f.marginPercent)}</dd>
                     </dl>
                     <LightDot light={f.light} /> <CostMissing c={c} />
@@ -506,10 +506,10 @@ function ComboPage() {
                     <TableHead>Status</TableHead>
                     <TableHead>We pay</TableHead>
                     <TableHead>Normal price</TableHead>
-                    <TableHead>Customer saving</TableHead>
                     <TableHead>Customer pays</TableHead>
-                    <TableHead>We keep</TableHead>
-                    <TableHead>We keep %</TableHead>
+                    <TableHead>Moments gets</TableHead>
+                    <TableHead>Customer gets</TableHead>
+                    <TableHead>Moments gets %</TableHead>
                     <TableHead>Profit check</TableHead>
                     <TableHead />
                   </TableRow>
@@ -536,13 +536,14 @@ function ComboPage() {
                           <TableCell>{c.status}</TableCell>
                           <TableCell>{money(c.cost)}</TableCell>
                           <TableCell>{money(c.sellingTotal)}</TableCell>
-                          <TableCell>
-                            {fmtPct(c.percentOff)}% ({money(c.discount)})
-                          </TableCell>
                           <TableCell>{money(c.pricePaid)}</TableCell>
                           <TableCell>
-                            {money(f.marginKsh)}
+                            <b>{money(f.marginKsh)}</b>
                             <LosingMoney ksh={f.marginKsh} />
+                          </TableCell>
+                          <TableCell>
+                            <b>{money(c.discount)}</b>
+                            <div style={{ fontSize: 11 }}>{fmtPct(c.percentOff)}% off</div>
                           </TableCell>
                           <TableCell>{percent(f.marginPercent)}</TableCell>
                           <TableCell>
