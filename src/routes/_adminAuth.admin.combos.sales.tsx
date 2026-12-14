@@ -42,25 +42,25 @@ const LINE_COLORS = ["#2563eb", "#16a34a", "#d97706", "#9333ea", "#0891b2", "#64
 const XMAS_COLOR = "#dc2626";
 const NORMAL_COLOR = "#2563eb";
 
-const ymd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const addDays = (d: Date, n: number) => {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-};
+// Dates are Nairobi days, whatever the browser's own time zone (the store counts Nairobi days).
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
+function nairobiToday(now: Date): Date {
+  const s = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(now); // YYYY-MM-DD
+  return new Date(`${s}T00:00:00Z`);
+}
 
 function rangeFor(
   choice: Exclude<Choice, "custom">,
   now: Date = new Date(),
 ): { from: string; to: string } {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = nairobiToday(now);
   if (choice === "today") return { from: ymd(today), to: ymd(today) };
   if (choice === "7") return { from: ymd(addDays(today, -6)), to: ymd(today) };
   if (choice === "30") return { from: ymd(addDays(today, -29)), to: ymd(today) };
-  // The season runs 1 Dec to 6 Jan; in early January it is the one that started last December.
+  // The season runs 1 Dec to 6 Jan: in December it is this one, otherwise the last one (never an empty future season).
   const startYear =
-    now.getMonth() === 0 && now.getDate() <= 6 ? now.getFullYear() - 1 : now.getFullYear();
+    today.getUTCMonth() === 11 ? today.getUTCFullYear() : today.getUTCFullYear() - 1;
   return { from: `${startYear}-12-01`, to: `${startYear + 1}-01-06` };
 }
 
@@ -74,7 +74,9 @@ const num = (n: number | null | undefined) =>
 
 function csvCell(v: string | number | null): string {
   const s = v == null ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // a value a spreadsheet would read as a formula is kept as text
+  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 function comboCsv(rows: ComboSalesRow[]): string {
@@ -388,7 +390,7 @@ function Trends({ data }: { data: ComboAnalytics }) {
             />
             {tops.map((c, i) => (
               <Line
-                key={c.comboId}
+                key={c.comboId ?? c.name}
                 type="monotone"
                 dataKey={`c${i}`}
                 name={c.name}

@@ -36,7 +36,7 @@ export interface ComboDay {
 }
 
 export interface TopComboDays {
-  comboId: string;
+  comboId: string | null;
   name: string;
   points: { date: string; sales: number }[];
 }
