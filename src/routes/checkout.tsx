@@ -477,7 +477,8 @@ function CheckoutModal() {
       const res = await authFetch(apiUrl("/api/v1/checkout/validate-promo"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, subtotal: promoEligibleSubtotal, ...passFields() }),
+        // combos count toward the promo's minimum order (owner, 14 Dec 2026); the promo still discounts only the other lines
+        body: JSON.stringify({ code, subtotal: promoEligibleSubtotal, orderTotal: promoEligibleSubtotal + (combos.length > 0 ? comboTotal : 0), ...passFields() }),
       });
       const data = await res.json();
       if (data.valid) {
