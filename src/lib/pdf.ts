@@ -293,6 +293,8 @@ export interface ReceiptItem {
   unitPrice: number;
   lineTotal: number;
   vatExempt?: boolean;
+  /** Set on a line that came from a combo: the combo's name as sold. */
+  comboName?: string | null;
 }
 
 export interface ReceiptOrder {
@@ -326,6 +328,8 @@ export interface ReceiptOrder {
   fulfillmentType?: string | null;
   courierServiceName?: string | null;
   promoCode?: string | null;
+  /** What the combos took off this order (already inside discount). */
+  comboSaving?: number | null;
   items: ReceiptItem[];
 }
 
@@ -410,7 +414,11 @@ async function buildReceiptDoc(order: ReceiptOrder): Promise<{ doc: jsPDF; filen
 
   const body: RowInput[] = order.items.map((it, i) => {
     const specs = [it.size, it.material, it.finish].filter(Boolean).join(" · ");
-    const label = it.productName + (specs ? `\n${specs}` : "") + (it.sku ? `\nSKU: ${it.sku}` : "");
+    const label =
+      it.productName +
+      (specs ? `\n${specs}` : "") +
+      (it.sku ? `\nSKU: ${it.sku}` : "") +
+      (it.comboName ? `\nIn combo: ${it.comboName}` : "");
     return [
       String(i + 1).padStart(2, "0"),
       label,
@@ -483,6 +491,11 @@ async function buildReceiptDoc(order: ReceiptOrder): Promise<{ doc: jsPDF; filen
   const isCourier = (order.fulfillmentType ?? "") === "MANUAL_DELIVERY";
   totRow("Delivery", isCourier ? "To be confirmed" : order.shippingFee === 0 ? "Free" : fmt(order.shippingFee));
   if (hasDiscount) {
+    const comboSaving = order.comboSaving ?? 0;
+    if (comboSaving > 0) {
+      totRow("Combo saving", `-${fmt(comboSaving)}`, false, DANGER);
+      if (discountTotal - comboSaving > 0.01) totRow("Other discount", `-${fmt(discountTotal - comboSaving)}`, false, DANGER);
+    }
     totRow("Total discount applied", `-${fmt(discountTotal)}`, false, DANGER);
   }
 

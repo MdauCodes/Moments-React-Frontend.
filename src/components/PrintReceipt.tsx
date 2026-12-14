@@ -108,6 +108,7 @@ export function PrintReceipt({ order, hideTrigger = false }: PrintReceiptProps) 
                     {[it.size, it.material, it.finish].filter(Boolean).join(" · ")}
                     {it.sku ? ` · SKU ${it.sku}` : ""}
                   </div>
+                  {it.comboName && <div style={{ color: "#555", fontSize: 10 }}>In combo: {it.comboName}</div>}
                 </td>
                 <td style={{ textAlign: "right", padding: "8px 6px" }}>{it.quantity.toLocaleString()}</td>
                 <td style={{ textAlign: "right", padding: "8px 6px" }}>{fmt(it.unitPrice)}</td>
@@ -133,7 +134,7 @@ export function PrintReceipt({ order, hideTrigger = false }: PrintReceiptProps) 
             {!!order.discount && order.discount > 0 && (
               <tr>
                 <td colSpan={3} style={{ textAlign: "right", padding: "4px 6px", color: "#555" }}>
-                  Discount
+                  {(order.comboSaving ?? 0) > 0 ? `Discount (combo saving ${fmt(order.comboSaving ?? 0)})` : "Discount"}
                 </td>
                 <td style={{ textAlign: "right", padding: "4px 6px", color: "#b91c1c" }}>
                   -{fmt(order.discount)}

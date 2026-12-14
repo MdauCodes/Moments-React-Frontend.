@@ -57,6 +57,7 @@ function OrderConfirmationPage() {
   }, [ref]);
 
   const receipt = order?.paymentReference ?? order?.receiptNumber;
+  const comboNames = [...new Set((order?.items ?? []).map((it) => it.comboName).filter((n): n is string => !!n))];
 
   const fulfillment = order?.fulfillmentType ?? "MANUAL_DELIVERY";
   const isPickup = fulfillment === "PICKUP";
@@ -111,6 +112,8 @@ function OrderConfirmationPage() {
               <Row label="Order reference" value={ref ?? ""} mono />
               {receipt && <Row label="M-Pesa receipt" value={receipt} mono />}
               <Row label="Goods paid" value={fmt(order.total)} />
+              {comboNames.length > 0 && <Row label={comboNames.length > 1 ? "Combos" : "Combo"} value={comboNames.join(", ")} />}
+              {(order.comboSaving ?? 0) > 0 && <Row label="Combo saving" value={`-${fmt(order.comboSaving ?? 0)}`} />}
               {isPickup ? (
                 <Row label="Fulfillment" value="Pickup at shop" />
               ) : isCourier ? (
@@ -200,6 +203,7 @@ function OrderConfirmationPage() {
                   paymentReference: order.paymentReference,
                   receiptNumber: order.receiptNumber,
                   fulfillmentType: order.fulfillmentType,
+                  comboSaving: order.comboSaving,
                   items: order.items.map((it) => ({
                     productName: it.productName,
                     size: it.size,
@@ -209,6 +213,7 @@ function OrderConfirmationPage() {
                     quantity: it.quantity,
                     unitPrice: it.unitPrice,
                     lineTotal: it.lineTotal,
+                    comboName: it.comboName,
                   })),
                 })}
                 className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-6 py-3 text-sm font-semibold text-foreground hover:bg-secondary"
