@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, ReactNode } fr
 import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { metaAddToCart } from "@/lib/metaEvents";
+import { metaAddComboToCart, metaAddToCart } from "@/lib/metaEvents";
 import { comboApi, ComboApiError } from "@/services/comboApi";
 import { rememberComboTotalSeen, sameLine, type ComboPriceResult, type LineInput } from "@/lib/combos";
 
@@ -209,6 +209,22 @@ function parseBackendCart(data: unknown): CartItem[] | null {
     });
   }
   return items;
+}
+
+/** Reports a combo that just went into the cart to Meta: its products with their pieces (packs times pack size),
+ *  and the price the customer pays for the combo (the server's totalToPay; the lines' own total if that is missing). */
+function reportComboAddToCart(group: ComboGroup) {
+  const total = group.result?.totalToPay;
+  metaAddComboToCart({
+    name: group.name,
+    lines: group.lines.map((l) => ({
+      productId: l.productId,
+      quantity: l.quantity * (l.packQuantity || 1),
+    })),
+    value: Number.isFinite(total)
+      ? Number(total)
+      : group.lines.reduce((n, l) => n + l.lineTotal, 0),
+  });
 }
 
 /** Told to the customer after a COMBO_GROUP_CHANGED 409 (the combo was changed in another tab or device first). */
@@ -551,9 +567,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addCombo: CartContextValue["addCombo"] = async (slug, lines, opts) => {
     const before = new Set(combos.map((g) => g.id));
+    // Meta's AddToCart for a combo: sent once, only when the combo is in the cart, from the server's own answer.
+    const reportAdded = (data: unknown) => {
+      const groups = parseComboGroups(data).filter((g) => g.slug === slug);
+      const group = groups.find((g) => !before.has(g.id)) ?? groups[groups.length - 1];
+      if (group) reportComboAddToCart(group);
+    };
     try {
       if (opts?.sendLines && lines && lines.length > 0) {
-        applyServerCart(await comboApi.cartAdd(slug, lines));
+        const data = await comboApi.cartAdd(slug, lines);
+        applyServerCart(data);
+        reportAdded(data);
         return { ok: true };
       }
       const data = await comboApi.cartAdd(slug);
@@ -564,16 +588,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
         try {
           const next = await comboApi.cartReplace(added.id, lines, added.revision);
           applyServerCart(next);
+          reportAdded(next);
         } catch {
           // The combo is in the cart as staff made it but the customer's change did not save. Never leave that unsaid.
           try {
             applyServerCart(await comboApi.cartRemove(added.id));
             return { ok: false, message: "The combo was not added because your changes did not save. Please try again." };
           } catch {
+            reportAdded(data);
             return { ok: true, note: "Combo added; the swap did not save, change it in your cart." };
           }
         }
+        return { ok: true };
       }
+      reportAdded(data);
       return { ok: true };
     } catch (e) {
       if (e instanceof ComboApiError && e.status === 409 && e.code === "COMBO_GROUP_CHANGED") {
