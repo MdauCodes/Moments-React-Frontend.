@@ -416,10 +416,12 @@ function ComboPage() {
                   }}
                 >
                   <span>
-                    {a.comboName}: margin went from {percent(a.marginBeforePercent)} to{" "}
-                    {percent(a.marginAfterPercent)}
-                    {a.floorPercent != null ? `, floor ${fmtPct(a.floorPercent)}%` : ""}.{" "}
-                    {a.stillUnder ? "Still under the floor." : "Back above the floor."}
+                    {a.comboName}: saving cut from {percent(a.percentBefore)} to {percent(a.percentAfter)}, so we keep{" "}
+                    {percent(a.marginAfterPercent)} (was {percent(a.marginBeforePercent)})
+                    {a.floorPercent ? `, lowest allowed ${fmtPct(a.floorPercent)}%` : ""}.{" "}
+                    {a.stillUnder
+                      ? "Still under the lowest profit we accept."
+                      : "Now within our rules (lowest profit, and a saving of at most half of what we earn)."}
                   </span>
                   <button
                     type="button"
