@@ -123,14 +123,21 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
       return `Too high. We would keep less than the lowest profit we accept. Most allowed: ${fmtPct(cap)}%.`;
     if (base != null) {
       const halfKsh = Math.floor(base / 2);
-      const wantKsh = percentToKsh(D, p);
-      if (base <= 0 && p > 0)
+      // A combo with steps can give more than its percent: the store judges its biggest step, so the screen does too.
+      // Lowering is always allowed, as in the store.
+      const stepMax = combo.worstPercent > combo.percentOff ? combo.worstPercent : 0;
+      const judged = Math.max(p, stepMax);
+      const wantKsh = percentToKsh(D, judged);
+      const raising = p > combo.percentOff + 0.005;
+      if (raising && base <= 0 && judged > 0)
         return "No saving possible: we earn nothing on these products at normal prices.";
-      if (wantKsh > halfKsh)
-        return `Too high. A saving may be at most half of what we earn on this combo (KSh ${halfKsh.toLocaleString("en-KE")}), about ${fmtPct(kshToPercent(D, halfKsh))}%.`;
+      if (raising && wantKsh > halfKsh)
+        return stepMax > p
+          ? `Too high. This combo's biggest step already gives ${fmtPct(stepMax)}%, more than half of what we earn on it (KSh ${halfKsh.toLocaleString("en-KE")}). Lower its steps in the combo editor first.`
+          : `Too high. A saving may be at most half of what we earn on this combo (KSh ${halfKsh.toLocaleString("en-KE")}), about ${fmtPct(kshToPercent(D, halfKsh))}%.`;
     }
     return null;
-  }, [p, largestPercent, cap, base, D]);
+  }, [p, largestPercent, cap, base, D, combo.worstPercent, combo.percentOff]);
   const unchanged = p != null && Math.abs(p - combo.percentOff) < 0.005;
 
   const left =
