@@ -264,6 +264,8 @@ describe("Discount dialog", () => {
       () => undefined,
       overview([
         combo({
+          percentOff: 1,
+          worstPercent: 1,
           cost: 14000,
           sellingTotal: 14700,
           discountableTotal: 14700,
@@ -277,6 +279,28 @@ describe("Discount dialog", () => {
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("% of price"), { target: { value: "2" } });
     expect(screen.queryByText(/at most half of what we earn/)).toBeNull();
+  });
+
+  it("judges a combo with steps by its biggest step, as the store does", async () => {
+    mockFetch(
+      () => undefined,
+      overview([
+        combo({
+          mode: "FLEXIBLE",
+          percentOff: 1,
+          worstPercent: 4,
+          cost: 14000,
+          sellingTotal: 14700,
+          discountableTotal: 14700,
+          maxPercentForFloor: null,
+        }),
+      ]),
+    );
+    await openDialog();
+    fireEvent.change(screen.getByLabelText("% of price"), { target: { value: "2" } });
+    expect(screen.getByText(/biggest step already gives 4%/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("% of price"), { target: { value: "0.5" } });
+    expect(screen.queryByText(/biggest step/)).toBeNull();
   });
 
   it("keeps the three inputs in step and blocks above the floor limit", async () => {
