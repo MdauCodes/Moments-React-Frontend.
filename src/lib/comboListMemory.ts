@@ -8,6 +8,9 @@ export const COMBO_LIST_FRESH_MS = 60_000;
 /** Older than this: not shown at all. */
 export const COMBO_LIST_MAX_MS = 10 * 60_000;
 
+/** How long one call for the list may take before the page says it could not load. */
+export const COMBO_LIST_WAIT_MS = 30_000;
+
 /** The list being fetched now: every section on the page shares the one answer. */
 export const comboListFlight: { current: Promise<ComboCard[]> | null } = { current: null };
 
@@ -21,6 +24,12 @@ export function keptComboList(now = Date.now()): { cards: ComboCard[]; age: numb
   } catch {
     return null;
   }
+}
+
+/** Staff changed a combo in this tab: the shop pages must ask the store again. */
+export function forgetComboList(): void {
+  comboListFlight.current = null;
+  try { window.sessionStorage.removeItem(KEY); } catch { /* nothing kept */ }
 }
 
 export function keepComboList(cards: ComboCard[], now = Date.now()): void {

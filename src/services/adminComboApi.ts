@@ -1,5 +1,6 @@
 // Staff side of combos. All endpoint paths and field names live here (and in src/lib/combos.ts),
 // so a change in the store's API is a change in these two files.
+import { forgetComboList } from "@/lib/comboListMemory";
 import { adminJson } from "@/services/adminApi";
 import type { BannerStyle, ComboPriceResult, ComboSize } from "@/lib/combos";
 import type { ComboLook } from "@/lib/comboLook";
@@ -120,6 +121,7 @@ export const COMBO_SAVED_EVENT = "moments-admin-combo-saved";
 /** A write: on success, tell the page something was saved. */
 function saved<T>(p: Promise<T>): Promise<T> {
   return p.then((v) => {
+    forgetComboList(); // the shop pages in this tab ask the store again
     if (typeof window !== "undefined") window.dispatchEvent(new Event(COMBO_SAVED_EVENT));
     return v;
   });

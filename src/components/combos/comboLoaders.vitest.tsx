@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { ComboCard } from "@/lib/combos";
 
@@ -14,7 +14,7 @@ import CombosIndexPage from "@/routes/combos.index";
 import { HomeCombos } from "@/components/combos/HomeCombos";
 import { RelatedCombos } from "@/components/combos/RelatedCombos";
 import { LoadingImg } from "@/components/combos/LoadingImg";
-import { COMBO_LIST_FRESH_MS, COMBO_LIST_MAX_MS, keepComboList, keptComboList } from "@/lib/comboListMemory";
+import { COMBO_LIST_FRESH_MS, COMBO_LIST_MAX_MS, COMBO_LIST_WAIT_MS, comboListFlight, forgetComboList, keepComboList, keptComboList } from "@/lib/comboListMemory";
 
 const card = (n: number): ComboCard => ({
   id: `c${n}`, slug: `set-${n}`, name: `Set number ${n}`, kind: "Cafe", size: "SMALL", pictureUrl: null, price: 1000 + n, inStock: true,
@@ -92,6 +92,28 @@ describe("combos while they load", () => {
     fireEvent.click(again);
     expect(screen.getByTestId("combo-loading")).toBeTruthy();
     await screen.findByText("Set number 6");
+  });
+
+  it("an answer that was cut off, or never comes, ends in Try again and not in an endless loader", async () => {
+    list.mockResolvedValueOnce(null);
+    page(<CombosIndexPage />);
+    await screen.findByTestId("combos-try-again");
+    cleanup();
+    vi.useFakeTimers();
+    try {
+      list.mockReturnValue(new Promise(() => {}));
+      page(<CombosIndexPage />);
+      expect(screen.getByTestId("combo-loading")).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMBO_LIST_WAIT_MS + 10); });
+      expect(screen.getByTestId("combos-try-again")).toBeTruthy();
+      expect(comboListFlight.current).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("a staff change empties the kept list", () => {
+    keepComboList([card(3)]);
+    forgetComboList();
+    expect(keptComboList()).toBeNull();
   });
 
   it("a picture shimmers until it has arrived", () => {
