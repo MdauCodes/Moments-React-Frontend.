@@ -57,7 +57,7 @@ export function ComboSwapControl({ slug, comboItemId, current, original, highlig
         type="button"
         disabled={disabled}
         onClick={toggle}
-        className={`rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-50 ${
+        className={`relative rounded-full border px-3 py-1 text-xs font-semibold before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-[''] disabled:opacity-50 ${
           highlight ? "border-amber-500 bg-amber-100 text-amber-900" : "border-border bg-background hover:bg-secondary"
         }`}
       >

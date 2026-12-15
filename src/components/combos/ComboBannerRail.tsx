@@ -39,8 +39,10 @@ export function ComboBannerRail({ cards, label }: { cards: ComboCard[]; label: s
             aria-label={`Show combo ${i + 1} of ${cards.length}: ${c.name}`}
             aria-current={at === i}
             onClick={() => go(i)}
-            className={`h-2.5 rounded-full transition-all ${at === i ? "w-6 bg-[#174d33]" : "w-2.5 bg-[#174d33]/30"}`}
-          />
+            className="flex h-11 min-w-[44px] items-center justify-center"
+          >
+            <span className={`block h-2.5 rounded-full transition-all ${at === i ? "w-6 bg-[#174d33]" : "w-2.5 bg-[#174d33]/30"}`} />
+          </button>
         ))}
       </div>
     </div>

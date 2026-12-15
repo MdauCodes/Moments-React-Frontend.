@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -468,19 +468,24 @@ function ComboSalesPage() {
   const range = useMemo(() => (choice === "custom" ? custom : rangeFor(choice)), [choice, custom]);
   const { from, to } = range;
 
+  // Only the newest request may answer: an older, slower one for other dates is dropped.
+  const latest = useRef(0);
   const load = useCallback(async () => {
     if (!from || !to) return;
+    const mine = ++latest.current;
     setLoading(true);
     try {
       const d = await adminComboAnalyticsApi.get(from, to);
+      if (mine !== latest.current) return;
       setData(d);
       setError(null);
     } catch (e) {
+      if (mine !== latest.current) return;
       setData(null);
       setError(e instanceof Error && e.message ? e.message : "Could not load combo sales");
       reportAdminError(e, "Failed to load combo sales");
     } finally {
-      setLoading(false);
+      if (mine === latest.current) setLoading(false);
     }
   }, [from, to]);
   useEffect(() => {

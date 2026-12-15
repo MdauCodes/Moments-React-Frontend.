@@ -71,7 +71,7 @@ export function ShopProductPicker({
   }, [q, cat]);
 
   const chip = (on: boolean) =>
-    `shrink-0 rounded-full border px-3 py-1 text-xs font-medium ${on ? "border-[#174d33] bg-[#174d33] text-white" : "border-[#cfe0d5] bg-white"}`;
+    `inline-flex min-h-[44px] shrink-0 items-center rounded-full border px-3 py-1 text-xs font-medium ${on ? "border-[#174d33] bg-[#174d33] text-white" : "border-[#cfe0d5] bg-white"}`;
 
   return (
     <div data-testid="shop-picker">
@@ -136,7 +136,7 @@ export function ShopProductPicker({
               type="button"
               onClick={() => onAdd(p)}
               aria-label={`Add ${p.name}`}
-              className="shrink-0 rounded-full border border-[#174d33] px-3 py-1 text-xs font-semibold text-[#174d33] hover:bg-[#e8f1ea]"
+              className="relative shrink-0 rounded-full border border-[#174d33] px-3 py-1 text-xs font-semibold text-[#174d33] before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-[''] hover:bg-[#e8f1ea]"
             >
               {inCombo.has(p.id) ? "Add more" : "Add"}
             </button>

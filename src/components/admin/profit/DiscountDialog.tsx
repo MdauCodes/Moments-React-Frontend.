@@ -65,6 +65,8 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
     return s == null ? "" : String(s);
   });
   const [busy, setBusy] = useState(false);
+  // The version we save against: after a conflict it moves to the store's current one.
+  const [version, setVersion] = useState(combo.version);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<DiscountPreview | null>(null);
   const [changes, setChanges] = useState<ProfitChange[] | null>(null);
@@ -170,20 +172,30 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
   }
 
   async function confirm() {
-    if (!preview) return;
+    if (!preview || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await adminProfitApi.saveDiscount(combo.comboId, preview.after.percentOff, combo.version);
+      await adminProfitApi.saveDiscount(combo.comboId, preview.after.percentOff, version);
       setPreview(null);
       onChanged();
       onClose();
     } catch (e) {
       setPreview(null);
       if (e instanceof ApiError && e.status === 409) {
-        setError(
-          "Someone else changed this combo while you were looking. The screen has been reloaded, please check and try again.",
-        );
+        // Take the combo's current version, so a second try can go through.
+        try {
+          const fresh = (await adminProfitApi.overview()).combos.find((c) => c.comboId === combo.comboId);
+          if (!fresh) throw new Error("gone");
+          setVersion(fresh.version);
+          setError(
+            "Someone else changed this combo while you were looking. The screen has been reloaded, please check and try again.",
+          );
+        } catch {
+          setError(
+            "Someone else changed this combo, and we could not reload it. Please close this and open it again.",
+          );
+        }
         onChanged();
       } else {
         setError(e instanceof Error ? e.message : "Could not save the discount");
@@ -362,6 +374,7 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
           <AlertDialogFooter>
             <AlertDialogCancel>Go back</AlertDialogCancel>
             <AlertDialogAction
+              disabled={busy}
               onClick={(e) => {
                 e.preventDefault();
                 void confirm();
