@@ -1,6 +1,7 @@
 import { ksh } from "@/lib/comboSaving";
 import { useState } from "react";
 import { comboApi } from "@/services/comboApi";
+import { SwapListSkeleton } from "@/components/combos/ComboSkeletons";
 import { sameLine, type ComboSwap } from "@/lib/combos";
 
 export interface SwapTarget {
@@ -65,7 +66,7 @@ export function ComboSwapControl({ slug, comboItemId, current, original, highlig
       </button>
       {open && (
         <div className="mt-2 rounded-xl border border-border bg-card p-2 text-sm" role="listbox" aria-label="Replacements">
-          {loading && <p className="p-2 text-xs text-muted-foreground">Loading…</p>}
+          {loading && <SwapListSkeleton />}
           {error && <p className="p-2 text-xs text-destructive">{error}</p>}
           {!loading && !error && options && options.length === 0 && !showOrigin && (
             <p className="p-2 text-xs text-muted-foreground">No replacements for this product.</p>

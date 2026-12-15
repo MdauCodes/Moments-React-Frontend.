@@ -482,6 +482,19 @@
   @keyframes shimmer-sweep {
     100% { transform: translateX(100%); }
   }
+  /* The same look for a picture that is still loading (an <img> has no ::after). */
+  .img-shimmer {
+    background: linear-gradient(90deg, transparent 0, oklch(1 0 0 / 0.45) 50%, transparent 100%) var(--color-secondary);
+    background-size: 200% 100%;
+    animation: img-shimmer-sweep 1.6s linear infinite;
+  }
+  @keyframes img-shimmer-sweep {
+    0% { background-position: 150% 0; }
+    100% { background-position: -50% 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shimmer::after, .img-shimmer { animation: none; }
+  }
 
   /* Progress bar shimmer highlight */
   .progress-shimmer {

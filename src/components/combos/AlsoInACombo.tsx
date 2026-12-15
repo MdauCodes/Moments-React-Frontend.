@@ -1,19 +1,15 @@
 import { ksh } from "@/lib/comboSaving";
 import { NewPill } from "@/components/combos/NewPill";
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { comboApi } from "@/services/comboApi";
-import { combosWithProduct, type ComboCard } from "@/lib/combos";
+import { useComboList } from "@/hooks/useComboList";
+import { combosWithProduct } from "@/lib/combos";
 
 /** "Also in a combo": the live combos that hold this product, shown on its product page. Nothing at all when there are none. */
 export function AlsoInACombo({ productId, productSlug }: { productId: string; productSlug?: string | null }) {
-  const [cards, setCards] = useState<ComboCard[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve().then(() => comboApi.list()).then((all) => { if (!cancelled) setCards(combosWithProduct(all, productId, productSlug)); }).catch(() => { if (!cancelled) setCards([]); });
-    return () => { cancelled = true; };
-  }, [productId, productSlug]);
+  // No loader here on purpose: most products are in no combo, so shapes would show and then vanish.
+  const { cards: all } = useComboList();
+  const cards = useMemo(() => combosWithProduct(all ?? [], productId, productSlug), [all, productId, productSlug]);
 
   if (cards.length === 0) return null;
   return (

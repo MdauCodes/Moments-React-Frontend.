@@ -1,27 +1,23 @@
 import { ksh } from "@/lib/comboSaving";
 import { NewPill } from "@/components/combos/NewPill";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { ComboPicture } from "@/components/combos/ComboPicture";
-import { comboApi } from "@/services/comboApi";
+import { useComboList } from "@/hooks/useComboList";
+import { CombosPageSkeleton } from "@/components/combos/ComboSkeletons";
 import { filterByKind, fmtPercent, kindCounts, matchesSearch, type ComboCard } from "@/lib/combos";
 
 /** "More combos for your shop": the other live combos, with a search box and business kind chips. */
 export function MoreCombos({ currentSlug }: { currentSlug: string }) {
-  const [cards, setCards] = useState<ComboCard[] | null>(null);
+  const { cards, error } = useComboList();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<string | "ALL">("ALL");
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve().then(() => comboApi.list()).then((c) => { if (!cancelled) setCards(c); }).catch(() => { if (!cancelled) setCards([]); });
-    return () => { cancelled = true; };
-  }, []);
 
   const others = useMemo(() => (cards ?? []).filter((c) => c.slug !== currentSlug), [cards, currentSlug]);
   const kinds = useMemo(() => kindCounts(others), [others]);
   const shown = useMemo(() => filterByKind(others, kind).filter((c) => matchesSearch(c, q)), [others, kind, q]);
+  if (cards === null && !error) return <section className="bg-[#f3efe4]"><div className="mx-auto max-w-6xl px-5 py-8 lg:px-8"><CombosPageSkeleton /></div></section>;
   if (others.length === 0) return null;
   const chip = (on: boolean) => `rounded-full border px-3.5 py-1.5 text-sm font-medium ${on ? "border-[#174d33] bg-[#174d33] text-white" : "border-[#cfe0d5] bg-white hover:bg-[#e8f1ea]"}`;
 

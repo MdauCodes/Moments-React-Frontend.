@@ -1,3 +1,4 @@
+import { ComboLinesSkeleton } from "@/components/combos/ComboSkeletons";
 import { ksh } from "@/lib/comboSaving";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sizedImage } from "@/lib/cloudinaryImage";
@@ -135,7 +136,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
       </p>
     );
   }
-  if (!lines) return <p className="px-5 py-10 text-sm text-muted-foreground">Loading your combo…</p>;
+  if (!lines) return <ComboLinesSkeleton words="Loading your combo…" />;
 
   // The answer's own lines (top level), in the order of the lines sent; matched by key, else by place.
   const moreAllowedFor = (l: EditLine, i: number): boolean => {

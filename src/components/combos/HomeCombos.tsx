@@ -1,15 +1,17 @@
 import { NewPill } from "@/components/combos/NewPill";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
 import { ComboPicture } from "@/components/combos/ComboPicture";
+import { LoadingImg } from "@/components/combos/LoadingImg";
 import { ComboNamesLine } from "@/components/combos/ComboNamesLine";
 import { sizedImage } from "@/lib/cloudinaryImage";
 import { useCart } from "@/contexts/CartContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { useEnquiry } from "@/contexts/EnquiryContext";
-import { comboApi } from "@/services/comboApi";
+import { useComboList } from "@/hooks/useComboList";
+import { HomeCombosSkeleton } from "@/components/combos/ComboSkeletons";
 import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
 import { defaultMember, groupFamilies, qualifiesFreeDelivery, sizeLabel, whatsappAskHref, type ComboFamily } from "@/lib/comboFamilies";
 import { CARD_PRODUCT_NAMES, firstFew, xmasKindNow, type ComboCard } from "@/lib/combos";
@@ -27,7 +29,7 @@ function Thumbs({ c, max = CARD_PRODUCT_NAMES }: { c: ComboCard; max?: number })
     <div className="mt-3 flex gap-2" data-testid="home-combo-thumbs">
       {items.map((it, i) => (
         <div key={i} className="h-20 w-20 overflow-hidden rounded-xl bg-white sm:h-28 sm:w-28">
-          {it.imageUrl ? <img {...sizedImage(it.imageUrl, "(min-width: 640px) 112px, 80px", 240)} alt={it.name} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (
+          {it.imageUrl ? <LoadingImg {...sizedImage(it.imageUrl, "(min-width: 640px) 112px, 80px", 240)} alt={it.name} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (
             <div role="img" aria-label={it.name} className="flex h-full w-full items-center justify-center bg-[#e8e4da] font-display text-2xl text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</div>
           )}
         </div>
@@ -86,18 +88,12 @@ function Featured({ family }: { family: ComboFamily }) {
 
 /** Home page "Combo deals for your shop": one featured combo, the others in a list, a search by kind of business. */
 export function HomeCombos() {
-  const [cards, setCards] = useState<ComboCard[] | null>(null);
+  const { cards, error } = useComboList();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<string>("ALL");
   const [picked, setPicked] = useState<string | null>(null);
   const { whatsappNumber } = useSiteConfig();
   const { openEnquiry } = useEnquiry();
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve().then(() => comboApi.list()).then((c) => { if (!cancelled) setCards(c); }).catch(() => { if (!cancelled) setCards([]); });
-    return () => { cancelled = true; };
-  }, []);
 
   const all = useMemo(() => cards ?? [], [cards]);
   const searched = useMemo(() => all.filter((c) => homeMatches(c, q)), [all, q]);
@@ -119,7 +115,8 @@ export function HomeCombos() {
   const few = firstFew(list);
   const moreHref = kindNow === "ALL" ? "/combos" : `/combos?kind=${encodeURIComponent(kindNow)}`;
 
-  if (all.length === 0) return null;
+  const waiting = cards === null && !error;
+  if (all.length === 0 && !waiting) return null;
 
   return (
     <section aria-labelledby="home-combos-title" data-testid="home-combos" className="mx-auto mt-6 max-w-7xl px-4 lg:px-8">
@@ -132,6 +129,7 @@ export function HomeCombos() {
           <Link to="/combos" className="shrink-0 text-sm font-semibold text-[#9b3a22] hover:underline">All combos →</Link>
         </div>
 
+        {waiting ? <HomeCombosSkeleton /> : (<>
         <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,2fr)_3fr] lg:items-start">
           <label className="relative block">
             <span className="sr-only">Kind of business</span>
@@ -199,6 +197,7 @@ export function HomeCombos() {
             </div>
           </div>
         )}
+        </>)}
       </div>
     </section>
   );

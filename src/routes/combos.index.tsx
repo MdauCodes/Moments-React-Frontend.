@@ -2,23 +2,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SiteLayout } from "@/components/SiteLayout";
 import { ComboListCard } from "@/components/combos/ComboListCard";
-import { comboApi } from "@/services/comboApi";
+import { useComboList } from "@/hooks/useComboList";
+import { CombosPageSkeleton } from "@/components/combos/ComboSkeletons";
 import { defaultMember, filterFamiliesBySize, groupFamilies, FAMILY_SIZE_LABEL } from "@/lib/comboFamilies";
-import { COMBO_SIZES, filterByKind, kindCounts, kindFromKeywords, type ComboCard, type ComboSize } from "@/lib/combos";
+import { COMBO_SIZES, filterByKind, kindCounts, kindFromKeywords, type ComboSize } from "@/lib/combos";
 
 function CombosIndexPage() {
-  const [cards, setCards] = useState<ComboCard[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { cards, error, retry } = useComboList();
   const [kind, setKind] = useState<string | "ALL">("ALL");
   const [searchParams] = useSearchParams();
   const kindApplied = useRef(false);
   const [size, setSize] = useState<ComboSize | "ALL">("ALL");
-  const [tries, setTries] = useState(0);
 
-  useEffect(() => {
-    document.title = "Combos · Moments Packaging";
-    comboApi.list().then(setCards).catch((e) => setError(e instanceof Error ? e.message : "Could not load combos."));
-  }, [tries]);
+  useEffect(() => { document.title = "Combos · Moments Packaging"; }, []);
 
   const kinds = useMemo(() => kindCounts(cards ?? []).map((k) => ({ kind: k.kind, count: groupFamilies(filterByKind(cards ?? [], k.kind)).length })), [cards]);
   const familyTotal = useMemo(() => groupFamilies(cards ?? []).length, [cards]);
@@ -60,10 +56,10 @@ function CombosIndexPage() {
         {error && (
           <div className="mt-8">
             <p className="text-sm text-destructive">{error}</p>
-            <button type="button" onClick={() => { setError(null); setTries((n) => n + 1); }} className="mt-3 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90" data-testid="combos-try-again">Try again</button>
+            <button type="button" onClick={retry} className="mt-3 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90" data-testid="combos-try-again">Try again</button>
           </div>
         )}
-        {!cards && !error && <p className="mt-8 text-sm text-muted-foreground">Loading combos…</p>}
+        {!cards && !error && <CombosPageSkeleton />}
         {cards && shown.length === 0 && <p className="mt-8 text-sm text-muted-foreground">No combos here right now. Please check back soon.</p>}
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((f) => {

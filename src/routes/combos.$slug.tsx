@@ -7,6 +7,7 @@ import { ComboBanner } from "@/components/combos/ComboBanner";
 import { EditableCombo } from "@/components/combos/EditableCombo";
 import { ComboShareButton } from "@/components/combos/ComboShare";
 import { MoreCombos } from "@/components/combos/MoreCombos";
+import { ComboPageSkeleton } from "@/components/combos/ComboSkeletons";
 import { RelatedCombos } from "@/components/combos/RelatedCombos";
 import { RelatedProducts } from "@/components/combos/RelatedProducts";
 import { ComboKindExtras, ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
@@ -234,7 +235,7 @@ function ComboDetailPage() {
     );
   }
   if (!detail) {
-    return <SiteLayout><section className="mx-auto max-w-5xl px-5 py-20 text-sm text-muted-foreground">Loading…</section></SiteLayout>;
+    return <SiteLayout><ComboPageSkeleton /></SiteLayout>;
   }
   const c = detail.combo;
   const insideItems = slots.map((s) => ({

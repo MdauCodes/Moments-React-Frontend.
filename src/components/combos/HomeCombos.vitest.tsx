@@ -101,9 +101,10 @@ describe("home combos", () => {
     fireEvent.change(screen.getByPlaceholderText(/What kind of business/), { target: { value: "hardware" } });
     expect(screen.getByTestId("home-combos-none").textContent).toContain("No combo for “hardware” yet.");
     unmount();
+    window.sessionStorage.clear(); // a new visit: no list kept from the last page
     list.mockResolvedValue([]);
     show();
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-    expect(screen.queryByTestId("home-combos")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("home-combos")).toBeNull());
   });
 });

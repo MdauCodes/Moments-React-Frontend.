@@ -7,8 +7,8 @@ import { api } from "@/services/api";
 import type { Product } from "@/data/products";
 import { Link } from "react-router-dom";
 import { ComboBannerRail } from "@/components/combos/ComboBannerRail";
-import { comboApi } from "@/services/comboApi";
-import type { ComboCard } from "@/lib/combos";
+import { useComboList } from "@/hooks/useComboList";
+import { ComboBannerSkeleton } from "@/components/combos/ComboSkeletons";
 
 /**
  * Genuine markdowns (Product.isDiscount) mixed with cosmetic slow-mover picks (dealType COSMETIC
@@ -22,7 +22,8 @@ function DealsPage() {
   const [configuring, setConfiguring] = useState<Product | null>(null);
   const [preTier, setPreTier] = useState<string | null>(null);
   // Combos sit first. A store without combos (or a failed call) just leaves the section out.
-  const [combos, setCombos] = useState<ComboCard[] | null>(null);
+  const { cards, error } = useComboList();
+  const combos = cards ?? (error ? [] : null);
 
   useEffect(() => { document.title = "Deals — Moments Packaging Kenya"; }, []);
 
@@ -31,9 +32,6 @@ function DealsPage() {
     api.getDeals()
       .then((data) => { if (!cancelled) setProducts(data); })
       .catch(() => { if (!cancelled) setProducts([]); });
-    comboApi.list()
-      .then((data) => { if (!cancelled) setCombos(data); })
-      .catch(() => { if (!cancelled) setCombos([]); });
     return () => { cancelled = true; };
   }, []);
 
@@ -54,7 +52,7 @@ function DealsPage() {
         </p>
 
         {combos === null ? (
-          <div className="mt-8 h-72 animate-pulse rounded-3xl bg-secondary" aria-hidden="true" />
+          <div className="mt-8"><ComboBannerSkeleton /></div>
         ) : combos.length > 0 ? (
           <section id="combos" aria-labelledby="combo-deals-title" className="mt-8 scroll-mt-24">
             <div className="mb-4 flex items-end justify-between gap-3">
