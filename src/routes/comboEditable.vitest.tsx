@@ -250,6 +250,15 @@ describe("share and more combos", () => {
 });
 
 describe("price problems and the Add to cart button", () => {
+  it("shows the store's own words when it refuses an amount, with no pointless Try again", async () => {
+    const price = comboApi.price as unknown as ReturnType<typeof vi.fn>;
+    price.mockRejectedValue(Object.assign(new Error("There is not enough of Containers left."), { status: 400 }));
+    open();
+    expect((await screen.findByTestId("edit-message", {}, { timeout: 8000 })).textContent).toBe("There is not enough of Containers left.");
+    expect(screen.queryByTestId("price-retry")).toBeNull();
+    price.mockImplementation(async (_slug: string, lines: never[]) => priceAnswer.fn(lines));
+  });
+
   it("shows no money when pricing fails, says so, and Try again prices the same lines", async () => {
     const price = comboApi.price as unknown as ReturnType<typeof vi.fn>;
     price.mockRejectedValue(new Error("Request failed (500)"));

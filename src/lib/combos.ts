@@ -1106,3 +1106,10 @@ export function relatedProducts<P extends { id: string; subcategoryId?: string |
   }
   return out;
 }
+
+/** The store said no to what was asked (a 4xx, not a failure): its words tell the customer what to change. */
+export function isRefusal(e: unknown): e is Error & { status: number } {
+  if (!(e instanceof Error) || !("status" in e)) return false;
+  const s = Number(e.status);
+  return s >= 400 && s < 500 && s !== 408 && s !== 429;
+}

@@ -71,9 +71,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
     const cur = lines[i];
     let quantity = cur?.quantity;
     if (cur && (to.packQuantity ?? 1) !== (cur.packQuantity ?? 1)) {
-      const slotItem = info?.items.find((it) => it.comboItemId === cur.comboItemId);
-      const slot = slotItem ? { quantity: slotItem.minQuantity ?? slotItem.quantity, packQuantity: slotItem.packQuantity ?? 1 } : null;
-      quantity = swappedQuantity({ quantity: cur.quantity, packQuantity: cur.packQuantity ?? 1 }, to.packQuantity, slot);
+      quantity = swappedQuantity({ quantity: cur.quantity, packQuantity: cur.packQuantity ?? 1 }, to.packQuantity);
     }
     const out = await replaceComboLines(g.id, swapLine(lines, i, { ...to, quantity }));
     setBusy(false);

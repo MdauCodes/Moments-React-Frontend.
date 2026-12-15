@@ -248,6 +248,9 @@ function sameLines(a: LineInput[], b: LineInput[]): boolean {
   return true;
 }
 
+/** How long the cart and checkout pages wait for the store's cart before offering Try again. */
+export const STORE_CART_WAIT_MS = 12_000;
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [combos, setCombos] = useState<ComboGroup[]>([]);
@@ -301,6 +304,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // (shop + staff session in shared cookies) is already decided: otherwise the staff account's
   // cart would be fetched/shown and local guest items pushed into it.
   const { authChecked } = useAuth();
+  // The store's cart is read only after the sign-in check. If either hangs or never answers, stop waiting: the cart and checkout
+  // pages then offer Try again instead of loading for ever. A late answer still fills the cart and clears this.
+  useEffect(() => {
+    if (storeCartSynced) return;
+    const t = window.setTimeout(() => {
+      setStoreCartFailed(true);
+      setStoreCartSynced(true);
+    }, STORE_CART_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [storeCartSynced]);
   useEffect(() => {
     if (typeof window === "undefined" || !authChecked) return;
     let localItems: CartItem[] = [];
@@ -321,6 +334,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return;
         }
         const data = await res.json();
+        setStoreCartFailed(false);
         const parsed = parseBackendCart(data);
         if (!parsed) return;
         const groups = parseComboGroups(data);

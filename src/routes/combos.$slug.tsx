@@ -16,7 +16,7 @@ import { lookParts, resolveLook } from "@/lib/comboLook";
 import { shouldAutoAdd } from "@/lib/comboAddLink";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi, ComboApiError } from "@/services/comboApi";
-import {
+import { isRefusal,
   cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtPercent, noDiscountText, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
@@ -73,7 +73,8 @@ function ComboDetailPage() {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   // Pricing failed after an edit (not the same as out of stock), and the store's own words when it says the combo cannot be bought.
-  const [priceError, setPriceError] = useState(false);
+  const [priceError, setPriceError] = useState<string | null>(null);
+  const [priceRefused, setPriceRefused] = useState(false);
   const [priceRetry, setPriceRetry] = useState(0);
   const [blockReason, setBlockReason] = useState<string | null>(null);
   const autoRan = useRef(false);
@@ -94,7 +95,7 @@ function ComboDetailPage() {
     setSellable(true);
     setPricing(false);
     setAdded(false);
-    setPriceError(false);
+    setPriceError(null);
     setBlockReason(null);
     firstSig.current = null;
     comboApi.detail(slug).then((d) => {
@@ -124,7 +125,7 @@ function ComboDetailPage() {
 
   const linesOf = (s: Slot[]): LineInput[] => s.map((x) => ({ comboItemId: x.comboItemId, productId: x.productId, packQuantity: x.packQuantity, quantity: x.quantity }));
   const blocked = unavailable != null || slots.some((s) => !s.inStock || !s.packSold) || !sellable || figures == null;
-  const cannotAdd = blocked || priceError;
+  const cannotAdd = blocked || priceError != null;
   const blockedText = unavailable ?? (slots.some((s) => !s.packSold) ? "A pack in this combo is no longer sold." : blockReason ?? "A product is out of stock. Swap it to add this combo.");
 
   // Amounts and swaps are priced by the store a moment after the last change (a few quick taps make one call).
@@ -141,7 +142,7 @@ function ComboDetailPage() {
         if (cancelled) return;
         const { result } = answer;
         setFigures(figuresFromResult(result));
-        setPriceError(false);
+        setPriceError(null);
         setBlockReason(answer.canBuy === false ? answer.reason?.trim() || null : null);
         setSellable(result.sellable && answer.canBuy !== false);
         setSlots((prev) => prev.map((s, i) => {
@@ -157,7 +158,10 @@ function ComboDetailPage() {
         }));
       }).catch((e) => {
         if (cancelled || quiet) return;
-        setPriceError(true);
+        // a refusal (4xx) says what to change; trying the same again would not help
+        const refused = isRefusal(e);
+        setPriceRefused(refused);
+        setPriceError(refused ? e.message : PRICE_ERROR_TEXT);
       }).finally(() => { if (!cancelled) setPricing(false); });
     }, 350);
     return () => { cancelled = true; window.clearTimeout(t); };
@@ -297,8 +301,8 @@ function ComboDetailPage() {
           <div ref={summaryCardRef} className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
             {figures && priceError ? (
               <div role="alert" data-testid="combo-price-error">
-                <p className="text-sm font-semibold text-destructive">{PRICE_ERROR_TEXT}</p>
-                <button type="button" onClick={() => setPriceRetry((n) => n + 1)} className="mt-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>
+                <p className="text-sm font-semibold text-destructive">{priceError}</p>
+                {!priceRefused && <button type="button" onClick={() => setPriceRetry((n) => n + 1)} className="mt-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>}
               </div>
             ) : figures ? (
               <dl className="space-y-1.5 text-sm">
@@ -365,4 +369,10 @@ function ComboDetailPage() {
   );
 }
 
-export default ComboDetailPage;
+/** A new combo starts afresh: nothing from the last one (amounts, swaps, prices, "added") carries over. */
+function ComboDetailRoute() {
+  const { slug = "" } = useParams();
+  return <ComboDetailPage key={slug} />;
+}
+
+export default ComboDetailRoute;

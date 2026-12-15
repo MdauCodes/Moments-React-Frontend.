@@ -13,7 +13,7 @@ import { ComboProductsTable, type ProductRow, type SwapPicked } from "@/componen
 import { lowestQuantity } from "@/lib/comboSwapRules";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
-import {
+import { isRefusal,
   addMoreText, addableChoices, amountText, packOfText, choicesOf, fmtPercent, lineKey, mergeLines, quickAddChips, toLineInputs,
   type ComboChoice, type ComboDetail, type ComboPriceResponse, type EditLine, type ItemChoice,
 } from "@/lib/combos";
@@ -79,6 +79,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const result = answer?.result ?? null;
   const [pending, setPending] = useState(true);
   const [priceError, setPriceError] = useState<string | null>(null);
+  const [priceRefused, setPriceRefused] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
@@ -114,7 +115,9 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         setAnswer(a); setPriceError(null); setPending(false);
       }).catch((e) => {
         if (cancelled) return;
-        setAnswer(null); setPriceError(e instanceof Error ? e.message : "Could not work out the price."); setPending(false);
+        // A refusal (4xx) says what to change, for example not enough stock; trying the same again would not help.
+        const refused = isRefusal(e);
+        setAnswer(null); setPriceError(refused ? e.message : PRICE_ERROR); setPriceRefused(refused); setPending(false);
       });
     }, 300);
     return () => { cancelled = true; window.clearTimeout(t); };
@@ -223,7 +226,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     } else toast.error(out.message ?? "Could not add this combo.");
   }
 
-  const message = priceError ? PRICE_ERROR
+  const message = priceError ? priceError
     : tooFew ? "A combo needs at least 2 different products."
     : belowLowest ? addMoreText(gap)
     : stockStuck ? (answer?.reason?.trim() || STOCK_FALLBACK) : null;
@@ -293,7 +296,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         {!belowLowest && !noMoney && <FreeDeliveryNote price={result?.totalToPay ?? value} />}
         {belowLowest && <p className="mt-2 text-xs text-muted-foreground">Add products to reach {ksh(lowest)} and the {fmtPercent(pct)} off comes back.</p>}
         {message && !belowLowest && <p role="alert" className="mt-3 text-sm font-semibold text-destructive" data-testid="edit-message">{message}</p>}
-        {priceError && <button type="button" onClick={() => setRetry((n) => n + 1)} className="mt-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>}
+        {priceError && !priceRefused && <button type="button" onClick={() => setRetry((n) => n + 1)} className="mt-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>}
         <div ref={summaryButtonRef}>{addButton("add-to-cart", "mt-4 w-full")}</div>
         <ComboWhatsAppButton name={c.name} slug={slug} />
         {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
