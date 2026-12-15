@@ -16,7 +16,7 @@ vi.mock("@/components/RewardDeliveryBanners", () => ({ RewardDeliveryBanners: ()
 vi.mock("@/components/QuickAddProductStrip", () => ({ QuickAddProductStrip: () => null }));
 vi.mock("@/components/LidSuggestions", () => ({ LidSuggestions: () => null }));
 
-const api = vi.hoisted(() => ({ detail: vi.fn(), price: vi.fn(), list: vi.fn(), cartAdd: vi.fn(), cartReplace: vi.fn(), cartRemove: vi.fn() }));
+const api = vi.hoisted(() => ({ detail: vi.fn(), price: vi.fn(async (): Promise<any> => ({ comboVersion: 1, result: { normalTotal: 1000, percent: 10, saving: 100, discount: 100, totalToPay: 900, sellable: true, lines: [], unavailableProducts: [] } })), list: vi.fn(), cartAdd: vi.fn(), cartReplace: vi.fn(), cartRemove: vi.fn() }));
 vi.mock("@/services/comboApi", async (orig) => ({ ...(await orig<typeof import("@/services/comboApi")>()), comboApi: api }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ authChecked: true, isAuthenticated: false, user: null }), getAccessToken: () => null }));
 

@@ -22,7 +22,7 @@ vi.mock("@/services/comboApi", () => ({
         { comboItemId: "i1", productId: "p1", productName: "Paper cup", imageUrl: null, packQuantity: 1, packName: null, quantity: 2, unitPrice: 300, lineTotal: 600, packSold: true, inStock: true, needsSwap: false, inStockReplacements: [], autoSwappedFrom: "Kraft cup" },
       ],
     })),
-    price: vi.fn(),
+    price: vi.fn(async () => ({ comboVersion: 1, result: { normalTotal: 1000, percent: 10, saving: 100, discount: 100, totalToPay: 900, sellable: true, lines: [], unavailableProducts: [] } })),
   },
 }));
 

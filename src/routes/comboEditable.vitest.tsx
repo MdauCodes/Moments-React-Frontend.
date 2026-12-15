@@ -248,3 +248,30 @@ describe("share and more combos", () => {
     expect(screen.queryByTestId("more-combos")).toBeNull();
   });
 });
+
+describe("price problems and the Add to cart button", () => {
+  it("shows no money when pricing fails, says so, and Try again prices the same lines", async () => {
+    const price = comboApi.price as unknown as ReturnType<typeof vi.fn>;
+    price.mockRejectedValue(new Error("Request failed (500)"));
+    open();
+    expect((await screen.findByTestId("edit-message", {}, { timeout: 8000 })).textContent).toBe("We could not work out the price. Please try again.");
+    expect(screen.queryByTestId("edit-total")).toBeNull();
+    expect(screen.queryByTestId("value-panel")).toBeNull();
+    expect(screen.queryByTestId("add-to-cart-bar")?.textContent ?? "").not.toMatch(/KSh/);
+    expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(true);
+    price.mockImplementation(async (_slug: string, lines: never[]) => priceAnswer.fn(lines));
+    fireEvent.click(screen.getByTestId("price-retry"));
+    await waitFor(() => expect(screen.getByTestId("edit-total")).toBeTruthy());
+    expect(screen.queryByTestId("edit-message")).toBeNull();
+  });
+
+  it("goes back to Add to cart after the amounts change once the combo was added", async () => {
+    open();
+    await ready();
+    await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId("add-to-cart"));
+    await waitFor(() => expect(screen.getAllByText("View cart").length).toBeGreaterThan(0));
+    fireEvent.click(within(lineNamed("Sauce")).getByLabelText("One more Sauce"));
+    await waitFor(() => expect(screen.queryAllByText("View cart")).toHaveLength(0));
+  });
+});

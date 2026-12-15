@@ -26,6 +26,7 @@ import { swapHeadline } from "@/lib/comboSwapRules";
 const ENDED_TEXT = "This combo has ended";
 const NOT_AVAILABLE_TEXT = "This combo is not available";
 const TRY_AGAIN_TEXT = "We could not load this combo just now.";
+const PRICE_ERROR_TEXT = "We could not work out the price. Please try again.";
 
 /** One product slot as shown now (starts as the combo's own product). */
 interface Slot {
@@ -71,7 +72,12 @@ function ComboDetailPage() {
   const [pricing, setPricing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  // Pricing failed after an edit (not the same as out of stock), and the store's own words when it says the combo cannot be bought.
+  const [priceError, setPriceError] = useState(false);
+  const [priceRetry, setPriceRetry] = useState(0);
+  const [blockReason, setBlockReason] = useState<string | null>(null);
   const autoRan = useRef(false);
+  const firstSig = useRef<string | null>(null);
   // The floating buttons step aside while the summary's own Add to cart button is on screen.
   const { ref: summaryButtonRef, onScreen: summaryButtonOnScreen } = useOnScreen<HTMLButtonElement>();
   const { ref: summaryCardRef, onScreen: summaryCardOnScreen } = useOnScreen<HTMLDivElement>();
@@ -81,6 +87,16 @@ function ComboDetailPage() {
     setDetail(null);
     setError(null);
     setGone(false);
+    // nothing from the last combo carries over
+    setSlots([]);
+    setFigures(null);
+    setUnavailable(null);
+    setSellable(true);
+    setPricing(false);
+    setAdded(false);
+    setPriceError(false);
+    setBlockReason(null);
+    firstSig.current = null;
     comboApi.detail(slug).then((d) => {
       if (cancelled) return;
       setDetail(d);
@@ -108,10 +124,11 @@ function ComboDetailPage() {
 
   const linesOf = (s: Slot[]): LineInput[] => s.map((x) => ({ comboItemId: x.comboItemId, productId: x.productId, packQuantity: x.packQuantity, quantity: x.quantity }));
   const blocked = unavailable != null || slots.some((s) => !s.inStock || !s.packSold) || !sellable || figures == null;
+  const cannotAdd = blocked || priceError;
+  const blockedText = unavailable ?? (slots.some((s) => !s.packSold) ? "A pack in this combo is no longer sold." : blockReason ?? "A product is out of stock. Swap it to add this combo.");
 
   // Amounts and swaps are priced by the store a moment after the last change (a few quick taps make one call).
   const sig = JSON.stringify(linesOf(slots));
-  const firstSig = useRef<string | null>(null);
   useEffect(() => {
     if (!detail || slots.length === 0) return;
     // the first call only fills in each line's saving and stock limit: it stays quiet if it fails
@@ -124,6 +141,8 @@ function ComboDetailPage() {
         if (cancelled) return;
         const { result } = answer;
         setFigures(figuresFromResult(result));
+        setPriceError(false);
+        setBlockReason(answer.canBuy === false ? answer.reason?.trim() || null : null);
         setSellable(result.sellable && answer.canBuy !== false);
         setSlots((prev) => prev.map((s, i) => {
           const line = result.lines[i];
@@ -138,14 +157,16 @@ function ComboDetailPage() {
         }));
       }).catch((e) => {
         if (cancelled || quiet) return;
-        setSellable(false);
-        toast.error(e instanceof Error ? e.message : "Could not work out the new price.");
+        setPriceError(true);
       }).finally(() => { if (!cancelled) setPricing(false); });
     }, 350);
     return () => { cancelled = true; window.clearTimeout(t); };
     // sig stands for the lines
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig, slug, detail]);
+  }, [sig, slug, detail, priceRetry]);
+
+  // Once the amounts or products change after adding (or this is another combo), the button is Add to cart again.
+  useEffect(() => { setAdded(false); }, [sig, slug]);
 
   function onQuantity(index: number, quantity: number) {
     setSlots((prev) => prev.map((s, i) => (i === index ? { ...s, quantity: Math.max(s.minQuantity, quantity) } : s)));
@@ -274,7 +295,12 @@ function ComboDetailPage() {
 
         <div className="order-1 min-w-0 lg:order-2 lg:col-span-2">
           <div ref={summaryCardRef} className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
-            {figures ? (
+            {figures && priceError ? (
+              <div role="alert" data-testid="combo-price-error">
+                <p className="text-sm font-semibold text-destructive">{PRICE_ERROR_TEXT}</p>
+                <button type="button" onClick={() => setPriceRetry((n) => n + 1)} className="mt-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>
+              </div>
+            ) : figures ? (
               <dl className="space-y-1.5 text-sm">
               <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{ksh(figures.normalTotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(figures.percent)} off</dd></div>
@@ -284,16 +310,16 @@ function ComboDetailPage() {
             ) : (
               <p className="text-sm font-semibold text-destructive" data-testid="combo-unavailable">{unavailable ?? "This combo cannot be bought right now."}</p>
             )}
-            {figures && <FreeDeliveryNote price={figures.total} />}
-            {blocked && figures != null && (
+            {figures && !priceError && <FreeDeliveryNote price={figures.total} />}
+            {blocked && !priceError && figures != null && (
               <p className="mt-3 text-xs font-semibold text-destructive">
-                {unavailable ?? (slots.some((s) => !s.packSold) ? "A pack in this combo is no longer sold." : "A product is out of stock. Swap it to add this combo.")}
+                {blockedText}
               </p>
             )}
             <button
               ref={summaryButtonRef}
               type="button"
-              disabled={blocked || adding || pricing}
+              disabled={cannotAdd || adding || pricing}
               onClick={() => add()}
               className="mt-4 inline-flex w-full items-center justify-center rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -324,8 +350,8 @@ function ComboDetailPage() {
               <ShoppingCart className="h-5 w-5" aria-hidden="true" />View cart
             </Link>
           ) : (
-            <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => add()} disabled={blocked || adding || pricing || !figures}
-              price={figures ? ksh(figures.total) : null} testId="fab-add-to-cart" tabbable={!summaryButtonOnScreen}>
+            <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => add()} disabled={cannotAdd || adding || pricing || !figures}
+              price={figures && !priceError ? ksh(figures.total) : null} testId="fab-add-to-cart" tabbable={!summaryButtonOnScreen}>
               {adding ? "Adding…" : "Add to cart"}
             </FabMain>
           )}

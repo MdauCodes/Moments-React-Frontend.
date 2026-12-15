@@ -19,7 +19,7 @@ const detailWith = (counts: number[]) => ({
 
 const detail = vi.fn();
 const swaps = vi.fn();
-vi.mock("@/services/comboApi", () => ({ comboApi: { detail: (...a: unknown[]) => detail(...a), price: vi.fn(), swaps: (...a: unknown[]) => swaps(...a) } }));
+vi.mock("@/services/comboApi", () => ({ comboApi: { detail: (...a: unknown[]) => detail(...a), price: vi.fn(async () => ({ comboVersion: 1, result: { normalTotal: 1000, percent: 10, saving: 100, discount: 100, totalToPay: 900, sellable: true, lines: [], unavailableProducts: [] } })), swaps: (...a: unknown[]) => swaps(...a) } }));
 
 import ComboDetailPage from "./combos.$slug";
 

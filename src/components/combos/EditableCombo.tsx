@@ -47,6 +47,7 @@ export function ValueBar({ value, lowest, ok }: { value: number; lowest: number;
 }
 
 /** The combo page's middle part for a combo customers may change (lowest value rules). */
+const PRICE_ERROR = "We could not work out the price. Please try again.";
 const STOCK_FALLBACK = "Some products are not in stock in these amounts. Lower an amount or pick another product.";
 
 export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; slug: string; cartId: string | null }) {
@@ -81,6 +82,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   // First set of lines: the cart's own (?cart=) when editing one already in the cart, else the combo's starting products.
   useEffect(() => {
@@ -118,7 +120,10 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     return () => { cancelled = true; window.clearTimeout(t); };
     // sig stands for the lines
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig, slug]);
+  }, [sig, slug, retry]);
+
+  // Once the lines or amounts change (or this is another combo), "added" no longer holds: the button is Add to cart again.
+  useEffect(() => { setAdded(false); }, [sig, slug]);
 
   if (missingGroup && !lines) {
     return (
@@ -191,6 +196,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   };
 
   const belowLowest = answer?.belowLowest === true;
+  // No price to show (it failed, or nothing is left): no money amounts at all, never the starting price.
+  const noMoney = !!priceError || lines.length === 0;
   const value = result?.normalTotal ?? c.startingNormalTotal ?? 0;
   const gap = answer?.amountToAdd ?? 0;
   const distinct = new Set(lines.map((l) => l.productId)).size;
@@ -216,7 +223,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     } else toast.error(out.message ?? "Could not add this combo.");
   }
 
-  const message = priceError ? priceError
+  const message = priceError ? PRICE_ERROR
     : tooFew ? "A combo needs at least 2 different products."
     : belowLowest ? addMoreText(gap)
     : stockStuck ? (answer?.reason?.trim() || STOCK_FALLBACK) : null;
@@ -233,7 +240,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
       <h2 className="font-display text-lg">Your combo <span className="text-sm font-normal text-muted-foreground">(change anything you like)</span></h2>
       <p className="text-sm text-muted-foreground">Use the plus and minus buttons, remove a product, or add another from this combo's list.</p>
 
-      <div className={`mt-3 rounded-2xl border-2 p-4 ${belowLowest || tooFew ? "border-amber-400 bg-amber-50" : "border-emerald-600/40 bg-emerald-50"}`} data-testid="value-panel" aria-live="polite">
+      {!noMoney && <div className={`mt-3 rounded-2xl border-2 p-4 ${belowLowest || tooFew ? "border-amber-400 bg-amber-50" : "border-emerald-600/40 bg-emerald-50"}`} data-testid="value-panel" aria-live="polite">
         <p className="text-sm">Combo value <span className="font-bold">{ksh(value)}</span> <span className="text-muted-foreground">/ lowest {ksh(lowest)}</span></p>
         <ValueBar value={value} lowest={lowest} ok={!belowLowest} />
         {belowLowest ? (
@@ -244,7 +251,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
             {result && result.saving > 0 && <span className="font-bold text-[#9b3a22]">You save {ksh(result.saving)}</span>}
           </p>
         )}
-      </div>
+      </div>}
 
       {lastRemoved && (
         <p className="mt-3 flex items-center justify-between rounded-xl bg-black/5 px-3 py-2 text-sm" data-testid="removed-note" role="status">
@@ -275,17 +282,18 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
       </button>
 
       <div ref={summaryCardRef} className="mt-5 rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" data-testid="edit-summary">
-        <dl className="space-y-1.5 text-sm">
+        {!noMoney && <dl className="space-y-1.5 text-sm">
           <div className="flex justify-between"><dt className="text-muted-foreground">Combo value</dt><dd>{ksh(value)}</dd></div>
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Combo discount {fmtPercent(pct)}</dt>
             <dd className={belowLowest ? "text-amber-800" : "text-[#9b3a22]"}>{belowLowest ? `waits for ${ksh(lowest)}` : `minus ${ksh(result?.discount ?? 0)}`}</dd>
           </div>
           <div className="flex justify-between border-t border-border pt-2 font-display text-lg" data-testid="edit-total"><dt>Total</dt><dd>{ksh(result?.totalToPay ?? value)}</dd></div>
-        </dl>
-        {!belowLowest && <FreeDeliveryNote price={result?.totalToPay ?? value} />}
+        </dl>}
+        {!belowLowest && !noMoney && <FreeDeliveryNote price={result?.totalToPay ?? value} />}
         {belowLowest && <p className="mt-2 text-xs text-muted-foreground">Add products to reach {ksh(lowest)} and the {fmtPercent(pct)} off comes back.</p>}
         {message && !belowLowest && <p role="alert" className="mt-3 text-sm font-semibold text-destructive" data-testid="edit-message">{message}</p>}
+        {priceError && <button type="button" onClick={() => setRetry((n) => n + 1)} className="mt-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>}
         <div ref={summaryButtonRef}>{addButton("add-to-cart", "mt-4 w-full")}</div>
         <ComboWhatsAppButton name={c.name} slug={slug} />
         {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
@@ -299,7 +307,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
           </Link>
         ) : (
           <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => void submit()} disabled={disabled}
-            price={belowLowest ? null : ksh(result?.totalToPay ?? value)} testId="add-to-cart-bar" tabbable={!summaryButtonOnScreen}>
+            price={belowLowest || noMoney ? null : ksh(result?.totalToPay ?? value)} testId="add-to-cart-bar" tabbable={!summaryButtonOnScreen}>
             {busy ? "Working…" : verb}
           </FabMain>
         )}

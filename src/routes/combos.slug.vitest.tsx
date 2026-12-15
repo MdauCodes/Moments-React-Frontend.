@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 vi.mock("@/components/SiteLayout", () => ({ SiteLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -14,11 +14,12 @@ vi.mock("@/services/comboApi", () => ({
         { comboItemId: "i2", productId: "p2", productName: "Lid", imageUrl: null, packQuantity: 1, packName: null, quantity: 1, unitPrice: 150, lineTotal: 150, packSold: true, inStock: true, needsSwap: false, inStockReplacements: [] },
       ],
     })),
-    price: vi.fn(),
+    price: vi.fn(async () => ({ comboVersion: 1, result: { normalTotal: 1000, percent: 10, saving: 100, discount: 100, totalToPay: 900, sellable: true, lines: [], unavailableProducts: [] } })),
   },
 }));
 
 import ComboDetailPage from "./combos.$slug";
+import { comboApi } from "@/services/comboApi";
 
 afterEach(cleanup);
 
@@ -33,5 +34,34 @@ describe("live combo page", () => {
     expect(screen.getAllByTestId("row-total")).toHaveLength(2);
     expect(screen.getByTestId("row-photo").getAttribute("src")).toContain("https://x/cup.jpg");
     expect(screen.getAllByTestId("swap-this")).toHaveLength(2);
+  });
+
+  const open = () => render(<MemoryRouter initialEntries={["/combos/cafe"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
+  const price = comboApi.price as unknown as ReturnType<typeof vi.fn>;
+  const okAnswer = { comboVersion: 1, result: { normalTotal: 1000, percent: 10, saving: 100, discount: 100, totalToPay: 900, sellable: true, lines: [], unavailableProducts: [] } };
+
+  it("when pricing fails after an edit it hides the total, does not say out of stock, and Try again prices again", async () => {
+    open();
+    await waitFor(() => screen.getByTestId("combo-inside"));
+    price.mockRejectedValue(new Error("Request failed (500)"));
+    fireEvent.click(screen.getByLabelText("One more Lid"));
+    const box = await screen.findByTestId("combo-price-error", {}, { timeout: 5000 });
+    expect(box.textContent).toContain("We could not work out the price. Please try again.");
+    expect(document.body.textContent).not.toContain("out of stock");
+    expect(screen.queryByText("Normal total")).toBeNull();
+    price.mockResolvedValue(okAnswer);
+    fireEvent.click(screen.getByTestId("price-retry"));
+    await waitFor(() => expect(screen.queryByTestId("combo-price-error")).toBeNull());
+    expect(screen.getByText("Normal total")).toBeTruthy();
+  });
+
+  it("shows the store's own reason when it says the combo cannot be bought", async () => {
+    open();
+    await waitFor(() => screen.getByTestId("combo-inside"));
+    price.mockResolvedValue({ ...okAnswer, canBuy: false, reason: "Only 3 Lid left." });
+    fireEvent.click(screen.getByLabelText("One more Lid"));
+    await waitFor(() => expect(document.body.textContent).toContain("Only 3 Lid left."), { timeout: 5000 });
+    expect(document.body.textContent).not.toContain("A product is out of stock. Swap it to add this combo.");
+    price.mockResolvedValue(okAnswer);
   });
 });

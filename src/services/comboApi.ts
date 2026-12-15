@@ -9,6 +9,8 @@ import {
   type LineInput,
 } from "@/lib/combos";
 
+const SERVER_TROUBLE = "Something went wrong on our side. Please try again.";
+
 /** A refused combo call, with the server's own words and any figures it sent. */
 export class ComboApiError extends Error {
   status: number;
@@ -32,11 +34,13 @@ async function request<T>(path: string, init: Parameters<typeof apiFetch>[1] = {
   try {
     res = await apiFetch(path, init);
   } catch {
-    throw new ComboApiError(0, "Cannot reach the server. Check your connection and try again.");
+    throw new ComboApiError(0, SERVER_TROUBLE);
   }
   const body = await readJson(res);
   if (!res.ok) {
-    throw new ComboApiError(res.status, (body && (body.message ?? body.error)) || `Request failed (${res.status})`, body ?? undefined);
+    // A busy or broken store (5xx) never shows its own words or a status number; a refusal (4xx) keeps the store's message.
+    const message = res.status >= 500 ? SERVER_TROUBLE : (body && (body.message ?? body.error)) || SERVER_TROUBLE;
+    throw new ComboApiError(res.status, message, body ?? undefined);
   }
   return body as T;
 }
