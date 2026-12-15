@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ComboBanner } from "@/components/combos/ComboBanner";
 import type { ComboCard } from "@/lib/combos";
 
-/** One banner, or several side to side with dots under them and "N combos" over them. */
+/** One banner, or several side to side with back and next under them and "N combos" over them. */
 export function ComboBannerRail({ cards, label }: { cards: ComboCard[]; label: string }) {
   const ref = useRef<HTMLUListElement>(null);
   const [at, setAt] = useState(0);
@@ -31,20 +32,20 @@ export function ComboBannerRail({ cards, label }: { cards: ComboCard[]; label: s
           </li>
         ))}
       </ul>
-      <div className="mt-1 flex justify-center gap-2">
-        {cards.map((c, i) => (
-          <button
-            key={c.id}
-            type="button"
-            aria-label={`Show combo ${i + 1} of ${cards.length}: ${c.name}`}
-            aria-current={at === i}
-            onClick={() => go(i)}
-            className="flex h-11 min-w-[44px] items-center justify-center"
-          >
-            <span className={`block h-2.5 rounded-full transition-all ${at === i ? "w-6 bg-[#174d33]" : "w-2.5 bg-[#174d33]/30"}`} />
+      {/* Back, a count and next: one dot per combo no longer fits across a phone. */}
+      {cards.length > 1 && (
+        <div className="mt-1 flex items-center justify-center gap-4">
+          <button type="button" aria-label="Show the combo before" disabled={at <= 0} onClick={() => go(at - 1)}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-[#174d33]/30 text-[#174d33] disabled:opacity-30">
+            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
-        ))}
-      </div>
+          <p className="min-w-[4.5rem] text-center text-sm text-muted-foreground" aria-live="polite" data-testid="rail-count">{at + 1} of {cards.length}</p>
+          <button type="button" aria-label="Show the next combo" disabled={at >= cards.length - 1} onClick={() => go(at + 1)}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-[#174d33]/30 text-[#174d33] disabled:opacity-30">
+            <ChevronRight className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

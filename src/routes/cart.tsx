@@ -188,7 +188,7 @@ function CartPage() {
     ).join("\n");
     const comboLines = combos.map((g, j) => {
       const total = g.result?.totalToPay ?? g.lines.reduce((s, l) => s + l.lineTotal, 0);
-      const inside = g.lines.map((l) => `   ${l.productName}, Qty ${l.quantity}`).join("\n");
+      const inside = g.lines.map((l) => `   ${l.productName}, ${(l.packQuantity ?? 1) > 1 ? `${l.quantity} x pack of ${l.packQuantity}` : `Qty ${l.quantity}`}`).join("\n");
       return `${items.length + j + 1}. Combo ${g.name}, total to pay ${fmt(total)}\n${inside}`;
     });
     const all = [lines, ...comboLines].filter(Boolean).join("\n");

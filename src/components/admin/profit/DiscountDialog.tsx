@@ -65,8 +65,8 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
     return s == null ? "" : String(s);
   });
   const [busy, setBusy] = useState(false);
-  // The version we save against: after a conflict it moves to the store's current one.
-  const [version, setVersion] = useState(combo.version);
+  // Someone else saved first: the figures here are old, so nothing more can be saved from this window.
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<DiscountPreview | null>(null);
   const [changes, setChanges] = useState<ProfitChange[] | null>(null);
@@ -157,7 +157,7 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
       : savingText({ price: combo.sellingTotal - discKsh, saving: discKsh, percent: p });
 
   async function save() {
-    if (p == null || reason) return;
+    if (p == null || reason || stale) return;
     setBusy(true);
     setError(null);
     try {
@@ -176,26 +176,17 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
     setBusy(true);
     setError(null);
     try {
-      await adminProfitApi.saveDiscount(combo.comboId, preview.after.percentOff, version);
+      await adminProfitApi.saveDiscount(combo.comboId, preview.after.percentOff, combo.version);
       setPreview(null);
       onChanged();
       onClose();
     } catch (e) {
       setPreview(null);
       if (e instanceof ApiError && e.status === 409) {
-        // Take the combo's current version, so a second try can go through.
-        try {
-          const fresh = (await adminProfitApi.overview()).combos.find((c) => c.comboId === combo.comboId);
-          if (!fresh) throw new Error("gone");
-          setVersion(fresh.version);
-          setError(
-            "Someone else changed this combo while you were looking. The screen has been reloaded, please check and try again.",
-          );
-        } catch {
-          setError(
-            "Someone else changed this combo, and we could not reload it. Please close this and open it again.",
-          );
-        }
+        setStale(true);
+        setError(
+          "Someone else changed this combo while you were looking, so nothing was saved. Close this window and open it again to see the latest figures.",
+        );
         onChanged();
       } else {
         setError(e instanceof Error ? e.message : "Could not save the discount");
@@ -306,7 +297,7 @@ export function DiscountDialog({ combo, floorPercent, largestPercent, onClose, o
             <button
               type="button"
               className="admin-btn admin-btn-primary"
-              disabled={busy || !!reason || unchanged}
+              disabled={busy || stale || !!reason || unchanged}
               onClick={() => void save()}
             >
               Save

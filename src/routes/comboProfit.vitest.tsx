@@ -388,6 +388,8 @@ describe("Discount dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
     await screen.findByText(/Someone else changed this combo/);
+    // the figures here are old now: saving again from this window could undo the other person's change
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

@@ -34,7 +34,7 @@ async function request<T>(path: string, init: Parameters<typeof apiFetch>[1] = {
   try {
     res = await apiFetch(path, init);
   } catch {
-    throw new ComboApiError(0, SERVER_TROUBLE);
+    throw new ComboApiError(0, "We could not reach the store. Check your connection and try again.");
   }
   const body = await readJson(res);
   if (!res.ok) {

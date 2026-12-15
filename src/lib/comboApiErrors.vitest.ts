@@ -22,6 +22,6 @@ describe("combo api errors for customers", () => {
   });
   it("says the same when there is no answer at all", async () => {
     fetchMock.fn.mockRejectedValue(new Error("network"));
-    await expect(comboApi.list()).rejects.toMatchObject({ message: "Something went wrong on our side. Please try again.", status: 0 });
+    await expect(comboApi.list()).rejects.toMatchObject({ message: "We could not reach the store. Check your connection and try again.", status: 0 });
   });
 });

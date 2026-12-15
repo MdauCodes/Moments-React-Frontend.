@@ -368,6 +368,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   /** Takes the combo groups and their total from a server cart answer. */
   function applyCombos(data: unknown, itemsRead?: CartItem[] | null) {
+    setStoreCartFailed(false); // the store answered with a cart
     const groups = parseComboGroups(data);
     setCombos(groups);
     const rec = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
@@ -561,7 +562,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
       if (!res.ok) return;
       const data = await res.json();
-      setStoreCartFailed(false);
       const parsed = parseBackendCart(data);
       const groups = parseComboGroups(data);
       const take = !!parsed && (parsed.length > 0 || groups.length > 0);
