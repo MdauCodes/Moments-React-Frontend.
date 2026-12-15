@@ -43,7 +43,7 @@ export function RelatedProducts({ items }: { items: ComboItemPreview[] }) {
           ))}
         </CardRail>}
       </div>
-      <ConfiguratorModal product={configuring} preSelectedTierId={preTier} onClose={() => setConfiguring(null)} />
+      {products && <ConfiguratorModal product={configuring} preSelectedTierId={preTier} onClose={() => setConfiguring(null)} />}
     </section>
   );
 }
