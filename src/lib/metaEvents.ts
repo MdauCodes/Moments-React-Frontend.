@@ -52,6 +52,27 @@ export function metaAddToCart(line: {
   });
 }
 
+/** A whole combo went into the cart (CartContext.addCombo). One event per combo: every product in it,
+ *  with the pieces of each, and value = the combo price the customer pays, not the products' normal prices. */
+export function metaAddComboToCart(combo: { name: string; lines: Line[]; value: number }) {
+  const merged = new Map<string, number>();
+  for (const l of combo.lines) {
+    if (!l.productId) continue;
+    merged.set(l.productId, (merged.get(l.productId) ?? 0) + l.quantity);
+  }
+  if (merged.size === 0) return;
+  const lines = [...merged].map(([productId, quantity]) => ({ productId, quantity }));
+  trackMeta("AddToCart", {
+    content_type: "product",
+    content_ids: lines.map((l) => l.productId),
+    content_name: combo.name,
+    contents: contents(lines),
+    num_items: lines.reduce((n, l) => n + l.quantity, 0),
+    value: round2(combo.value),
+    currency: CURRENCY,
+  });
+}
+
 /** The checkout page opened with items in the cart. */
 export function metaInitiateCheckout(lines: Line[], value: number) {
   if (lines.length === 0) return;
