@@ -10,6 +10,7 @@ import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext"
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { comboApi } from "@/services/comboApi";
+import { swappedQuantity } from "@/lib/comboSwapRules";
 import { rememberComboTotalSeen, swapLine, fmtPercent, kesPlain, leftOutText, lineKey, type ComboDetail, type LineInput } from "@/lib/combos";
 import { WHATSAPP_NUMBER } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
@@ -66,7 +67,15 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
 
   async function swap(i: number, to: { productId: string; packQuantity: number | null }) {
     setBusy(true);
-    const out = await replaceComboLines(g.id, swapLine(lines, i, to));
+    // Keep the same amount in pieces: 2 cartons become 200 singles, not 2. The same pack size keeps its quantity.
+    const cur = lines[i];
+    let quantity = cur?.quantity;
+    if (cur && (to.packQuantity ?? 1) !== (cur.packQuantity ?? 1)) {
+      const slotItem = info?.items.find((it) => it.comboItemId === cur.comboItemId);
+      const slot = slotItem ? { quantity: slotItem.minQuantity ?? slotItem.quantity, packQuantity: slotItem.packQuantity ?? 1 } : null;
+      quantity = swappedQuantity({ quantity: cur.quantity, packQuantity: cur.packQuantity ?? 1 }, to.packQuantity, slot);
+    }
+    const out = await replaceComboLines(g.id, swapLine(lines, i, { ...to, quantity }));
     setBusy(false);
     if (!out.ok) toast.error(out.message ?? "Could not swap that.");
   }
@@ -157,7 +166,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
 }
 
 function CartPage() {
-  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart } = useCart();
+  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart, storeCartSynced, storeCartFailed } = useCart();
   const cartProductIds = new Set(items.map((i) => i.productId));
   // The combo total shown here is what checkout sends back as comboTotalShown (see readComboTotalSeen).
   useEffect(() => {
@@ -177,11 +186,19 @@ function CartPage() {
     const lines = items.map((it, i) =>
       `${i + 1}. ${it.productName} — Qty ${it.quantity}, Size ${it.size}, Material ${it.material}, Finish ${it.finish}`,
     ).join("\n");
-    const message = `Hi Moments Packaging, I'd like to enquire about a custom quote:\n\n${lines}\n\nSubtotal: ${fmt(cartTotal)} (shipping calculated at checkout)\n\nCould you confirm pricing and lead time?`;
+    const comboLines = combos.map((g, j) => {
+      const total = g.result?.totalToPay ?? g.lines.reduce((s, l) => s + l.lineTotal, 0);
+      const inside = g.lines.map((l) => `   ${l.productName}, Qty ${l.quantity}`).join("\n");
+      return `${items.length + j + 1}. Combo ${g.name}, total to pay ${fmt(total)}\n${inside}`;
+    });
+    const all = [lines, ...comboLines].filter(Boolean).join("\n");
+    const message = `Hi Moments Packaging, I'd like to enquire about a custom quote:\n\n${all}\n\nSubtotal: ${fmt(cartTotal)} (shipping calculated at checkout)\n\nCould you confirm pricing and lead time?`;
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, "_blank");
   }
 
-  if (cartLoading) {
+  // Combos live only on the store: with nothing local yet, wait for its answer before saying the cart is empty.
+  const nothingYet = items.length === 0 && combos.length === 0;
+  if (cartLoading || (nothingYet && storeCartSynced === false)) {
     return (
       <SiteLayout>
         <section className="mx-auto max-w-7xl px-5 py-10 sm:py-14 lg:px-8">
@@ -200,7 +217,24 @@ function CartPage() {
     );
   }
 
-  if (items.length === 0 && combos.length === 0) {
+  if (nothingYet && storeCartFailed) {
+    return (
+      <SiteLayout>
+        <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28" data-testid="cart-load-failed">
+          <h1 className="font-display text-3xl">We could not load your cart. Check your connection and try again.</h1>
+          <button
+            type="button"
+            onClick={() => void refreshCart()}
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Try again
+          </button>
+        </section>
+      </SiteLayout>
+    );
+  }
+
+  if (nothingYet) {
     return (
       <SiteLayout>
         <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28">

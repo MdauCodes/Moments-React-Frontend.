@@ -239,7 +239,7 @@ function useScrollIntoViewOnComplete<T extends HTMLElement>(complete: boolean, r
 }
 
 function CheckoutModal() {
-  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart } = useCart();
+  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart, storeCartSynced, storeCartFailed } = useCart();
   // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
   const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
   const agreedComboTotal = useRef<number | null>(null);
@@ -933,11 +933,15 @@ function CheckoutModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated]);
 
+  // Combos live only on the store, so an empty cart is only real once the store has answered.
+  const cartEmpty = items.length === 0 && combos.length === 0;
+  const waitingForStore = cartEmpty && storeCartSynced === false;
+  const loadFailed = cartEmpty && !!storeCartFailed;
   useEffect(() => {
-    if (items.length === 0 && combos.length === 0 && payState === "idle") {
+    if (cartEmpty && payState === "idle" && !waitingForStore && !loadFailed) {
       navigate("/cart", { replace: true });
     }
-  }, [items.length, combos.length, navigate, payState]);
+  }, [cartEmpty, waitingForStore, loadFailed, navigate, payState]);
 
   useEffect(() => () => clearAllTimers(), []);
 
@@ -1465,6 +1469,23 @@ function CheckoutModal() {
   const deliveryChoiceMade = fulfillment === "PICKUP" || wantsDelivery === true;
 
   // After every hook (React needs the same hooks on every render).
+  if (waitingForStore && payState === "idle") {
+    return (
+      <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-background" style={brandStyle} role="status" data-testid="checkout-loading">
+        <p className="text-sm text-muted-foreground">Loading your cart...</p>
+      </div>
+    );
+  }
+  if (loadFailed && payState === "idle") {
+    return (
+      <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-background px-6 text-center" style={brandStyle} data-testid="checkout-load-failed">
+        <p className="text-sm">We could not load your cart. Check your connection and try again.</p>
+        <button type="button" onClick={() => void refreshCart()} className="rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+          Try again
+        </button>
+      </div>
+    );
+  }
   if (items.length === 0 && combos.length === 0 && payState === "idle") return null;
   return (
     <div

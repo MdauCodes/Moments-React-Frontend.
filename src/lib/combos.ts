@@ -249,15 +249,15 @@ export function figuresFromResult(r: Pick<ComboPriceResult, "normalTotal" | "per
   return { normalTotal: r.normalTotal, percent: r.percent, saving: r.saving, total: r.totalToPay };
 }
 
-/** Same lines with slot `index` changed to the replacement. The slot (comboItemId) and its quantity never change. */
+/** Same lines with slot `index` changed to the replacement. The slot (comboItemId) never changes; the quantity stays unless `to.quantity` is given. */
 export function swapLine(
   lines: LineInput[],
   index: number,
-  to: { productId: string; packQuantity: number | null },
+  to: { productId: string; packQuantity: number | null; quantity?: number },
 ): LineInput[] {
   if (index < 0 || index >= lines.length) return lines;
   return lines.map((l, i) =>
-    i === index ? { comboItemId: l.comboItemId ?? null, productId: to.productId, packQuantity: to.packQuantity ?? 1, quantity: l.quantity } : l,
+    i === index ? { comboItemId: l.comboItemId ?? null, productId: to.productId, packQuantity: to.packQuantity ?? 1, quantity: to.quantity ?? l.quantity } : l,
   );
 }
 

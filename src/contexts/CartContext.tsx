@@ -106,6 +106,8 @@ interface CartContextValue {
   cartLoading: boolean;
   /** False until the store's own cart (with its combos) has answered, or failed. cartLoading clears earlier, after the local copy. */
   storeCartSynced?: boolean;
+  /** True when the first read of the store's cart failed. Clears after a later read works. */
+  storeCartFailed?: boolean;
   lastAdded: LastAddedInfo | null;
   addItem: (item: Omit<CartItem, "id" | "lineTotal">) => void;
   removeItem: (id: string) => void;
@@ -257,6 +259,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [cartLoading, setCartLoading] = useState(true);
   const [storeCartSynced, setStoreCartSynced] = useState(false);
+  const [storeCartFailed, setStoreCartFailed] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -313,7 +316,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
-        if (!res.ok) return;
+        if (!res.ok) {
+          setStoreCartFailed(true);
+          return;
+        }
         const data = await res.json();
         const parsed = parseBackendCart(data);
         if (!parsed) return;
@@ -344,7 +350,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           }
         }
       } catch {
-        /* keep local state */
+        setStoreCartFailed(true);
       } finally {
         setStoreCartSynced(true);
       }
@@ -555,6 +561,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
       if (!res.ok) return;
       const data = await res.json();
+      setStoreCartFailed(false);
       const parsed = parseBackendCart(data);
       const groups = parseComboGroups(data);
       const take = !!parsed && (parsed.length > 0 || groups.length > 0);
@@ -674,6 +681,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         cartId,
         cartLoading,
         storeCartSynced,
+        storeCartFailed,
         lastAdded,
         addItem,
         removeItem,
