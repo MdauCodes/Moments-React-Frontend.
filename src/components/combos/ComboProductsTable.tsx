@@ -1,3 +1,4 @@
+import { LoadingImg } from "@/components/combos/LoadingImg";
 import { useState } from "react";
 import { ArrowLeftRight, Minus, Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -6,7 +7,7 @@ import { ComboSheet } from "@/components/combos/ComboSheet";
 import { comboApi } from "@/services/comboApi";
 import { ksh, savingText } from "@/lib/comboSaving";
 import { clampQuantity, differenceText, NOTHING_TO_SWAP, swappedQuantity } from "@/lib/comboSwapRules";
-import { amountText, packOfText, sameLine, type ComboSwap } from "@/lib/combos";
+import { amountText, packOfText, sameLine, unitsPerPack, type ComboSwap } from "@/lib/combos";
 
 /** One product of the combo as the customer has it now. */
 export interface ProductRow {
@@ -17,6 +18,8 @@ export interface ProductRow {
   name: string;
   packName: string | null;
   imageUrl: string | null;
+  /** The product's raw unit name ("PKT", "PCS"), or null. */
+  unit?: string | null;
   /** Price of one pack (or one unit). */
   unitPrice: number | null;
   quantity: number;
@@ -36,7 +39,7 @@ export interface ProductRow {
   /** A Fixed combo's own amount for this product: a swap never goes under it. */
   slot?: { quantity: number; packQuantity: number } | null;
   /** The combo's own product here, to go back to after a swap. */
-  original?: { productId: string; packQuantity: number; name: string; unitPrice: number | null; imageUrl: string | null; packName: string | null } | null;
+  original?: { productId: string; packQuantity: number; name: string; unitPrice: number | null; imageUrl: string | null; packName: string | null; unit?: string | null } | null;
 }
 
 /** What the customer picked in the swap sheet. quantity keeps the amount. */
@@ -48,6 +51,7 @@ export interface SwapPicked {
   packName: string | null;
   imageUrl: string | null;
   unitPrice: number | null;
+  unit?: string | null;
 }
 
 interface Props {
@@ -62,21 +66,18 @@ interface Props {
 
 function Photo({ url, name }: { url: string | null; name: string }) {
   return url ? (
-    <img {...sizedImage(url, "48px", 160)} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-xl bg-white object-cover" data-testid="row-photo" />
+    <LoadingImg {...sizedImage(url, "48px", 160)} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-xl bg-white object-cover" data-testid="row-photo" />
   ) : (
     <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#efe7d6] font-display text-lg text-[#6b5a3a]">{(name.trim()[0] ?? "?").toUpperCase()}</span>
   );
 }
 
-const each = (pack: number) => (pack > 1 ? "a pack" : "each");
-
 /** "KSh 25 each", or "Carton of 40 pieces for KSh 7,200 · 120 pieces in all" (pack wording from the look and feel pass). */
-export function packWords(quantity: number, packName: string | null, packQuantity: number, unitPrice: number | null): string {
-  if (packQuantity <= 1 && !packName) return unitPrice != null ? `${ksh(unitPrice)} each` : "";
-  const per = packOfText(packName, packQuantity);
-  if (per === "Single piece") return unitPrice != null ? `${ksh(unitPrice)} each` : "";
+export function packWords(quantity: number, packName: string | null, packQuantity: number, unitPrice: number | null, unit?: string | null): string {
+  if (unitsPerPack(packName, packQuantity) <= 1) return unitPrice != null ? `${ksh(unitPrice)} ${amountText(1, null, 1, unit).per}` : "";
+  const per = packOfText(packName, packQuantity, unit);
   const pack = per + (unitPrice != null ? ` for ${ksh(unitPrice)}` : "");
-  const inside = amountText(quantity, packName, packQuantity).inside;
+  const inside = amountText(quantity, packName, packQuantity, unit).inside;
   const all = quantity > 1 && inside ? inside.replace(/ inside$/, " in all") : null;
   return [pack, all].filter(Boolean).join(" · ");
 }
@@ -130,7 +131,7 @@ export function ComboProductsTable({ slug, rows, disabled, onQuantity, onSwap, o
               <div className="min-w-0">
                 <p className="line-clamp-2 text-sm font-medium leading-snug">{r.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {packWords(r.quantity, r.packName, r.packQuantity, r.unitPrice)}
+                  {packWords(r.quantity, r.packName, r.packQuantity, r.unitPrice, r.unit)}
                 </p>
                 {r.note && <p className={`text-xs ${r.warn ? "font-semibold text-amber-900" : "text-muted-foreground"}`} data-testid="row-note">{r.note}</p>}
               </div>
@@ -176,7 +177,7 @@ export function ComboProductsTable({ slug, rows, disabled, onQuantity, onSwap, o
               const diff = o.unitPrice != null && current.lineTotal != null ? o.unitPrice * q - current.lineTotal : null;
               return (
                 <li>
-                  <button type="button" onClick={() => pick(sheet.index, { productId: o.productId, packQuantity: o.packQuantity, quantity: q, name: o.name, packName: o.packName, imageUrl: o.imageUrl, unitPrice: o.unitPrice })}
+                  <button type="button" onClick={() => pick(sheet.index, { productId: o.productId, packQuantity: o.packQuantity, quantity: q, name: o.name, packName: o.packName, imageUrl: o.imageUrl, unitPrice: o.unitPrice, unit: o.unit ?? null })}
                     className="flex w-full items-center gap-3 rounded-2xl bg-white p-2.5 text-left hover:bg-[#f3efe4]" data-testid="swap-back">
                     <Photo url={o.imageUrl} name={o.name} />
                     <span className="min-w-0 flex-1">
@@ -194,13 +195,13 @@ export function ComboProductsTable({ slug, rows, disabled, onQuantity, onSwap, o
               const diff = current.lineTotal != null ? o.unitPrice * q - current.lineTotal : null;
               return (
                 <li key={`${o.productId}-${pack}`}>
-                  <button type="button" onClick={() => pick(sheet.index, { productId: o.productId, packQuantity: pack, quantity: q, name: o.productName, packName: o.packName, imageUrl: o.imageUrl, unitPrice: o.unitPrice })}
+                  <button type="button" onClick={() => pick(sheet.index, { productId: o.productId, packQuantity: pack, quantity: q, name: o.productName, packName: o.packName, imageUrl: o.imageUrl, unitPrice: o.unitPrice, unit: o.unit ?? null })}
                     className="flex w-full items-center gap-3 rounded-2xl bg-white p-2.5 text-left hover:bg-[#f3efe4]" data-testid="swap-option">
                     <Photo url={o.imageUrl} name={o.productName} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium leading-snug">{o.productName}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {o.brand ? `${o.brand} · ` : ""}{packWords(q, o.packName, pack, o.unitPrice)}{q !== current.quantity ? ` · ${q} of them` : ""}
+                        {o.brand ? `${o.brand} · ` : ""}{packWords(q, o.packName, pack, o.unitPrice, o.unit)}{q !== current.quantity ? ` · ${q} of them` : ""}
                       </span>
                       {!o.getsDiscount && <span className="block text-xs text-muted-foreground">No combo discount on this one</span>}
                     </span>

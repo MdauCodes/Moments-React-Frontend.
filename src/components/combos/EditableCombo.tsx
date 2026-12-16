@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
+import { LoadingImg } from "@/components/combos/LoadingImg";
 import { ComboSheet } from "@/components/combos/ComboSheet";
 import { ShopProductPicker, productPicture } from "@/components/combos/ShopProductPicker";
 import type { Product } from "@/data/products";
@@ -21,14 +22,14 @@ import { isRefusal,
 
 function Photo({ url, name }: { url: string | null; name: string }) {
   return url ? (
-    <img {...sizedImage(url, "48px", 160)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
+    <LoadingImg {...sizedImage(url, "48px", 160)} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl bg-white object-cover" />
   ) : (
     <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#e8e4da] font-display text-lg text-[#6b6a60]">{(name.trim()[0] ?? "?").toUpperCase()}</span>
   );
 }
 
 function lineFromChoice(c: ComboChoice & { comboItemId: string }, quantity: number): EditLine {
-  return { comboItemId: c.comboItemId, productId: c.productId, packQuantity: c.packQuantity ?? 1, quantity, name: c.name, packName: null, unitPrice: c.unitPrice, imageUrl: c.pictureUrl };
+  return { comboItemId: c.comboItemId, productId: c.productId, packQuantity: c.packQuantity ?? 1, quantity, name: c.name, packName: null, unitPrice: c.unitPrice, imageUrl: c.pictureUrl, unit: c.unit ?? null };
 }
 
 /** The bar: fills with the combo's value, a marker sits at the lowest value. Green at or above, amber below. */
@@ -69,7 +70,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const choices = useMemo(() => choicesOf(detail.items), [detail]);
   const start = useMemo<EditLine[]>(() => detail.items.map((i) => ({
     comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity,
-    name: i.productName, packName: i.packName, unitPrice: i.unitPrice ?? null, imageUrl: i.imageUrl,
+    name: i.productName, packName: i.packName, unitPrice: i.unitPrice ?? null, imageUrl: i.imageUrl, unit: i.unit ?? null,
   })), [detail]);
   const startQty = useMemo(() => new Map(start.map((l) => [lineKey(l), l.quantity])), [start]);
 
@@ -96,7 +97,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
           ?? allChoices.find((x) => x.productId === l.productId && (x.packQuantity ?? 1) === pack);
         return {
           comboItemId: l.comboItemId ?? ch?.comboItemId ?? "", productId: l.productId, packQuantity: pack, quantity: l.quantity,
-          name: ch?.name ?? l.productName, packName: null, unitPrice: ch?.unitPrice ?? l.unitPrice ?? null, imageUrl: ch?.pictureUrl ?? (l.primaryImageUrl || null),
+          name: ch?.name ?? l.productName, packName: null, unitPrice: ch?.unitPrice ?? l.unitPrice ?? null, imageUrl: ch?.pictureUrl ?? (l.primaryImageUrl || null), unit: ch?.unit ?? l.unit ?? null,
         };
       }));
     } else {
@@ -156,18 +157,18 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     const item = detail.items.find((it) => it.comboItemId === l.comboItemId);
     return {
       key: lineKey(l), comboItemId: l.comboItemId, productId: l.productId, packQuantity: l.packQuantity, name: l.name,
-      packName: l.packName ?? null, imageUrl: l.imageUrl, unitPrice: l.unitPrice,
+      packName: l.packName ?? null, imageUrl: l.imageUrl, unitPrice: l.unitPrice, unit: l.unit ?? null,
       quantity: l.quantity, lineTotal: totalFor(l), saving: rl ? rl.share : null, percent: null,
       lowest: lowestQuantity({ editable: true, minQuantity: 1, quantity: l.quantity, unitPrice: l.unitPrice, value: value0, lowestValue: lowest }),
       moreAllowed: moreAllowedFor(l, i),
       note: was != null && was !== l.quantity ? `${l.quantity > was ? "Up" : "Down"} from ${was}` : null,
-      original: item ? { productId: item.productId, packQuantity: item.packQuantity ?? 1, name: item.productName, unitPrice: item.unitPrice ?? null, imageUrl: item.imageUrl, packName: item.packName } : null,
+      original: item ? { productId: item.productId, packQuantity: item.packQuantity ?? 1, name: item.productName, unitPrice: item.unitPrice ?? null, imageUrl: item.imageUrl, packName: item.packName, unit: item.unit ?? null } : null,
     };
   });
   const swapTo = (i: number, to: SwapPicked) => {
     setLines((p) => mergeLines((p ?? []).map((l, n) => (n === i ? {
       ...l, productId: to.productId, packQuantity: to.packQuantity, quantity: to.quantity, name: to.name, packName: to.packName,
-      unitPrice: to.unitPrice, imageUrl: to.imageUrl,
+      unitPrice: to.unitPrice, imageUrl: to.imageUrl, unit: to.unit ?? null,
     } : l))));
     setLastRemoved(null);
   };
@@ -193,7 +194,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const addShopProduct = (p: Product) => {
     setLines((prev) => mergeLines([...(prev ?? []), {
       comboItemId: "", productId: p.id, packQuantity: 1, quantity: 1, name: p.name, packName: null,
-      unitPrice: p.basePrice ?? null, imageUrl: productPicture(p),
+      unitPrice: p.basePrice ?? null, imageUrl: productPicture(p), unit: p.risellerUomName ?? null,
     }]));
     setLastRemoved(null);
     toast.success(`${p.name} added to your combo`);

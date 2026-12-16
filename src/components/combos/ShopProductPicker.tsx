@@ -4,6 +4,7 @@ import { api, type Category } from "@/services/api";
 import type { Product } from "@/data/products";
 import { ksh } from "@/lib/comboSaving";
 import { sizedImage } from "@/lib/cloudinaryImage";
+import { LoadingImg } from "@/components/combos/LoadingImg";
 
 /** The picture the shop list uses (primaryImageUrl), else image. */
 export const productPicture = (p: Product): string | null =>
@@ -118,7 +119,7 @@ export function ShopProductPicker({
             data-testid="shop-choice"
           >
             {productPicture(p) ? (
-              <img
+              <LoadingImg
                 {...sizedImage(productPicture(p) as string, "40px", 120)}
                 alt=""
                 loading="lazy"

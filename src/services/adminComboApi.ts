@@ -29,8 +29,8 @@ export interface ComboStockReport {
 }
 
 /** packQuantity 1 = single unit, else the pack size. packSold false = no live pack of that size now; warning says so in words. */
-export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean; source?: "STAFF" | "BRAND" }
-export interface AdminItem { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; quantity: number; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean; replacements: AdminReplacement[] }
+export interface AdminReplacement { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; unit?: string | null; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean; source?: "STAFF" | "BRAND" }
+export interface AdminItem { id?: string; productId: string; productName?: string; packQuantity: number | null; packName?: string | null; unit?: string | null; quantity: number; position?: number; packSold?: boolean; warning?: string | null; allowOversell?: boolean; replacements: AdminReplacement[] }
 export interface AdminCombo {
   id: string; slug: string; name: string; description: string | null;
   businessKindId: string | null; businessKindName: string | null;
@@ -97,13 +97,13 @@ export interface TestCatalogueRefresh { created: number; updated: number; skippe
 export type SwapSource = "STAFF" | "BRAND" | "SUGGESTED";
 export interface SwapOption {
   replacementId: string | null; productId: string; productName: string; brand: string | null; imageUrl: string | null;
-  packQuantity: number; packName: string | null; unitPrice: number; quantity: number;
+  packQuantity: number; packName: string | null; unit?: string | null; unitPrice: number; quantity: number;
   /** KES; plus means dearer for this product's amount. */
   difference: number; source: SwapSource; available: boolean;
 }
 export interface SlotSwaps {
   comboItemId: string; productId: string; productName: string; brand: string | null; imageUrl: string | null;
-  packQuantity: number; packName: string | null; quantity: number; unitPrice: number;
+  packQuantity: number; packName: string | null; unit?: string | null; quantity: number; unitPrice: number;
   swaps: SwapOption[]; suggested: SwapOption[]; room: number;
 }
 export interface ComboSwaps {

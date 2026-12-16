@@ -25,6 +25,8 @@ export interface CartItem {
   tierId?: string | null;
   collectionName?: string;
   collectionQuantity?: number;
+  /** The product's raw unit name ("PKT", "PCS"), or null. Sent on combo lines by newer stores. */
+  unit?: string | null;
   /** quantity * collectionQuantity (or quantity for individual units). */
   totalUnits?: number;
   /** Live from the server each time the cart is fetched, not from when the line was added. */
@@ -197,6 +199,7 @@ function parseBackendCart(data: unknown): CartItem[] | null {
       tierId: it.tierId ?? null,
       collectionName: it.collectionName ?? undefined,
       collectionQuantity,
+      unit: it.unit ?? undefined,
       totalUnits:
         it.totalUnits != null
           ? Number(it.totalUnits)

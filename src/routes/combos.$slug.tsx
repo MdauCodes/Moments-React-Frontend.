@@ -37,6 +37,8 @@ interface Slot {
   quantity: number;
   name: string;
   packName: string | null;
+  /** The product's raw unit name ("PKT", "PCS"), or null. */
+  unit: string | null;
   inStock: boolean;
   /** False when that pack is no longer sold: shown, but the combo cannot be bought. */
   packSold: boolean;
@@ -107,7 +109,7 @@ function ComboDetailPage() {
       setUnavailable(d.combo.price == null || d.items.some((i) => !i.packSold) ? cardUnavailableText({ ...d.combo, inStock: true }) ?? "This combo cannot be bought right now." : null);
       setSlots(d.items.map((i, n) => ({
         comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity, name: i.productName,
-        packName: i.packName, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
+        packName: i.packName, unit: i.unit ?? null, inStock: i.inStock, packSold: i.packSold, lineTotal: i.lineTotal ?? null, needsSwap: i.needsSwap,
         noOffer: null, imageUrl: i.imageUrl ?? null, unitPrice: i.unitPrice ?? null, autoSwappedFrom: i.autoSwappedFrom ?? null, replacementCount: d.combo.itemsPreview?.[n]?.replacementCount ?? pickableCount(i.inStockReplacements),
         share: null, minQuantity: i.minQuantity ?? i.quantity, moreAllowed: true,
       })));
@@ -185,7 +187,7 @@ function ComboDetailPage() {
       // the least in the new pack: the combo's own amount, counted in pieces
       const slotPieces = (item?.minQuantity ?? item?.quantity ?? s.quantity) * (item?.packQuantity ?? 1);
       return {
-        ...s, productId: to.productId, packQuantity: to.packQuantity, quantity: to.quantity, name: to.name, packName: to.packName,
+        ...s, productId: to.productId, packQuantity: to.packQuantity, quantity: to.quantity, name: to.name, packName: to.packName, unit: to.unit ?? null,
         imageUrl: to.imageUrl, unitPrice: to.unitPrice, inStock: true, packSold: true, needsSwap: false,
         lineTotal: to.unitPrice != null ? to.unitPrice * to.quantity : null, share: null,
         autoSwappedFrom: back ? item?.autoSwappedFrom ?? null : null,
@@ -239,7 +241,7 @@ function ComboDetailPage() {
   }
   const c = detail.combo;
   const insideItems = slots.map((s) => ({
-    name: s.name, packName: s.packName, packQuantity: s.packQuantity, quantity: s.quantity, replacementCount: s.replacementCount,
+    name: s.name, packName: s.packName, unit: s.unit, packQuantity: s.packQuantity, quantity: s.quantity, replacementCount: s.replacementCount,
     productId: s.productId, imageUrl: s.imageUrl, unitPrice: s.unitPrice, lineTotal: s.lineTotal, inStock: s.inStock, autoSwappedFrom: s.autoSwappedFrom,
   }));
   const leftOut = leftOutText(detail.leftOut ?? c.leftOut);
@@ -253,7 +255,7 @@ function ComboDetailPage() {
     const item = detail.items[i];
     return {
       key: s.comboItemId, comboItemId: s.comboItemId, productId: s.productId, packQuantity: s.packQuantity, name: s.name,
-      packName: s.packName, imageUrl: s.imageUrl, unitPrice: s.unitPrice, quantity: s.quantity, lineTotal: s.lineTotal,
+      packName: s.packName, unit: s.unit, imageUrl: s.imageUrl, unitPrice: s.unitPrice, quantity: s.quantity, lineTotal: s.lineTotal,
       saving: s.share, percent: s.share == null && !s.noOffer ? figures?.percent ?? c.percent ?? null : null,
       lowest: s.minQuantity, moreAllowed: s.moreAllowed,
       note: !s.packSold ? "This pack is no longer sold. Swap it to add the combo."
@@ -261,7 +263,7 @@ function ComboDetailPage() {
         : swappedNote(s.autoSwappedFrom) ?? (s.noOffer ? `No combo discount: ${noDiscountText(s.noOffer)}` : null),
       warn: !s.inStock || !s.packSold,
       slot: item ? { quantity: item.minQuantity ?? item.quantity, packQuantity: item.packQuantity ?? 1 } : null,
-      original: item ? { productId: item.productId, packQuantity: item.packQuantity ?? 1, name: item.productName, unitPrice: item.unitPrice ?? null, imageUrl: item.imageUrl, packName: item.packName } : null,
+      original: item ? { productId: item.productId, packQuantity: item.packQuantity ?? 1, name: item.productName, unitPrice: item.unitPrice ?? null, imageUrl: item.imageUrl, packName: item.packName, unit: item.unit ?? null } : null,
     };
   });
 

@@ -10,6 +10,7 @@ export interface DraftLine {
   quantity: number;
   name: string;
   packName: string | null;
+  unit?: string | null;
 }
 
 /** The combo as the editor has it now, saved or not. */

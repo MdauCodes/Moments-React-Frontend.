@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useOptionalCart } from "@/contexts/CartContext";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { sizedImage } from "@/lib/cloudinaryImage";
+import { LoadingImg } from "@/components/combos/LoadingImg";
 import { amountLine, endsText, fmtPercent, layoutForWidth, packLabel, bannerHeadline, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import {
   alignFor, autoTextColor, backgroundCss, backgroundStops, buttonTextOf, contrastRatio, ensureLookFonts, fontWeightFor, FONTS, luminance,
@@ -124,12 +125,12 @@ export function themeFor(l: ComboLook | null, device: LookDevice): Theme {
 }
 
 function ProductCard({ it, priceColor }: { it: ComboItemPreview; priceColor: string }) {
-  const pack = amountLine(it.quantity, it.packName, it.packQuantity);
+  const pack = amountLine(it.quantity, it.packName, it.packQuantity, it.unit);
   return (
     <li className="flex w-36 shrink-0 snap-start flex-col overflow-hidden rounded-2xl bg-white text-[#17241c] shadow-sm" data-testid="banner-product">
       <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-[#e8e4da]">
         {it.imageUrl ? (
-          <img {...sizedImage(it.imageUrl, "144px", 360)} alt={it.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+          <LoadingImg {...sizedImage(it.imageUrl, "144px", 360)} alt={it.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
           <div role="img" aria-label={it.name} data-testid="photo-initial" className="flex h-full w-full items-center justify-center font-display text-3xl text-[#6b6a60]">{(it.name.trim()[0] ?? "?").toUpperCase()}</div>
         )}

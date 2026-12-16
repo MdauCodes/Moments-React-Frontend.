@@ -2,7 +2,7 @@ import { ksh } from "@/lib/comboSaving";
 import { useState } from "react";
 import { comboApi } from "@/services/comboApi";
 import { SwapListSkeleton } from "@/components/combos/ComboSkeletons";
-import { sameLine, type ComboSwap } from "@/lib/combos";
+import { amountText, sameLine, type ComboSwap } from "@/lib/combos";
 
 export interface SwapTarget {
   productId: string;
@@ -100,7 +100,7 @@ export function ComboSwapControl({ slug, comboItemId, current, original, highlig
                   {isCurrent && <span className="ml-1 text-xs text-muted-foreground">Chosen</span>}
                 </span>
                 <span className="shrink-0 text-right text-xs">
-                  <span className="block">{ksh(o.unitPrice)} {(o.packQuantity ?? 1) > 1 ? "a pack" : "each"}</span>
+                  <span className="block">{ksh(o.unitPrice)} {(o.packQuantity ?? 1) > 1 ? "a pack" : amountText(1, null, 1, o.unit).per}</span>
                   {o.comboTotalToPay != null && <span className="block text-muted-foreground">Combo {ksh(o.comboTotalToPay)}</span>}
                 </span>
               </button>

@@ -60,10 +60,10 @@ function fromCombo(c: AdminCombo): Form {
     look: resolveLook(c),
     items: c.items.map((i) => ({
       id: i.id,
-      primary: { productId: i.productId, productName: i.productName ?? i.productId, packQuantity: i.packQuantity ?? 1, packName: i.packName ?? null, allowOversell: i.allowOversell === true },
+      primary: { productId: i.productId, productName: i.productName ?? i.productId, packQuantity: i.packQuantity ?? 1, packName: i.packName ?? null, unit: i.unit ?? null, allowOversell: i.allowOversell === true },
       quantity: i.quantity,
       warning: i.warning ?? null,
-      replacements: (i.replacements ?? []).map((r) => ({ productId: r.productId, productName: r.productName ?? r.productId, packQuantity: r.packQuantity ?? 1, packName: r.packName ?? null, allowOversell: r.allowOversell === true })),
+      replacements: (i.replacements ?? []).map((r) => ({ productId: r.productId, productName: r.productName ?? r.productId, packQuantity: r.packQuantity ?? 1, packName: r.packName ?? null, unit: r.unit ?? null, allowOversell: r.allowOversell === true })),
       replacementSources: Object.fromEntries((i.replacements ?? []).filter((r) => r.source === "BRAND").map((r) => [packKey(r), "BRAND" as const])),
       replacementWarnings: Object.fromEntries((i.replacements ?? []).filter((r) => r.warning).map((r) => [packKey(r), r.warning as string])),
     })),
@@ -432,7 +432,7 @@ function AdminComboEditPage() {
   };
   const previewItems = form.items.map((i) => ({
     name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,
-    quantity: i.quantity, replacementCount: i.replacements.length, productId: i.primary.productId,
+    quantity: i.quantity, replacementCount: i.replacements.length, productId: i.primary.productId, unit: i.primary.unit ?? null,
   }));
 
   // Nothing to edit until a kept copy is answered, or while an existing combo has not loaded (typing would write over the kept copy).
@@ -446,7 +446,7 @@ function AdminComboEditPage() {
     card: previewCard, items: previewItems, look: form.look, description: form.description,
     lines: form.items.map((i) => ({
       comboItemId: i.id ?? null, productId: i.primary.productId, packQuantity: i.primary.packQuantity, quantity: i.quantity,
-      name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null,
+      name: i.primary.productName, packName: i.primary.packQuantity > 1 ? packLabel(i.primary.packName, i.primary.packQuantity) : null, unit: i.primary.unit ?? null,
     })),
     percentOff: Number(form.percentOff) || 0,
     neverIds: neverIdList ? neverIdList.split(",") : [],

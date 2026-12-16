@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
-import { ComboPriceChangedError, pointsBase, readComboTotalSeen, totalDiffers, type ComboPriceConflict } from "@/lib/combos";
+import { cartPackName, ComboPriceChangedError, pointsBase, readComboTotalSeen, totalDiffers, type ComboPriceConflict } from "@/lib/combos";
 import { useAuth, authFetch } from "@/contexts/AuthContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
@@ -1709,7 +1709,7 @@ function CheckoutModal() {
                       {g.lines.map((l) => (
                         <li key={l.id}>
                           {l.productName}
-                          {l.collectionName ? ` · ${l.collectionName}` : ""} · Qty: {l.quantity}
+                          {l.collectionName ? ` · ${cartPackName(l.collectionName, l.collectionQuantity ?? l.packQuantity, l.unit)}` : ""} · Qty: {l.quantity}
                         </li>
                       ))}
                     </ul>
@@ -2741,7 +2741,7 @@ function CheckoutModal() {
                             {g.lines.map((l) => (
                               <li key={l.id}>
                                 {l.productName}
-                                {l.collectionName ? ` (${l.collectionName})` : ""} × {l.quantity}
+                                {l.collectionName ? ` (${cartPackName(l.collectionName, l.collectionQuantity ?? l.packQuantity, l.unit)})` : ""} × {l.quantity}
                               </li>
                             ))}
                           </ul>

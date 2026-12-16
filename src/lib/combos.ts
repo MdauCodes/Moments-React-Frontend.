@@ -1,5 +1,6 @@
 import { isChristmasSeason } from "@/lib/season";
 import { ksh } from "@/lib/comboSaving";
+import { individualUnitLabel, unitCount } from "@/lib/uomLabel";
 import type { ComboLook } from "@/lib/comboLook";
 import type { AdminCombo, ComboVisibility, ProductStock, SlotStock, TryAnswer, VisibilityState } from "@/services/adminComboApi";
 
@@ -87,6 +88,8 @@ export interface ComboItemPreview {
   brand?: string | null;
   /** Units in one pack (a carton of 250 is 250). Optional: when missing it is read from the pack name. */
   packQuantity?: number | null;
+  /** The product's raw unit name ("PKT", "PCS", "KGS"), or null. Optional: an older store leaves it out and the wording stays "pieces". */
+  unit?: string | null;
 }
 
 export interface ComboSwap {
@@ -108,6 +111,8 @@ export interface ComboSwap {
   lineTotal?: number | null;
   /** STAFF (picked by hand) or BRAND (a confirmed brand match). */
   source?: string | null;
+  /** The product's raw unit name ("PKT", "PCS"), or null. */
+  unit?: string | null;
 }
 
 export interface ComboItemView {
@@ -134,6 +139,8 @@ export interface ComboItemView {
   /** The least of this line a customer may take (the combo's own amount on a Fixed combo; 1 on an editable one). */
   minQuantity?: number | null;
   brand?: string | null;
+  /** The product's raw unit name ("PKT", "PCS"), or null. */
+  unit?: string | null;
 }
 
 /** One product a customer may use in an editable combo, as listed by the combo item it belongs to. Never a stock number. */
@@ -149,6 +156,8 @@ export interface ComboChoice {
   quantity?: number | null;
   /** PRIMARY, STAFF or BRAND. */
   source?: string | null;
+  /** The product's raw unit name ("PKT", "PCS"), or null. */
+  unit?: string | null;
 }
 
 export interface ComboFaq { question: string; answer: string }
@@ -415,33 +424,47 @@ function plural(word: string, n: number): string {
   return /(x|s|ch|sh)$/.test(word) ? `${word}es` : `${word}s`;
 }
 
-const units = (n: number) => `${n.toLocaleString("en-KE")} ${n === 1 ? "piece" : "pieces"}`;
+/** "60 packets", "1 kg", "20 pieces": the shop's own unit rule (uomLabel); no unit sent means "pieces", as before. */
+const units = (n: number, unit?: string | null) => unitCount(n, unit);
+
+/** What one price is for when there is no pack: "each" for pieces (or no unit), "a packet" / "a kg" otherwise. */
+const singlePer = (unit?: string | null): string => {
+  const word = individualUnitLabel(unit);
+  return word === "piece" ? "each" : `a ${word}`;
+};
 
 /**
  * The amount of one combo line in plain words: "60 pieces", or for packs "3 cartons" with "750 pieces inside".
  * `quantity` is how many packs (or single units) the line holds. `per` says what one price is for: "each" or "a carton".
  */
-export function amountText(quantity: number, packName: string | null | undefined, packQuantity?: number | null): { main: string; inside: string | null; per: string } {
+export function amountText(quantity: number, packName: string | null | undefined, packQuantity?: number | null, unit?: string | null): { main: string; inside: string | null; per: string } {
   const per = unitsPerPack(packName, packQuantity);
   const name = (packName ?? "").trim();
-  if (per <= 1 && !name) return { main: units(quantity), inside: null, per: "each" };
+  if (per <= 1 && !name) return { main: units(quantity, unit), inside: null, per: singlePer(unit) };
   const first = name.split(/\s+/)[0]?.toLowerCase() ?? "";
   const word = PACK_WORDS.find((w) => first === w || first === `${w}s` || first === `${w}es`) ?? "pack";
-  return { main: `${quantity.toLocaleString("en-KE")} ${plural(word, quantity)}`, inside: per > 1 ? `${units(quantity * per)} inside` : null, per: `a ${word}` };
+  return { main: `${quantity.toLocaleString("en-KE")} ${plural(word, quantity)}`, inside: per > 1 ? `${units(quantity * per, unit)} inside` : null, per: `a ${word}` };
 }
 
 /** One pack in plain words for customers: "Carton of 40 pieces" (a single unit is "Single piece"). */
-export function packOfText(packName: string | null | undefined, packQuantity?: number | null): string {
+export function packOfText(packName: string | null | undefined, packQuantity?: number | null, unit?: string | null): string {
   const per = unitsPerPack(packName, packQuantity);
-  if (per <= 1) return "Single piece";
+  if (per <= 1) return `Single ${individualUnitLabel(unit)}`;
   const word = amountText(1, packName || "pack", per).main.replace(/^1 /, "");
-  return `${word[0].toUpperCase()}${word.slice(1)} of ${units(per)}`;
+  return `${word[0].toUpperCase()}${word.slice(1)} of ${units(per, unit)}`;
 }
 
 /** One line of amountText: "60 pieces" or "3 cartons, 750 pieces inside". */
-export function amountLine(quantity: number, packName: string | null | undefined, packQuantity?: number | null): string {
-  const a = amountText(quantity, packName, packQuantity);
+export function amountLine(quantity: number, packName: string | null | undefined, packQuantity?: number | null, unit?: string | null): string {
+  const a = amountText(quantity, packName, packQuantity, unit);
   return a.inside ? `${a.main}, ${a.inside}` : a.main;
+}
+
+/** A cart line's pack name for customers: "Carton of 20 packets" once the store sends the unit, else the name as it came. */
+export function cartPackName(name: string | null | undefined, packQuantity: number | null | undefined, unit?: string | null): string {
+  const raw = (name ?? "").trim();
+  if (!raw || !unit || unitsPerPack(raw, packQuantity) <= 1) return raw;
+  return packOfText(raw, packQuantity, unit);
 }
 
 export function packLabel(packName: string | null | undefined, packQuantity: number | null | undefined): string {
@@ -461,6 +484,8 @@ export interface PickedProduct {
   allowOversell?: boolean;
   /** Stock as the product search gave it, for the badge before the combo is saved. */
   stock?: StockInfo | null;
+  /** The product's raw unit name ("PKT", "PCS"), or null. */
+  unit?: string | null;
 }
 
 // ---------------------------------------------------------------- staff: stock and visibility
@@ -913,6 +938,8 @@ export interface EditLine extends LineInput {
   packName: string | null;
   unitPrice: number | null;
   imageUrl: string | null;
+  /** The product's raw unit name, or null. */
+  unit?: string | null;
 }
 
 export const lineKey = (l: { comboItemId?: string | null; productId: string; packQuantity?: number | null }) =>

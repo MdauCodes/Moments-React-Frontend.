@@ -11,7 +11,7 @@ import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { comboApi } from "@/services/comboApi";
 import { swappedQuantity } from "@/lib/comboSwapRules";
-import { rememberComboTotalSeen, swapLine, fmtPercent, kesPlain, leftOutText, lineKey, type ComboDetail, type LineInput } from "@/lib/combos";
+import { cartPackName, rememberComboTotalSeen, swapLine, fmtPercent, kesPlain, leftOutText, lineKey, type ComboDetail, type LineInput } from "@/lib/combos";
 import { WHATSAPP_NUMBER } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { LidSuggestions } from "@/components/LidSuggestions";
@@ -122,7 +122,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
                 <div>
                   <p className="font-medium">{l.productName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {l.collectionName ? `${l.collectionName} · ` : ""}Quantity {l.quantity}
+                    {l.collectionName ? `${cartPackName(l.collectionName, l.collectionQuantity ?? l.packQuantity, l.unit)} · ` : ""}Quantity {l.quantity}
                   </p>
                   {info && (() => {
                     const was = startQty.get(lineKey({ comboItemId: l.comboItemId ?? "", productId: l.productId, packQuantity: l.packQuantity ?? 1 }));
