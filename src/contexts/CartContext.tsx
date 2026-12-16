@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
 import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -266,6 +266,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [cartLoading, setCartLoading] = useState(true);
   const [storeCartSynced, setStoreCartSynced] = useState(false);
   const [storeCartFailed, setStoreCartFailed] = useState(false);
+  // Counts the customer's own changes to the cart, so a slower, older read never undoes one (a removed combo coming back).
+  const changes = useRef({ count: 0, pending: 0 });
+
+  /** Runs one change to the store's cart. The answer must be shown inside `run`, before the change counts as finished. */
+  async function changing<T>(run: () => Promise<T>): Promise<T> {
+    changes.current.count++;
+    changes.current.pending++;
+    try {
+      return await run();
+    } finally {
+      changes.current.count++;
+      changes.current.pending--;
+    }
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -331,6 +345,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     void (async () => {
       try {
+        const at = changes.current.count;
         const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
         if (!res.ok) {
           setStoreCartFailed(true);
@@ -342,6 +357,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (!parsed) return;
         const groups = parseComboGroups(data);
         if (parsed.length > 0 || groups.length > 0) {
+          if (changes.current.count !== at) {
+            await refreshCart(); // the cart was changed while this was on its way
+            return;
+          }
           setItems(parsed);
           applyCombos(data, parsed);
         } else if (localItems.length > 0) {
@@ -461,7 +480,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       ];
     });
     // Sync to backend and replace local state with backend response (which carries real UUIDs)
-    void apiFetch("/api/v1/cart/items", {
+    void changing(() => apiFetch("/api/v1/cart/items", {
       method: "POST",
       session: true,
       auth: true,
@@ -486,7 +505,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (!res.ok) return;
         const data = await res.json().catch(() => null);
         applyServerCart(data);
-      })
+      }))
       .catch(() => {
         /* keep local cart even if backend rejects */
       });
@@ -497,7 +516,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     // Only call the backend if the id is a real UUID (confirmed by the server).
     // Local random ids (genId) mean the item was never persisted on the backend.
     if (!isBackendId(id)) return;
-    void (async () => {
+    void changing(async () => {
       try {
         const res = await apiFetch(`/api/v1/cart/items/${encodeURIComponent(id)}`, {
           method: "DELETE",
@@ -510,7 +529,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       } catch {
         /* keep local state */
       }
-    })();
+    });
   };
 
   const updateQuantity = (id: string, quantity: number) => {
@@ -528,7 +547,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
     // Only call the backend if the id is a real UUID from the server.
     if (!isBackendId(id)) return;
-    void (async () => {
+    void changing(async () => {
       try {
         const res = await apiFetch(`/api/v1/cart/items/${encodeURIComponent(id)}`, {
           method: "PUT",
@@ -555,7 +574,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       } catch {
         /* keep local state -- a network hiccup, not a real rejection */
       }
-    })();
+    });
   };
 
   const clearCart = () => {
@@ -563,11 +582,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCombos([]);
     setComboTotalServer(0);
     setServerTotals(null);
-    void apiFetch("/api/v1/cart", {
+    void changing(() => apiFetch("/api/v1/cart", {
       method: "DELETE",
       session: true,
       auth: true,
-    }).catch(() => {
+    })).catch(() => {
       /* keep local clear */
     });
   };
@@ -575,21 +594,44 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // The cart loads once per visit, so a cart left open for a while would keep showing the price
   // and stock it loaded with. The server re-prices and re-checks stock on every read.
   const refreshCart = async () => {
-    try {
-      const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
-      if (!res.ok) return;
-      const data = await res.json();
-      const parsed = parseBackendCart(data);
-      const groups = parseComboGroups(data);
-      const take = !!parsed && (parsed.length > 0 || groups.length > 0);
-      if (take) setItems(parsed);
-      applyCombos(data, take ? parsed : null);
-    } catch {
-      /* keep local state */
+    for (let go = 0; go < 3; go++) {
+      // A change on its way answers with the whole cart: let it finish before reading.
+      for (let w = 0; w < 100 && changes.current.pending > 0; w++) await new Promise((done) => setTimeout(done, 100));
+      const at = changes.current.count;
+      const data = await readCart();
+      if (data === undefined) return;
+      if (changes.current.count === at) {
+        showReadCart(data);
+        return;
+      }
     }
   };
 
-  const addCombo: CartContextValue["addCombo"] = async (slug, lines, opts) => {
+  /** The store's cart as it is now, or undefined when it did not answer. */
+  async function readCart(): Promise<unknown> {
+    try {
+      const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
+      return res.ok ? await res.json() : undefined;
+    } catch {
+      return undefined; // keep local state
+    }
+  }
+
+  function showReadCart(data: unknown) {
+    const parsed = parseBackendCart(data);
+    const groups = parseComboGroups(data);
+    const take = !!parsed && (parsed.length > 0 || groups.length > 0);
+    if (take) setItems(parsed);
+    applyCombos(data, take ? parsed : null);
+  }
+
+  /** Inside a change that the store refused: show what the store holds now. */
+  async function showLatest() {
+    const data = await readCart();
+    if (data !== undefined) showReadCart(data);
+  }
+
+  const addCombo: CartContextValue["addCombo"] = (slug, lines, opts) => changing(async () => {
     const before = new Set(combos.map((g) => g.id));
     // Meta's AddToCart for a combo: sent once, only when the combo is in the cart, from the server's own answer.
     const reportAdded = (data: unknown) => {
@@ -630,14 +672,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (e instanceof ComboApiError && e.status === 409 && e.code === "COMBO_GROUP_CHANGED") {
         if (e.data?.cart) applyServerCart(e.data.cart);
-        else await refreshCart();
+        else await showLatest();
         return { ok: false, stale: true, message: STALE_COMBO_MESSAGE };
       }
       return { ok: false, message: e instanceof Error ? e.message : "Could not add the combo." };
     }
-  };
+  });
 
-  const replaceComboLines: CartContextValue["replaceComboLines"] = async (groupId, lines) => {
+  const replaceComboLines: CartContextValue["replaceComboLines"] = (groupId, lines) => changing(async () => {
     const group = combos.find((g) => g.id === groupId);
     if (!group) return { ok: false, message: "That combo is not in your cart any more." };
     try {
@@ -647,21 +689,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (e instanceof ComboApiError && e.status === 409 && e.code === "COMBO_GROUP_CHANGED") {
         // Another tab changed this combo first: show the latest instead of overwriting it.
         if (e.data?.cart) applyServerCart(e.data.cart);
-        else await refreshCart();
+        else await showLatest();
         return { ok: false, stale: true, message: STALE_COMBO_MESSAGE };
       }
       return { ok: false, message: e instanceof Error ? e.message : "Could not change the combo." };
     }
-  };
+  });
 
-  const removeCombo: CartContextValue["removeCombo"] = async (groupId) => {
+  const removeCombo: CartContextValue["removeCombo"] = (groupId) => changing(async () => {
     try {
       applyServerCart(await comboApi.cartRemove(groupId));
       return { ok: true };
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : "Could not remove the combo." };
     }
-  };
+  });
 
   const { itemCount, plainTotal, cartTotal, promoEligibleSubtotal, pointsEligibleAmount } = useMemo(() => {
     let count = 0;

@@ -86,7 +86,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
 
   return (
     <li className="overflow-hidden rounded-2xl border border-border border-t-4 border-t-accent bg-card" data-testid="cart-combo">
-      <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
+      <div className="flex flex-col items-start gap-2 p-4 sm:flex-row sm:justify-between sm:gap-3 sm:p-5">
         <div className="flex gap-3">
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-secondary" data-testid="cart-combo-picture">
             <ComboPicture card={{ pictureUrl: g.pictureUrl, name: g.name }} items={g.lines.map((l) => ({ name: l.productName, imageUrl: l.primaryImageUrl || null }))} />
