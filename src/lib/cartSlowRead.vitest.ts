@@ -57,3 +57,16 @@ it("a read without any change in between is shown, and a refused removal keeps t
   expect(out).toEqual({ ok: false, message: "No connection" });
   expect(result.current.combos).toHaveLength(1);
 });
+
+it("a first read overtaken by a change that fails, with no newer answer, offers Try again instead of an empty cart", async () => {
+  let first!: (r: Response) => void;
+  net.apiFetch.mockImplementationOnce(() => new Promise<Response>((r) => { first = r; }));
+  net.apiFetch.mockImplementation(async () => { throw new Error("offline"); });
+  const { result } = renderHook(() => useCart(), { wrapper });
+  await waitFor(() => expect(first).toBeTypeOf("function"));
+  api.cartAdd.mockRejectedValue(new Error("offline"));
+  await act(async () => { await result.current.addCombo("cafe"); });
+  await act(async () => { first(answer(full)); });
+  await waitFor(() => expect(result.current.storeCartSynced).toBe(true));
+  expect(result.current.storeCartFailed).toBe(true);
+});

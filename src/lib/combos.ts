@@ -464,6 +464,9 @@ export function amountLine(quantity: number, packName: string | null | undefined
 export function cartPackName(name: string | null | undefined, packQuantity: number | null | undefined, unit?: string | null): string {
   const raw = (name ?? "").trim();
   if (!raw || !unit || unitsPerPack(raw, packQuantity) <= 1) return raw;
+  // A name we have no word for ("Dozen", "Half carton") says more than "Pack of 12": keep it.
+  const first = raw.split(/\s+/)[0].toLowerCase();
+  if (!PACK_WORDS.some((w) => first === w || first === `${w}s` || first === `${w}es`)) return raw;
   return packOfText(raw, packQuantity, unit);
 }
 

@@ -358,12 +358,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const groups = parseComboGroups(data);
         if (parsed.length > 0 || groups.length > 0) {
           if (changes.current.count !== at) {
-            await refreshCart(); // the cart was changed while this was on its way
+            // The cart was changed while this was on its way. No newer answer either: offer Try again, never an empty cart.
+            if (!(await readAgain())) setStoreCartFailed(true);
             return;
           }
           setItems(parsed);
           applyCombos(data, parsed);
         } else if (localItems.length > 0) {
+          // Counted as a change: a read meanwhile would see a half filled cart.
+          await changing(async () => {
           for (const it of localItems) {
             try {
               await apiFetch("/api/v1/cart/items", {
@@ -384,6 +387,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
               /* keep going — local cart is preserved either way */
             }
           }
+          });
         }
       } catch {
         setStoreCartFailed(true);
@@ -594,18 +598,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // The cart loads once per visit, so a cart left open for a while would keep showing the price
   // and stock it loaded with. The server re-prices and re-checks stock on every read.
   const refreshCart = async () => {
+    await readAgain();
+  };
+
+  /** Reads the store's cart and shows it, unless the customer changed the cart meanwhile. False: the store did not answer. */
+  async function readAgain(): Promise<boolean> {
     for (let go = 0; go < 3; go++) {
       // A change on its way answers with the whole cart: let it finish before reading.
       for (let w = 0; w < 100 && changes.current.pending > 0; w++) await new Promise((done) => setTimeout(done, 100));
       const at = changes.current.count;
       const data = await readCart();
-      if (data === undefined) return;
+      if (data === undefined) return false;
       if (changes.current.count === at) {
         showReadCart(data);
-        return;
+        return true;
       }
     }
-  };
+    return true; // still changing: every change shows its own answer
+  }
 
   /** The store's cart as it is now, or undefined when it did not answer. */
   async function readCart(): Promise<unknown> {

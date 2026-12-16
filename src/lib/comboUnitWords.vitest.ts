@@ -47,5 +47,7 @@ describe("combo amounts follow the product's unit", () => {
     expect(cartPackName("Carton of 20", 20, "PKT")).toBe("Carton of 20 packets");
     expect(cartPackName("Carton of 20", 20, null)).toBe("Carton of 20");
     expect(cartPackName(undefined, 1, "PKT")).toBe("");
+    expect(cartPackName("Dozen", 12, "PCS")).toBe("Dozen");
+    expect(cartPackName("Half carton", 10, "PKT")).toBe("Half carton");
   });
 });
