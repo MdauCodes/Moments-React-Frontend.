@@ -12,6 +12,7 @@ import { SoftNote } from "@/components/SoftNote";
 
 export interface UnlockedCoupons {
   token: string;
+  expiresInSeconds?: number;
   email: string;
   firstName: string;
   pointsBalance: number;

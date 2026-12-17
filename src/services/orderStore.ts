@@ -149,6 +149,8 @@ export interface CustomerOrder {
 export interface PlaceOrderInput {
   /** The combos' total the customer was shown (from the server). The server answers 409 if it differs now. */
   comboTotalShown?: number;
+  expectedTotal?: number;
+  reviewedLines?: Array<{ groupId: string | null; productId: string; quantity: number; packQuantity: number }>;
   /** variantNote is optional and lives only on this submission shape, not on CartItem itself —
    *  it's checkout-step state (see checkout.tsx's itemNotes), never part of the persisted/synced
    *  cart. */
@@ -206,6 +208,7 @@ export interface PlaceOrderInput {
 export type PaymentPollStatus = "PROCESSING" | "SUCCESS" | "FAILED" | "UNKNOWN";
 
 export interface PaymentPollResult {
+  noAttempt?: boolean;
   status: PaymentPollStatus;
   message?: string;
   orderReference?: string;
@@ -393,6 +396,8 @@ export const orderStore = {
       shippingFee: input.shippingFee,
     };
     if (input.consentPolicyVersion) body.consentPolicyVersion = input.consentPolicyVersion;
+    if (input.reviewedLines) body.reviewedLines = input.reviewedLines;
+    if (input.expectedTotal != null) body.expectedTotal = input.expectedTotal;
     if (input.idempotencyKey) body.idempotencyKey = input.idempotencyKey;
     if (input.courierType) body.courierType = input.courierType;
     if (input.courierServiceName) body.courierServiceName = input.courierServiceName;
@@ -525,6 +530,7 @@ export const orderStore = {
       }
 
       const data = (await res.json()) as BackendPaymentStatusResponse;
+      if (data.status === "NO_PAYMENT") return { status: "PROCESSING", noAttempt: true };
       const status = mapBackendStatus(data.status ?? "");
 
       if (status === "SUCCESS" && data.orderReference) {

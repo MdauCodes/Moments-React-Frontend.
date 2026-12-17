@@ -331,7 +331,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // 2) Best-effort backend sync. Waits for AuthContext's first check so the guest-only flag
   // (shop + staff session in shared cookies) is already decided: otherwise the staff account's
   // cart would be fetched/shown and local guest items pushed into it.
-  const { authChecked } = useAuth();
+  const { authChecked, user } = useAuth();
+  const inflight = useRef<{ key: string; request: Promise<unknown> } | null>(null);
+  const queuedQuantity = useRef(new Map<string, number>());
   // The store's cart is read only after the sign-in check. If either hangs or never answers, stop waiting: the cart and checkout
   // pages then offer Try again instead of loading for ever. A late answer still fills the cart and clears this.
   useEffect(() => {
@@ -357,12 +359,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const at = changes.current.count;
-        const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
-        if (!res.ok) {
-          setStoreCartFailed(true);
-          return;
-        }
-        const data = await res.json();
+        const data = await readCart();
         setStoreCartFailed(false);
         const parsed = parseBackendCart(data);
         if (!parsed) { setStoreCartFailed(true); return; }
@@ -510,10 +507,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setStoreCartFailed(true);
       return;
     }
-    void changing(() => saveLine(() => apiFetch(`/api/v1/cart/items/${encodeURIComponent(id)}`, {
-      session: true, auth: true,
-      ...(quantity === undefined ? { method: "DELETE" } : { method: "PUT", json: { quantity } }),
-    })));
+    // Absolute quantities can supersede unsent keystrokes for the same line.
+    if (quantity != null) queuedQuantity.current.set(id, quantity);
+    else queuedQuantity.current.delete(id);
+    void changing(async () => {
+      if (quantity != null && queuedQuantity.current.get(id) !== quantity) return;
+      queuedQuantity.current.delete(id);
+      await saveLine(() => apiFetch(`/api/v1/cart/items/${encodeURIComponent(id)}`, {
+        session: true, auth: true,
+        ...(quantity === undefined ? { method: "DELETE" } : { method: "PUT", json: { quantity } }),
+      }));
+    });
   }
 
   const removeItem = (id: string) => changeItem(id);
@@ -557,12 +561,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   /** The store's cart as it is now, or undefined when it did not answer. */
   async function readCart(): Promise<unknown> {
-    try {
-      const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
-      return res.ok ? await res.json() : undefined;
-    } catch {
-      return undefined; // keep local state
-    }
+    const key = JSON.stringify([authChecked, user?.id, changes.current.count]);
+    if (inflight.current?.key === key) return inflight.current.request;
+    const request = apiFetch("/api/v1/cart", { session: true, auth: true })
+      .then(res => res.ok ? res.json() : undefined)
+      .catch(() => undefined);
+    inflight.current = { key, request };
+    try { return await request; }
+    finally { if (inflight.current?.request === request) inflight.current = null; }
   }
 
   function showReadCart(data: unknown) {
