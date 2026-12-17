@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { NewOrderAlertModal } from "@/components/admin/NewOrderAlertModal";
+import { NewReturnAlertModal } from "@/components/admin/NewReturnAlertModal";
 import { RisellerRecordReminder } from "@/components/admin/RisellerRecordReminder";
 import { RisellerBacklogModal } from "@/components/admin/RisellerBacklogModal";
 import { Forbidden } from "@/components/admin/Forbidden";
@@ -9,6 +10,7 @@ import { StaffBounceStop } from "@/components/StaffBounceStop";
 import { clearStaffBounces } from "@/lib/staffBounce";
 import { useAuth } from "@/contexts/AdminAuthContext";
 import { AdminOrdersProvider } from "@/contexts/AdminOrdersContext";
+import { AdminReturnAlertsProvider } from "@/contexts/AdminReturnAlertsContext";
 import type { BackendRole } from "@/services/adminApi";
 
 export interface ProtectedRouteProps {
@@ -58,10 +60,13 @@ export function ProtectedRoute({ requiredRole }: ProtectedRouteProps) {
   if (!hasRequiredRole) return <Forbidden resource="this admin area" />;
   return (
     <AdminOrdersProvider>
-      <Outlet />
-      <NewOrderAlertModal />
-      <RisellerRecordReminder />
-      <RisellerBacklogModal />
+      <AdminReturnAlertsProvider>
+        <Outlet />
+        <NewOrderAlertModal />
+        <NewReturnAlertModal />
+        <RisellerRecordReminder />
+        <RisellerBacklogModal />
+      </AdminReturnAlertsProvider>
     </AdminOrdersProvider>
   );
 }
