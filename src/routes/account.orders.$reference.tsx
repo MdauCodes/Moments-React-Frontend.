@@ -1,7 +1,7 @@
 import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Package, MapPin, Phone, Mail, RotateCcw, ShoppingBag, CheckCircle2, Clock, Truck, AlertCircle, Undo2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardPageShell } from "@/components/dashboard/DashboardPageShell";
@@ -18,6 +18,7 @@ import { useCart } from "@/contexts/CartContext";
 import { groupOrderLines, orderSavings } from "@/lib/combos";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
+import { ComplaintSection, parseHelp } from "@/components/orders/ComplaintForm";
 
 
 
@@ -42,6 +43,9 @@ function OrderDetailPage() {
   const { reference } = useParams();
   const { addItem } = useCart();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const help = parseHelp(searchParams.get("help"));
+  const refundRef = useRef<HTMLDivElement>(null);
   const [order, setOrder] = useState<CustomerOrder | null | undefined>(undefined);
   const [refund, setRefund] = useState<RefundRequest | null>(null);
   const [showRefundForm, setShowRefundForm] = useState(false);
@@ -60,6 +64,13 @@ function OrderDetailPage() {
   const StatusIcon = useMemo(() => statusIcon(order?.status ?? ""), [order?.status]);
   const eligibility = useMemo(() => order ? refundEligibility(order) : { eligible: false }, [order]);
   const cancel = useMemo(() => (order ? cancelOption(order) : ({ kind: "none" } as const)), [order]);
+
+  // help=return from an order email: open the refund form once the order and any existing request are in.
+  useEffect(() => {
+    if (help !== "return" || !order) return;
+    if (!refund && refundEligibility(order).eligible) setShowRefundForm(true);
+    refundRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [help, order, refund]);
 
   if (order === undefined) {
     return (
@@ -147,6 +158,14 @@ function OrderDetailPage() {
         </div>
 
         <OutsideHoursNotice message={order.outsideHoursMessage} className="mt-6" />
+
+        <div ref={refundRef}>
+          {help === "return" && !eligibility.eligible && !refund && (
+            <p className="mt-3 text-sm text-muted-foreground" data-testid="return-not-eligible">
+              A return can't be requested for this order: {("reason" in eligibility && eligibility.reason) || "it isn't eligible"}.
+            </p>
+          )}
+        </div>
 
         {refund && <RefundRequestCard request={refund} total={order.total} />}
 
@@ -244,6 +263,13 @@ function OrderDetailPage() {
             }}
           />
         )}
+
+        <ComplaintSection
+          reference={order.reference}
+          auth={{ kind: "account" }}
+          defaultOpen={help === "problem"}
+          scrollOnOpen={help === "problem"}
+        />
 
         <div className="mt-8 grid gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-6">

@@ -789,6 +789,9 @@ function FullAdminLayout({ title, actionLabel, onAction, onReload, hideHeaderSea
                           if (n.type === "REFUND_REQUESTED") {
                             navigate("/admin/refund-requests");
                             setNotifOpen(false);
+                          } else if (n.type === "ORDER_COMPLAINT") {
+                            navigate("/admin/complaints");
+                            setNotifOpen(false);
                           } else if (n.orderReference) {
                             // The orders list has no query-param-driven initial search yet, so
                             // this can't deep-link straight to the order — the reference is

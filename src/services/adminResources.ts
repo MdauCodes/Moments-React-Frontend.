@@ -5,6 +5,24 @@ export type BackendRole = "ROLE_ADMIN" | "ROLE_STAFF";
 export type EnquiryStatus = "NEW" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
 export type BlogStatus = "DRAFT" | "PUBLISHED";
 
+export type ComplaintStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED";
+export type ComplaintAdminDto = {
+  id: string;
+  orderReference: string;
+  customerName: string;
+  customerEmail: string;
+  /** Not sent by the store today; shown when present. */
+  customerPhone?: string | null;
+  contactPhone?: string | null;
+  reason: string;
+  details: string;
+  status: ComplaintStatus;
+  staffNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string | null;
+};
+
 export type RefundRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "RESOLVED";
 /** CANCEL_ORDER: a customer asking us to cancel an order they have already paid for. */
 export type RefundDesiredAction = "REFUND" | "REPLACE" | "STORE_CREDIT" | "CANCEL_ORDER";
@@ -777,6 +795,15 @@ export const adminResources = {
     vapidPublicKey: () => adminJson<{ publicKey: string }>("/api/v1/admin/push/vapid-public-key"),
     subscribe: (body: { endpoint: string; p256dh: string; auth: string }) =>
       adminJson<void>("/api/v1/admin/push/subscribe", { method: "POST", body: JSON.stringify(body) }),
+  },
+  complaints: {
+    list: (status?: ComplaintStatus) =>
+      adminJson<ComplaintAdminDto[]>(`/api/v1/admin/complaints${status ? `?status=${status}` : ""}`),
+    update: (id: string, body: { status: ComplaintStatus; staffNote?: string }) =>
+      adminJson<ComplaintAdminDto>(`/api/v1/admin/complaints/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
   },
   refundRequests: {
     list: () => adminJson<RefundRequestAdminDto[]>("/api/v1/admin/refund-requests"),

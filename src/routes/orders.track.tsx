@@ -20,8 +20,20 @@ import { getPublicVapidPublicKey, subscribeCustomerPush } from "@/services/pushA
 import { Bell } from "lucide-react";
 import { apiUrl } from "@/config/api";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
+import { ComplaintSection, parseHelp, type HelpIntent } from "@/components/orders/ComplaintForm";
 
-const searchSchema = z.object({ ref: z.string().optional() });
+// `help` comes from the order emails; anything other than problem or return is ignored.
+// utm_* values are left alone in the URL so visit tracking can still read them.
+const searchSchema = z.object({
+  ref: z.string().optional(),
+  help: z.string().optional().transform((v) => parseHelp(v) ?? undefined),
+});
+
+function helpLine(help: HelpIntent) {
+  return help === "return"
+    ? "Confirm your email to ask for a return."
+    : "Confirm your email to report a problem with this order.";
+}
 
 // Nothing left to change once an order reaches one of these — the verified panel's polling
 // effect stops rather than keep re-fetching forever.
@@ -58,6 +70,9 @@ function TrackPage() {
   const [_searchParams] = useSearchParams();
   const initial = Object.fromEntries(_searchParams.entries());
   const [tab, setTab] = useState<Tab>(initial.ref ? "ref" : "ref");
+  const help = parseHelp(initial.help);
+  // An order email link (ref plus help) goes straight to the email step for that order.
+  const [deepLink, setDeepLink] = useState(Boolean(initial.ref && help));
 
   return (
     <SiteLayout>
@@ -68,6 +83,10 @@ function TrackPage() {
           checkout.
         </p>
 
+        {deepLink && help && initial.ref ? (
+          <DeepLinkStep reference={initial.ref} help={help} onExit={() => setDeepLink(false)} />
+        ) : (
+        <>
         <div className="mt-6 inline-flex rounded-full border border-border bg-card p-1 text-sm">
           <button
             type="button"
@@ -86,16 +105,83 @@ function TrackPage() {
         </div>
 
         {tab === "ref" ? (
-          <ByReferenceTab initialRef={initial.ref ?? ""} onSwitchToEmail={() => setTab("email")} />
+          <ByReferenceTab initialRef={initial.ref ?? ""} help={help} onSwitchToEmail={() => setTab("email")} />
         ) : (
-          <ByEmailTab />
+          <ByEmailTab help={help} focusRef={initial.ref ?? ""} />
+        )}
+        </>
         )}
       </section>
     </SiteLayout>
   );
 }
 
-function ByReferenceTab({ initialRef, onSwitchToEmail }: { initialRef: string; onSwitchToEmail: () => void }) {
+/**
+ * The page an order email's "report a problem" or "return" link lands on. Nothing beyond today's
+ * reference-only card shows until the email is confirmed with a code, exactly as before; the
+ * only change is that the customer starts on the email step for this order, with no tab to
+ * switch and no search to run.
+ */
+function DeepLinkStep({ reference, help, onExit }: { reference: string; help: HelpIntent; onExit: () => void }) {
+  const [order, setOrder] = useState<CustomerOrder | null>(null);
+  const [looked, setLooked] = useState(false);
+  const [email, setEmail] = useState("");
+  const [confirmedEmail, setConfirmedEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    orderStore.trackByReference(reference).then(({ order: o }) => {
+      if (!cancelled) { setOrder(o); setLooked(true); }
+    }).catch(() => { if (!cancelled) setLooked(true); });
+    return () => { cancelled = true; };
+  }, [reference]);
+
+  return (
+    <div className="mt-6">
+      <p className="text-sm font-medium text-foreground">{helpLine(help)}</p>
+      <label htmlFor="deeplink-order" className="mt-4 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Order number</label>
+      <input id="deeplink-order" readOnly value={reference} className={`${inputCls} mt-1 bg-secondary`} />
+      {looked && !order && (
+        <div className="mt-4 rounded-2xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          We couldn't find that order. Double-check the link or <Link to="/contact" className="text-accent hover:underline">contact us</Link>.
+        </div>
+      )}
+      {order && <OrderCard order={order} />}
+      {!confirmedEmail ? (
+        <form
+          onSubmit={(e) => { e.preventDefault(); if (email.trim()) setConfirmedEmail(email.trim()); }}
+          className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]"
+        >
+          <input
+            type="email"
+            required
+            autoFocus
+            aria-label="Email used at checkout"
+            className={inputCls}
+            placeholder="you@email.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <button type="submit" className="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            Send me a code
+          </button>
+        </form>
+      ) : (
+        <div className="mt-4">
+          <VerifiedOrderPanel reference={reference} email={confirmedEmail} fallback={order ?? ({ reference } as CustomerOrder)} help={help} autoSend />
+          <button type="button" onClick={() => setConfirmedEmail(null)} className="mt-3 text-xs text-muted-foreground underline hover:text-foreground">
+            Use a different email
+          </button>
+        </div>
+      )}
+      <button type="button" onClick={onExit} className="mt-6 block text-xs text-muted-foreground underline hover:text-foreground">
+        Track a different order
+      </button>
+    </div>
+  );
+}
+
+function ByReferenceTab({ initialRef, help, onSwitchToEmail }: { initialRef: string; help: HelpIntent | null; onSwitchToEmail: () => void }) {
   const [ref, setRef] = useState(initialRef);
   const [loading, setLoading] = useState(false);
   const [order, setOrder] = useState<CustomerOrder | null>(null);
@@ -147,6 +233,7 @@ function ByReferenceTab({ initialRef, onSwitchToEmail }: { initialRef: string; o
           <OrderCard order={order} />
           {order.verified === false && (
             <div className="mt-3 rounded-xl border border-dashed border-border bg-card p-4 text-sm text-muted-foreground">
+              {help && <p className="mb-2 font-medium text-foreground">{helpLine(help)}</p>}
               For full order details — including items, pricing, and your delivery address —{" "}
               <button type="button" onClick={onSwitchToEmail} className="font-medium text-accent hover:underline">
                 search by the email used at checkout
@@ -170,7 +257,7 @@ function otpTokenKey(reference: string, email: string) {
  * accessToken in sessionStorage (tab-scoped, expires server-side after 1h) so re-expanding the
  * same row, or reopening the page in the same tab, doesn't ask for a fresh code every time.
  */
-function VerifiedOrderPanel({ reference, email, fallback }: { reference: string; email: string; fallback: CustomerOrder }) {
+function VerifiedOrderPanel({ reference, email, fallback, help, autoSend = false }: { reference: string; email: string; fallback: CustomerOrder; help?: HelpIntent | null; autoSend?: boolean }) {
   const [stage, setStage] = useState<"checking" | "need-otp" | "sending" | "awaiting-code" | "verifying" | "ready">("checking");
   const [otp, setOtp] = useState("");
   const [order, setOrder] = useState<CustomerOrder | null>(null);
@@ -182,7 +269,9 @@ function VerifiedOrderPanel({ reference, email, fallback }: { reference: string;
     async function tryCachedToken() {
       const cached = sessionStorage.getItem(otpTokenKey(reference, email));
       if (!cached) {
-        if (!cancelled) setStage("need-otp");
+        if (cancelled) return;
+        if (autoSend) void sendCode();
+        else setStage("need-otp");
         return;
       }
       const { order: full } = await orderStore.trackByReference(reference, email, cached);
@@ -331,7 +420,15 @@ function VerifiedOrderPanel({ reference, email, fallback }: { reference: string;
           />
         )}
         {accessToken && (
-          <RefundSection reference={reference} email={email} accessToken={accessToken} order={order} />
+          <RefundSection reference={reference} email={email} accessToken={accessToken} order={order} openOnLoad={help === "return"} />
+        )}
+        {accessToken && (
+          <ComplaintSection
+            reference={reference}
+            auth={{ kind: "guest", email, accessToken }}
+            defaultOpen={help === "problem"}
+            scrollOnOpen={help === "problem"}
+          />
         )}
         <RefundPolicyNote />
       </>
@@ -613,8 +710,8 @@ function ConfirmDeliverySection({
  * of a login session, since a guest checkout has no account for that page to require.
  */
 function RefundSection({
-  reference, email, accessToken, order,
-}: { reference: string; email: string; accessToken: string; order: CustomerOrder }) {
+  reference, email, accessToken, order, openOnLoad = false,
+}: { reference: string; email: string; accessToken: string; order: CustomerOrder; openOnLoad?: boolean }) {
   const [refund, setRefund] = useState<RefundRequest | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [showCancelForm, setShowCancelForm] = useState(false);
@@ -623,18 +720,34 @@ function RefundSection({
   // A guest has no account to cancel an unpaid order from, so only the paid-order request applies.
   const cancel = cancelOption(order);
 
+  const sectionRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     let cancelled = false;
     orderStore.getTrackRefundRequest(reference, email, accessToken).then((r) => {
-      if (!cancelled) { setRefund(r); setLoading(false); }
+      if (!cancelled) {
+        setRefund(r);
+        setLoading(false);
+        if (openOnLoad && !r && refundEligibility(order).eligible) setShowForm(true);
+      }
     });
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reference, email, accessToken]);
+
+  useEffect(() => {
+    if (!loading && openOnLoad) sectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [loading, openOnLoad]);
 
   if (loading) return null;
 
   return (
-    <>
+    <div ref={sectionRef}>
+      {openOnLoad && !eligibility.eligible && !refund && (
+        <p className="mt-3 text-sm text-muted-foreground" data-testid="return-not-eligible">
+          A return can't be requested for this order: {eligibility.reason ?? "it isn't eligible"}.
+        </p>
+      )}
       {refund && <RefundRequestCard request={refund} total={order.total} />}
       {/* A paid order is cancelled by asking our team — refunds are always sent by hand. */}
       {cancel.kind === "request" && (!refund || refund.status === "REJECTED") && !showCancelForm && (
@@ -679,7 +792,7 @@ function RefundSection({
           daysRemaining={eligibility.daysRemaining ?? 14}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -751,7 +864,7 @@ function RefundPolicyNote() {
   );
 }
 
-function ByEmailTab() {
+function ByEmailTab({ help, focusRef }: { help: HelpIntent | null; focusRef: string }) {
   const [email, setEmail] = useState("");
   const [searchedEmail, setSearchedEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -774,6 +887,8 @@ function ByEmailTab() {
       setTotalPages(res.totalPages);
       setPage(res.page);
       setSearchedEmail(email.trim());
+      // Deep link from an order email: open the order it points at (still behind the code check).
+      if (help && focusRef && res.rows.some((r) => r.reference === focusRef)) setExpanded(focusRef);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Search failed");
     } finally {
@@ -787,6 +902,7 @@ function ByEmailTab() {
 
   return (
     <>
+      {help && <p className="mt-6 text-sm font-medium text-foreground">{helpLine(help)}</p>}
       <form onSubmit={(e) => { e.preventDefault(); search(0); }} className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
         <input
           type="email"
@@ -840,7 +956,7 @@ function ByEmailTab() {
 
                 {isOpen && (
                   <div className="border-t border-border p-4">
-                    <VerifiedOrderPanel reference={o.reference} email={searchedEmail} fallback={o} />
+                    <VerifiedOrderPanel reference={o.reference} email={searchedEmail} fallback={o} help={focusRef && o.reference === focusRef ? help : null} />
                   </div>
                 )}
               </div>
