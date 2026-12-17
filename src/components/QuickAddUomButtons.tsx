@@ -68,7 +68,7 @@ export function QuickAddUomButtons({
 
   if (visible.length === 0) return null;
 
-  const handleTap = (e: React.MouseEvent, opt: QuickAddOption) => {
+  const handleTap = async (e: React.MouseEvent, opt: QuickAddOption) => {
     if (guardAnchorNavigation) {
       e.preventDefault();
       e.stopPropagation();
@@ -89,7 +89,7 @@ export function QuickAddUomButtons({
       return;
     }
 
-    addItem({
+    if (!(await addItem({
       productId: product.id,
       productName: product.name,
       primaryImageUrl: product.primaryImageUrl ?? "",
@@ -103,7 +103,7 @@ export function QuickAddUomButtons({
       collectionName: opt.tierId ? opt.rawTier?.collectionName : undefined,
       collectionQuantity: opt.tierId ? opt.packQty : undefined,
       totalUnits: effectiveTotalUnits,
-    });
+    }))) return;
 
     trackProductClick(product.id);
     onTierChosen?.(opt.tierId);

@@ -1,3 +1,4 @@
+import { forgetGuest, readGuest, rememberCheckout, riderNumber } from "@/lib/guestCheckout";
 import { Link, useNavigate } from "react-router-dom";
 import { PaymentFailedFeedback } from "@/components/CheckoutFeedbackCards";
 import { SoftNote } from "@/components/SoftNote";
@@ -135,11 +136,7 @@ async function uploadTaxInvoicePdf(order: CustomerOrder, uploadToken: string, bu
 
 
 
-/** Only for guests — a logged-in account already gets real prefill from its saved profile
- *  (see the profileStore effect below). A guest who checked out before had nothing remembered
- *  at all; this closes that gap the same low-stakes way (name/email/phone/address only, nothing
- *  payment-related), without requiring an account. */
-const GUEST_CHECKOUT_KEY = "mpk_guest_checkout_details_v1";
+
 
 /** One JSON object, note key -> the customer's last-typed preference note (e.g. "Khaki, size 14"
  *  for a product whose real colour/model options aren't yet structured attributes — see the
@@ -250,7 +247,7 @@ function CheckoutModal() {
   // What the cart showed before checkout re-read it below. Sent as comboTotalShown, so a price that changed between
   // the cart and here is refused by the store and the customer is asked to agree (the page already shows the new one).
   const [comboTotalSeenInCart] = useState<number | null>(() => readComboTotalSeen());
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, authChecked } = useAuth();
   const navigate = useNavigate();
 
   // Re-read the cart on arrival so the customer pays today's prices, and send them back to the
@@ -582,6 +579,7 @@ function CheckoutModal() {
   // A returning guest's last checkout, full enough to offer the one-tap "Use my saved details"
   // shortcut — set on mount below, cleared once the shortcut is used or the guest starts
   // choosing manually so the banner doesn't linger after it's no longer relevant.
+  const [rememberGuest, setRememberGuest] = useState(false);
   const [savedGuestShortcut, setSavedGuestShortcut] = useState<SavedGuestCheckoutDetails | null>(null);
   useEffect(() => {
     const currentCode = appliedPromo?.code ?? null;
@@ -906,17 +904,17 @@ function CheckoutModal() {
 
   // Guest counterpart to the profileStore prefill above — same "only fill blank fields" rule,
   // just sourced from this browser's own last checkout instead of an account. See
-  // GUEST_CHECKOUT_KEY and the save-on-success effect near payment completion below.
+  // guestCheckout and the save-on-success effect near payment completion below.
   useEffect(() => {
-    if (isAuthenticated) return;
+    if (!authChecked || isAuthenticated) return;
     try {
-      const raw = localStorage.getItem(GUEST_CHECKOUT_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as SavedGuestCheckoutDetails;
+      const saved = readGuest<SavedGuestCheckoutDetails>();
+      if (!saved) return;
+      setRememberGuest(true);
       setName((prev) => prev || saved.name || "");
       setEmail((prev) => prev || saved.email || "");
       setPhone((prev) => prev || saved.phone || "");
-      setTumabodaPhone((prev) => prev || saved.phone || saved.tumabodaPhone || "");
+      setTumabodaPhone((prev) => prev || riderNumber(saved));
       setCity((prev) => prev || saved.city || "");
       setCounty((prev) => prev || saved.county || "");
       setAddress((prev) => prev || saved.address || "");
@@ -931,12 +929,12 @@ function CheckoutModal() {
       // Corrupt/blocked storage — just skip prefill, nothing to recover.
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [authChecked, isAuthenticated]);
 
   // Combos live only on the store, so an empty cart is only real once the store has answered.
   const cartEmpty = items.length === 0 && combos.length === 0;
-  const waitingForStore = cartEmpty && storeCartSynced === false;
-  const loadFailed = cartEmpty && !!storeCartFailed;
+  const waitingForStore = storeCartSynced === false || (!cartEmpty && !cartChecked && !storeCartFailed);
+  const loadFailed = !!storeCartFailed;
   useEffect(() => {
     if (cartEmpty && payState === "idle" && !waitingForStore && !loadFailed) {
       navigate("/cart", { replace: true });
@@ -1097,7 +1095,7 @@ function CheckoutModal() {
     setName((prev) => prev || saved.name || "");
     setEmail((prev) => prev || saved.email || "");
     setPhone((prev) => prev || saved.phone || "");
-    setTumabodaPhone((prev) => prev || saved.tumabodaPhone || saved.phone || "");
+    setTumabodaPhone((prev) => prev || riderNumber(saved));
     if (saved.postalCode) setPostalCode((prev) => prev || saved.postalCode || "");
     if (saved.fulfillment === "PICKUP") {
       setWantsDelivery(false);
@@ -1318,7 +1316,7 @@ function CheckoutModal() {
         // The closed-hours sentence only exists once paid, so read it now (server-written).
         void orderStore.getStatus(ref).then((r) => setOutsideHoursMessage(cleanOutsideHoursMessage(r.order?.outsideHoursMessage))).catch(() => {});
         clearCart();
-        if (!isAuthenticated) {
+        if (!isAuthenticated && rememberGuest) {
           try {
             const toSave: SavedGuestCheckoutDetails = {
               name, email, phone, tumabodaPhone, city, county, address, postalCode, collectorName,
@@ -1330,7 +1328,7 @@ function CheckoutModal() {
             if (fulfillment && fulfillment !== "PICKUP" && resolvedAddress) {
               toSave.resolvedAddress = resolvedAddress;
             }
-            localStorage.setItem(GUEST_CHECKOUT_KEY, JSON.stringify(toSave));
+            rememberCheckout(toSave);
           } catch {
             // Storage full/blocked — losing this prefill-for-next-time is harmless, order already succeeded.
           }
@@ -1600,6 +1598,24 @@ function CheckoutModal() {
                     </>
                   )}
                 </p>
+                {!isAuthenticated && (
+                  <label className="mt-3 flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={rememberGuest}
+                      onChange={(e) => {
+                        setRememberGuest(e.target.checked);
+                        if (!e.target.checked) {
+                          setSavedGuestShortcut(null);
+                          try { forgetGuest(); }
+                          catch { toast.error("Please clear saved site data in your browser."); }
+                        }
+                      }} />
+                    <span>Remember my contact and delivery details on this device for 30 days.
+                      <span className="block text-xs text-muted-foreground">
+                        {rememberGuest ? "Untick to forget saved details on this device." : "Leave unticked on a shared device."}
+                      </span>
+                    </span>
+                  </label>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1829,34 +1845,18 @@ function CheckoutModal() {
 
               {wantsDelivery === true && (
                 <div ref={deliverySearchSectionRef} className="space-y-4">
-                  {/* Location asked ONCE, first — coverage (TumaBoda vs Courier) resolves FROM
-                      this, instead of a blind county question deciding it beforehand. Current
-                      location is the primary action (fastest path); search is the alternative. */}
                   {!resolvedAddress && !showCountyFallback && (
                     <div>
-                      <label className={labelCls}>
-                        Where should we deliver? <span className="text-destructive">*</span>
-                      </label>
-                      <p className="mb-2 mt-1 text-xs text-muted-foreground">
-                        Search your address or use your current location — we'll show you what's available there.
-                        Tip: a single landmark or area name (e.g. "Yaya Center") often finds it faster than a full
-                        address.
-                      </p>
-                      {/* Same visual language as the Confirm-items step's "Please choose a size" —
-                          a persistent, colored prompt rather than only a toast on submit attempt,
-                          so the customer sees this needs completing before they even try to continue. */}
-                      {!addressText.trim() && (
-                        <p className="mb-2 text-xs font-medium text-accent">Please enter or select your delivery address</p>
+                      {!gpsFallback && (
+                        <>
+                          <label htmlFor="delivery-search" className="block text-base font-semibold">
+                            Where should we deliver?
+                          </label>
+                          <p className="mb-2 mt-1 text-sm text-muted-foreground">
+                            Type your estate, town or a nearby landmark. Then choose a place from the list.
+                          </p>
+                        </>
                       )}
-                      <button
-                        type="button"
-                        onClick={useMyLocation}
-                        disabled={locatingMe}
-                        className="mb-2 inline-flex w-full items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
-                        style={{ backgroundColor: BRAND }}
-                      >
-                        <Truck className="h-4 w-4" /> {locatingMe ? "Locating…" : "Use my current location"}
-                      </button>
                       {gpsFallback ? (
                         <GpsConfirmPrompt
                           description={gpsFallback.description}
@@ -1880,15 +1880,21 @@ function CheckoutModal() {
                             setResolvedAddress(addr);
                             if (addr.county) setCounty(addr.county);
                           }}
-                          placeholder="Start typing your delivery address…"
-                          animatedPlaceholder
+                          id="delivery-search"
+                          placeholder="e.g. Yaya Centre or Westlands"
                         />
+                      )}
+                      {!gpsFallback && (
+                        <button type="button" onClick={useMyLocation} disabled={locatingMe}
+                          className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-primary/40 px-3 text-sm font-semibold text-primary disabled:opacity-60">
+                          <Truck className="h-4 w-4" /> {locatingMe ? "Locating…" : "Use my current location"}
+                        </button>
                       )}
                       <div className="mt-3 border-t border-border pt-3">
                         <button
                           type="button"
                           onClick={() => setShowCountyFallback(true)}
-                          className="text-xs font-semibold text-foreground underline underline-offset-2"
+                          className="min-h-11 text-sm font-semibold text-foreground underline underline-offset-2"
                         >
                           Can't find your address? Pick your county instead →
                         </button>
@@ -2140,12 +2146,15 @@ function CheckoutModal() {
                                 />
                               ) : (
                                 <>
+                                  <label htmlFor="rider-search" className="block text-sm font-semibold">
+                                    Search for your estate, town or landmark
+                                  </label>
                                   <AddressAutocompleteInput
                                     value={addressText}
                                     onChange={setAddressText}
                                     onSelect={(addr) => setResolvedAddress(addr)}
-                                    placeholder="Start typing your delivery address…"
-                                    animatedPlaceholder
+                                    id="rider-search"
+                                    placeholder="e.g. Yaya Centre or Westlands"
                                   />
                                   <button
                                     type="button"
