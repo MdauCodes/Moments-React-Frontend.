@@ -4,6 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/layouts/AdminLayout", () => ({ AdminLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/contexts/AdminAuthContext", () => ({ useAuth: () => ({ user: null, hasPermission: (p: string) => p === "ORDER_PREPARE" }) }));
+vi.mock("@/lib/roles", () => ({ resolveStaffRole: () => "STAFF" }));
 vi.mock("@/lib/adminErrorToast", () => ({ reportAdminError: vi.fn() }));
 
 const list = vi.fn();

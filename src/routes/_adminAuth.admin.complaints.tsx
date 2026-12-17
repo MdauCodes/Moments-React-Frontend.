@@ -4,6 +4,9 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { reportAdminError } from "@/lib/adminErrorToast";
+import { useAuth } from "@/contexts/AdminAuthContext";
+import { PERM } from "@/lib/permissions";
+import { resolveStaffRole } from "@/lib/roles";
 import { adminResources, type ComplaintAdminDto, type ComplaintStatus } from "@/services/adminResources";
 
 const STATUS_FILTERS: { label: string; value: ComplaintStatus | "" }[] = [
@@ -39,6 +42,11 @@ const REASON_LABEL: Record<string, string> = {
 
 /** Problems customers reported from the order emails, the track page or their account. */
 function AdminComplaintsPage() {
+  const { hasPermission, user } = useAuth();
+  // The PATCH needs one of these; without them the page is read only.
+  const canAct =
+    resolveStaffRole(user) === "SUPER_ADMIN" ||
+    [PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL].some((p) => hasPermission(p));
   const [rows, setRows] = useState<ComplaintAdminDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<ComplaintStatus | "">("OPEN");
@@ -133,7 +141,7 @@ function AdminComplaintsPage() {
                       </td>
                       <td>{new Date(r.createdAt).toLocaleString("en-KE")}</td>
                       <td style={{ whiteSpace: "nowrap" }}>
-                        {r.status === "OPEN" && (
+                        {canAct && r.status === "OPEN" && (
                           <button
                             className="admin-btn admin-btn-ghost"
                             disabled={savingId === r.id}
@@ -142,7 +150,7 @@ function AdminComplaintsPage() {
                             Start looking at it
                           </button>
                         )}
-                        {r.status !== "RESOLVED" && resolvingId !== r.id && (
+                        {canAct && r.status !== "RESOLVED" && resolvingId !== r.id && (
                           <button
                             className="admin-btn admin-btn-ghost"
                             onClick={() => { setResolvingId(r.id); setDraftNote(r.staffNote ?? ""); }}
@@ -159,7 +167,7 @@ function AdminComplaintsPage() {
           </table>
         </div>
 
-        {resolvingId && (() => {
+        {canAct && resolvingId && (() => {
           const row = rows.find((r) => r.id === resolvingId);
           if (!row) return null;
           return (

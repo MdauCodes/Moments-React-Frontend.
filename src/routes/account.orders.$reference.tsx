@@ -48,6 +48,7 @@ function OrderDetailPage() {
   const refundRef = useRef<HTMLDivElement>(null);
   const [order, setOrder] = useState<CustomerOrder | null | undefined>(undefined);
   const [refund, setRefund] = useState<RefundRequest | null>(null);
+  const [refundLoaded, setRefundLoaded] = useState(false);
   const [showRefundForm, setShowRefundForm] = useState(false);
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -57,7 +58,8 @@ function OrderDetailPage() {
 
   useEffect(() => {
     orderStore.getMine(reference ?? "").then((res) => setOrder(res.order));
-    refundStore.getForOrder(reference ?? "").then(setRefund);
+    setRefundLoaded(false);
+    refundStore.getForOrder(reference ?? "").then(setRefund).catch(() => setRefund(null)).finally(() => setRefundLoaded(true));
     orderReviewStore.getForOrder(reference ?? "").then(setOrderReview);
   }, [reference]);
 
@@ -67,10 +69,11 @@ function OrderDetailPage() {
 
   // help=return from an order email: open the refund form once the order and any existing request are in.
   useEffect(() => {
-    if (help !== "return" || !order) return;
+    // Wait for the refund lookup: opening early could let a duplicate request be sent.
+    if (help !== "return" || !order || !refundLoaded) return;
     if (!refund && refundEligibility(order).eligible) setShowRefundForm(true);
     refundRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-  }, [help, order, refund]);
+  }, [help, order, refund, refundLoaded]);
 
   if (order === undefined) {
     return (
@@ -212,7 +215,7 @@ function OrderDetailPage() {
           </button>
         )}
 
-        {showRefundForm && (
+        {showRefundForm && !refund && (
           <RefundForm
             onCancel={() => setShowRefundForm(false)}
             onSubmit={async (reason, desiredAction) => {

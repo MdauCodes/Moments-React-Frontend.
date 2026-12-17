@@ -780,7 +780,7 @@ function RefundSection({
           Something wrong with this order? Request a refund or replacement
         </button>
       )}
-      {showForm && (
+      {showForm && !refund && (
         <RefundForm
           onCancel={() => setShowForm(false)}
           onSubmit={async (reason, desiredAction) => {

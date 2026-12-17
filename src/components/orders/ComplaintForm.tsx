@@ -218,7 +218,7 @@ export function ComplaintForm({
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
         Prefer to talk it through? Call{" "}
-        <a href={`tel:+${whatsappNumber}`} className="underline hover:text-foreground">{companyPhone}</a>
+        <a href={`tel:${companyPhone.replace(/[^\d+]/g, "")}`} className="underline hover:text-foreground">{companyPhone}</a>
         {" "}or{" "}
         <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer" className="underline hover:text-foreground">WhatsApp us</a>.
       </p>

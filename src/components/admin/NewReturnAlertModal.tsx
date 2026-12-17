@@ -12,6 +12,10 @@ import { Button } from "@/components/ui/button";
 import { useAdminReturnAlerts } from "@/contexts/AdminReturnAlertsContext";
 import { adminResources } from "@/services/adminResources";
 import { startOrderAlertSound, stopOrderAlertSound } from "@/lib/orderAlertSound";
+import { startTitleFlash } from "@/lib/titleFlash";
+import { useAuth } from "@/contexts/AdminAuthContext";
+import { PERM } from "@/lib/permissions";
+import { resolveStaffRole } from "@/lib/roles";
 
 const isComplaint = (type: string) => type === "ORDER_COMPLAINT";
 
@@ -19,6 +23,10 @@ const isComplaint = (type: string) => type === "ORDER_COMPLAINT";
 export function NewReturnAlertModal() {
   const { returnAlerts, acknowledgeReturns } = useAdminReturnAlerts();
   const navigate = useNavigate();
+  const { hasPermission, user } = useAuth();
+  const superAdmin = resolveStaffRole(user) === "SUPER_ADMIN";
+  const canOpenReturns = superAdmin || hasPermission(PERM.PAYMENT_REFUND);
+  const canOpenComplaints = superAdmin || hasPermission(PERM.ORDER_VIEW);
   const open = returnAlerts.length > 0;
 
   useEffect(() => {
@@ -29,17 +37,7 @@ export function NewReturnAlertModal() {
 
   useEffect(() => {
     if (!open) return;
-    const original = document.title;
-    const count = returnAlerts.length;
-    let on = true;
-    const t = setInterval(() => {
-      document.title = on ? `(${count}) NEW RETURN!` : original;
-      on = !on;
-    }, 800);
-    return () => {
-      clearInterval(t);
-      document.title = original;
-    };
+    return startTitleFlash(`(${returnAlerts.length}) NEW RETURN!`);
   }, [open, returnAlerts.length]);
 
   if (!open) return null;
@@ -54,14 +52,18 @@ export function NewReturnAlertModal() {
       ? single ? "New return request" : `${returnAlerts.length} new return requests`
       : `${returnAlerts.length} customer requests need you`;
 
-  const openRequests = () => {
-    const ids = returnAlerts.map((n) => n.id);
+  const hasReturns = !allComplaints;
+  const hasComplaints = complaints > 0;
+  // Only the click that opens the target page marks that kind read; Acknowledge never does.
+  const openRequests = (kind: "returns" | "complaints") => {
+    const ids = returnAlerts.filter((n) => isComplaint(n.type) === (kind === "complaints")).map((n) => n.id);
     acknowledgeReturns();
     for (const id of ids) {
       adminResources.notifications.markRead(id).catch((err) => console.warn("markRead failed", err));
     }
-    navigate(isComplaint(returnAlerts[0].type) ? "/admin/complaints" : "/admin/refund-requests");
+    navigate(kind === "complaints" ? "/admin/complaints" : "/admin/refund-requests");
   };
+  const blocked = (hasReturns && !canOpenReturns) || (hasComplaints && !canOpenComplaints);
 
   return (
     <AlertDialog open>
@@ -97,13 +99,19 @@ export function NewReturnAlertModal() {
           </AlertDialogDescription>
         </div>
         <AlertDialogFooter className="gap-2 sm:flex-col sm:space-x-0">
-          <Button
-            size="lg"
-            className="w-full bg-red-600 text-white hover:bg-red-700"
-            onClick={openRequests}
-          >
-            {allComplaints ? "Open complaints" : "Open return requests"}
-          </Button>
+          {hasReturns && canOpenReturns && (
+            <Button size="lg" className="w-full bg-red-600 text-white hover:bg-red-700" onClick={() => openRequests("returns")}>
+              Open return requests
+            </Button>
+          )}
+          {hasComplaints && canOpenComplaints && (
+            <Button size="lg" className="w-full bg-red-600 text-white hover:bg-red-700" onClick={() => openRequests("complaints")}>
+              Open complaints
+            </Button>
+          )}
+          {blocked && (
+            <p className="text-center text-sm text-muted-foreground">Please tell a manager who handles returns.</p>
+          )}
           <Button size="lg" variant="outline" className="w-full" onClick={acknowledgeReturns}>
             Acknowledge
           </Button>
