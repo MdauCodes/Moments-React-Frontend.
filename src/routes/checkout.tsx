@@ -25,6 +25,11 @@ import { cartPackName, ComboPriceChangedError, pointsBase, readComboTotalSeen, t
 import { useAuth, authFetch } from "@/contexts/AuthContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
+import { TotalChangedError } from "@/lib/totalChangedError";
+import {
+  clearCheckoutDraft, clearPendingCheckout, readCheckoutDraft, readPendingCheckout, resumeActionFor,
+  saveCheckoutDraft, savePendingCheckout,
+} from "@/lib/checkoutResume";
 import { businessAccountApi } from "@/services/businessAccountApi";
 import { referralStore } from "@/services/referralStore";
 import { profileStore } from "@/services/profileStore";
@@ -192,7 +197,8 @@ const TIMEOUT_MS = POLL_MS * MAX_POLLS;
 const RESEND_AFTER_MS = 30_000;
 
 type Step = "contact" | "confirm" | "delivery";
-type PayState = "idle" | "sending" | "waiting" | "success" | "failed" | "timeout";
+// closedPaid: M-Pesa took the money but the order had already been cancelled, so it will not be sent.
+type PayState = "idle" | "sending" | "waiting" | "success" | "failed" | "timeout" | "closedPaid";
 
 function fmt(n: number) {
   return new Intl.NumberFormat("en-KE", {
@@ -891,6 +897,50 @@ function CheckoutModal() {
   const [errorRaw, setErrorRaw] = useState<string | null>(null);
   const [showResend, setShowResend] = useState(false);
   const [consent, setConsent] = useState(false);
+  // Cancelled (for example by staff) before it was paid: no retry, only "Get my cart back" (reopen).
+  const [orderClosed, setOrderClosed] = useState(false);
+
+  // Leaving mid-checkout and coming back (lib/checkoutResume).
+  // An order waiting for payment is looked up on the store before anything else shows, so the page never sends the
+  // shopper to an empty cart or builds a second order. The half filled form comes back from this tab's own draft.
+  const [resuming, setResuming] = useState(() => readPendingCheckout() !== null);
+  // State, not a ref: the first save must wait for the render that already shows the restored draft.
+  const [draftReady, setDraftReady] = useState(false);
+  useEffect(() => {
+    const d = readCheckoutDraft();
+    if (d) {
+      if (d.name) setName(d.name);
+      if (d.email) setEmail(d.email);
+      if (d.phone) setPhone(d.phone);
+      if (d.payerEdited) payerEdited.current = true;
+      if (d.tumabodaPhone) setTumabodaPhone(d.tumabodaPhone);
+      if (d.city) setCity(d.city);
+      if (d.county) setCounty(d.county);
+      if (d.address) setAddress(d.address);
+      if (d.postalCode) setPostalCode(d.postalCode);
+      if (d.addressText) setAddressText(d.addressText);
+      if (d.resolvedAddress) setResolvedAddress(d.resolvedAddress as ResolvedAddress);
+      if (d.fulfillment) setFulfillment(d.fulfillment as FulfillmentType);
+      if (d.courierType) setCourierType(d.courierType as CourierType);
+      if (d.courierServiceName) setCourierServiceName(d.courierServiceName);
+      if (d.courierStageOrOffice) setCourierStageOrOffice(d.courierStageOrOffice);
+      if (d.collectorName) setCollectorName(d.collectorName);
+      if (d.step === "contact" || d.step === "confirm" || d.step === "delivery") setStep(d.step);
+      // Same rule as the saved-details shortcut: a delivery choice only counts with its address.
+      if (d.detailsConfirmed && (d.fulfillment === "PICKUP" || (d.fulfillment && d.resolvedAddress))) setDetailsConfirmed(true);
+    }
+    setDraftReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!draftReady) return;
+    saveCheckoutDraft({
+      step, detailsConfirmed, name, email, phone, payerEdited: payerEdited.current, tumabodaPhone, city, county,
+      address, postalCode, addressText, resolvedAddress, fulfillment, courierType, courierServiceName,
+      courierStageOrOffice, collectorName,
+    });
+  }, [draftReady, step, detailsConfirmed, name, email, phone, tumabodaPhone, city, county, address, postalCode, addressText,
+      resolvedAddress, fulfillment, courierType, courierServiceName, courierStageOrOffice, collectorName]);
 
   const timersRef = useRef<{
     poll?: ReturnType<typeof setTimeout>;
@@ -964,10 +1014,61 @@ function CheckoutModal() {
   const waitingForStore = storeCartSynced === false || (!cartEmpty && !cartChecked && !storeCartFailed);
   const loadFailed = !!storeCartFailed;
   useEffect(() => {
-    if (cartEmpty && payState === "idle" && !waitingForStore && !loadFailed) {
+    if (cartEmpty && payState === "idle" && !waitingForStore && !loadFailed && !resuming) {
       navigate("/cart", { replace: true });
     }
-  }, [cartEmpty, waitingForStore, loadFailed, navigate, payState]);
+  }, [cartEmpty, waitingForStore, loadFailed, navigate, payState, resuming]);
+
+  const resumeStarted = useRef(false);
+  useEffect(() => {
+    if (!authChecked || resumeStarted.current) return;
+    resumeStarted.current = true;
+    const pending = readPendingCheckout();
+    if (!pending) { setResuming(false); return; }
+    // Leaving for the confirmation page: stay in the resuming state, or the empty-cart redirect would win the race.
+    let leaving = false;
+    void (async () => {
+      try {
+        const res = await orderStore.getPaymentStatus(pending.orderId);
+        const action = resumeActionFor(res);
+        if (action === "confirmed") {
+          clearPendingCheckout();
+          clearCheckoutDraft();
+          clearCart();
+          leaving = true;
+          navigate(`/order-confirmation?ref=${pending.orderRef}`, { replace: true });
+          return;
+        }
+        // Back on the payment screen for the same order, with the same checkout key and the store's own total.
+        setOrderId(pending.orderId);
+        setOrderRef(pending.orderRef);
+        idempotencyKey.current = pending.checkoutKey;
+        placedOrderTotal.current = agreedOrderTotal.current = pending.total;
+        setFulfillment((prev) => prev ?? ((pending.fulfillment as FulfillmentType | undefined) ?? null));
+        setStep("delivery");
+        setDetailsConfirmed(true);
+        if (action === "closedPaid") {
+          clearPendingCheckout();
+          setErrorMsg(res.message ?? "We received your payment, but this order had already been cancelled. Our team will contact you.");
+          setPayState("closedPaid");
+        } else if (action === "waiting") {
+          enterWaiting(pending.orderId, pending.orderRef);
+        } else if (action === "retry" || action === "closed") {
+          setOrderClosed(action === "closed");
+          setErrorMsg(action === "closed"
+            ? "This order was cancelled before it was paid, so it can no longer be paid. Choose \"Get my cart back\" to check out again."
+            : `Your M-Pesa payment for order ${pending.orderRef} was not completed. You can try again, or cancel it and edit your order.`);
+          setPayState("failed");
+        } else {
+          // The store did not answer: keep the record and let the shopper check again.
+          setPayState("timeout");
+        }
+      } finally {
+        if (!leaving) setResuming(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authChecked]);
 
   useEffect(() => () => clearAllTimers(), []);
 
@@ -1210,7 +1311,8 @@ function CheckoutModal() {
           // used to render it (see noteKeyFor) — a bare productId key would collide when the
           // cart holds two lines of the same product in different sizes. itemNotes is
           // checkout-local state (see its own declaration), never part of the cart itself.
-          expectedTotal: total,
+          // After "Pay the new total" the customer agreed to the store's figure, so that is the one expected.
+          expectedTotal: agreedOrderTotal.current ?? total,
           reviewedLines,
           comboTotalShown: combos.length > 0 ? agreedComboTotal.current ?? comboTotalSeenInCart ?? comboTotal : undefined,
           items: items.map((it) => ({ ...it, variantNote: itemNotes[noteKeyFor(it)] || undefined })),
@@ -1255,6 +1357,12 @@ function CheckoutModal() {
         placedOrderTotal.current = Number.isFinite(Number(order.total)) && Number(order.total) > 0 ? Number(order.total) : null;
         setOrderId(id);
         setOrderRef(ref);
+        if (id && ref) {
+          savePendingCheckout({
+            orderId: id, orderRef: ref, checkoutKey: idempotencyKey.current,
+            total: placedOrderTotal.current ?? total, fulfillment: fulfillment ?? undefined,
+          });
+        }
         trackFunnelStep("ORDER_PLACED", { orderReference: ref });
         // Local, client-side only — no new backend call and no new field on the beacon above.
         // Unlocks the post-order engagement moment (see lib/engagementSignals.ts): a customer who
@@ -1282,8 +1390,16 @@ function CheckoutModal() {
         setPayState("idle");
         return;
       }
-      if (orderId && orderRef && payState !== "idle") {
+      // Every retry of an existing order asks the store first, including "Pay the new total": never a second prompt
+      // while the first may still be paid.
+      if (orderId && orderRef) {
         const latest = await orderStore.getPaymentStatus(orderId);
+        if (latest.orderClosed) {
+          setOrderClosed(true);
+          setErrorMsg("This order was cancelled before it was paid, so it can no longer be paid. Choose \"Get my cart back\" to check out again.");
+          setPayState("failed");
+          return;
+        }
         if (latest.status !== "FAILED" && !latest.noAttempt) {
           enterWaiting(orderId, orderRef);
           return;
@@ -1310,6 +1426,12 @@ function CheckoutModal() {
 
       enterWaiting(id, ref!);
     } catch (err) {
+      if (err instanceof TotalChangedError) {
+        // Nothing was created or charged. Show the new total and let the customer choose, as for a changed order total.
+        setTotalMismatch({ shown: total, actual: err.actualTotal });
+        setPayState("idle");
+        return;
+      }
       if (err instanceof ComboPriceChangedError) {
         // Nothing was charged and no M-Pesa prompt was sent. Show the new figures and wait for the customer to agree.
         setComboConflict(err.conflict);
@@ -1348,6 +1470,14 @@ function CheckoutModal() {
         });
         if (!res.ok) {
           const problem = await res.json().catch(() => null);
+          if (orderClosed) {
+            // A cancelled order that cannot give its cart back (for example another cart is active): stop pointing at it,
+            // so the shopper is not stuck on it, and start again from the cart.
+            clearPendingCheckout();
+            toast.error(problem?.message || "This order was cancelled. Please add your items again.");
+            navigate("/cart", { replace: true });
+            return;
+          }
           toast.error(problem?.message || "We couldn't reopen this order. Check its payment status before editing.");
           return;
         }
@@ -1357,6 +1487,8 @@ function CheckoutModal() {
         setOrderRef(null);
         placedOrderTotal.current = agreedOrderTotal.current = agreedComboTotal.current = null;
         idempotencyKey.current = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
+        clearPendingCheckout();
+        setOrderClosed(false);
         await refreshCart();
         setAppliedRedemption(null);
         setAppliedPromo(null);
@@ -1399,6 +1531,8 @@ function CheckoutModal() {
         // The closed-hours sentence only exists once paid, so read it now (server-written).
         void orderStore.getStatus(ref).then((r) => setOutsideHoursMessage(cleanOutsideHoursMessage(r.order?.outsideHoursMessage))).catch(() => {});
         clearCart();
+        clearPendingCheckout();
+        clearCheckoutDraft();
         if (!isAuthenticated && rememberGuest) {
           try {
             const toSave: SavedGuestCheckoutDetails = {
@@ -1421,9 +1555,24 @@ function CheckoutModal() {
         }, 1200);
         return true;
       }
+      if (res.status === "CLOSED_ORDER_PAID") {
+        // Never a success screen and never a retry: paying again would take the money twice.
+        settled = true;
+        clearAllTimers();
+        setErrorMsg(res.message ?? "We received your payment, but this order had already been cancelled. Our team will contact you.");
+        setPayState("closedPaid");
+        clearPendingCheckout();
+        return true;
+      }
       if (res.status === "FAILED") {
         settled = true;
         clearAllTimers();
+        if (res.orderClosed) {
+          setOrderClosed(true);
+          setErrorMsg("This order was cancelled before it was paid, so it can no longer be paid. Choose \"Get my cart back\" to check out again.");
+          setPayState("failed");
+          return true;
+        }
         const advice = mpesaFailureAdvice(res.message);
         setErrorMsg(advice ?? res.message ?? "Payment was not completed.");
         setErrorRaw(advice ? res.message ?? null : null);
@@ -1583,7 +1732,7 @@ function CheckoutModal() {
   const deliveryChoiceMade = fulfillment === "PICKUP" || wantsDelivery === true;
 
   // After every hook (React needs the same hooks on every render).
-  if (waitingForStore && payState === "idle") {
+  if ((waitingForStore || resuming) && payState === "idle") {
     return (
       <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-background" style={brandStyle} role="status" data-testid="checkout-loading">
         <p className="text-sm text-muted-foreground">Loading your cart...</p>
@@ -3136,7 +3285,7 @@ function CheckoutModal() {
                       M-Pesa said: &ldquo;{errorRaw}&rdquo;
                     </p>
                   )}
-                  {orderId && <label className="mt-4 text-sm">M-Pesa number for retry
+                  {orderId && !orderClosed && <label className="mt-4 text-sm">M-Pesa number for retry
                     <input type="tel" className={inputCls} value={phone} onChange={(e) => {
                       payerEdited.current = true;
                       setPhone(e.target.value);
@@ -3144,23 +3293,39 @@ function CheckoutModal() {
                   </label>}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
-                    <button
+                    {!orderClosed && <button
                       type="button"
                       disabled={reopening || !isValidKenyanPhone(phone)} onClick={startPayment}
                       className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white hover:opacity-90"
                       style={{ backgroundColor: BRAND }}
                     >
                       Try again
-                    </button>
+                    </button>}
                     <button
                       type="button"
                       disabled={reopening}
                       onClick={editCheckout}
                       className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-5 py-3 text-sm font-semibold text-foreground hover:bg-secondary"
                     >
-                      <ArrowLeft className="h-4 w-4" /> {orderId ? "Cancel unpaid order and edit" : "Edit order details"}
+                      <ArrowLeft className="h-4 w-4" /> {orderClosed ? "Get my cart back" : orderId ? "Cancel unpaid order and edit" : "Edit order details"}
                     </button>
                   </div>
+                </div>
+              )}
+
+              {payState === "closedPaid" && (
+                <div className="flex flex-col items-center py-6 text-center" role="alert">
+                  <h2 className="mt-2 font-display text-2xl text-foreground">Payment received, order cancelled</h2>
+                  <p className="mt-2 max-w-md text-sm text-muted-foreground">{errorMsg}</p>
+                  {orderRef && (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      Order reference: <span className="font-mono font-semibold text-foreground">{orderRef}</span>
+                    </p>
+                  )}
+                  <p className="mt-3 max-w-md text-sm text-muted-foreground">Please do not pay again for this order.</p>
+                  <Link to="/contact" className="mt-6 inline-flex items-center gap-2 rounded-full border border-border px-5 py-3 text-sm font-semibold">
+                    Contact us
+                  </Link>
                 </div>
               )}
 

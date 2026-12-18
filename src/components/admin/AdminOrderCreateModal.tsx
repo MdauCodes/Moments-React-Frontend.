@@ -343,7 +343,8 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
         setPayState("success");
         return;
       }
-      if (res.status === "FAILED") {
+      if (res.status === "FAILED" || res.status === "CLOSED_ORDER_PAID") {
+        // CLOSED_ORDER_PAID: money arrived after the order was cancelled. Shown as not completed, never as paid.
         clearAllTimers();
         setErrorMsg(res.message ?? "Payment was not completed.");
         setPayState("failed");

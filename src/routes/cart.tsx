@@ -7,6 +7,7 @@ import { SiteLayout } from "@/components/SiteLayout";
 import { RewardDeliveryBanners, REWARD_BANNER_SPACER_CLASS } from "@/components/RewardDeliveryBanners";
 import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
 import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext";
+import { readPendingCheckout } from "@/lib/checkoutResume";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { comboApi } from "@/services/comboApi";
@@ -232,6 +233,29 @@ function CartPage() {
           >
             Try again
           </button>
+        </section>
+      </SiteLayout>
+    );
+  }
+
+  // An order from this browser is waiting for payment: its lines are held with that order on the store, so changing the
+  // cart here would start a second one. Checkout looks the order up and shows the right step (pay, wait, or edit).
+  const pending = readPendingCheckout();
+  if (pending) {
+    return (
+      <SiteLayout>
+        <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28" data-testid="cart-pending-order">
+          <h1 className="font-display text-3xl">Your order is waiting for payment</h1>
+          <p className="mt-3 text-muted-foreground">
+            Order <span className="font-mono font-semibold text-foreground">{pending.orderRef}</span> was placed but not paid yet.
+            Continue to pay for it, or to cancel it and change your cart.
+          </p>
+          <Link
+            to="/checkout"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Continue to payment <ArrowRight className="h-4 w-4" />
+          </Link>
         </section>
       </SiteLayout>
     );

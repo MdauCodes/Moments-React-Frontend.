@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
+import { readPendingCheckout } from "@/lib/checkoutResume";
 import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -371,7 +372,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (parsed.length > 0 || groups.length > 0) {
           setItems(parsed);
           applyCombos(data, parsed);
-        } else if (localItems.length > 0) {
+        } else if (localItems.length > 0 && !readPendingCheckout()) {
+          // Not while an order is waiting for payment: its lines are held by the store with that order, and a
+          // second cart built from this browser copy could be checked out again (and blocks reopening the first).
           // Counted as a change: a read meanwhile would see a half filled cart.
           await changing(async () => {
           for (const it of localItems) {
