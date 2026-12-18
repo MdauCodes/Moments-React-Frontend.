@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
-import { readPendingCheckout } from "@/lib/checkoutResume";
+import { ownerOf, pendingCheckoutFor, type PendingCheckout } from "@/lib/checkoutResume";
 import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -119,6 +119,8 @@ interface CartContextValue {
   clearCart: () => void;
   /** Re-reads the cart from the server: current prices and stock, for the cart and checkout pages. */
   refreshCart: () => Promise<void>;
+  /** This shopper's order waiting for payment (lib/checkoutResume), once the sign-in check is done. */
+  waitingOrder?: PendingCheckout | null;
 }
 
 const CART_ID_KEY = "mpk_cart";
@@ -372,7 +374,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (parsed.length > 0 || groups.length > 0) {
           setItems(parsed);
           applyCombos(data, parsed);
-        } else if (localItems.length > 0 && !readPendingCheckout()) {
+        } else if (localItems.length > 0 && !pendingCheckoutFor(ownerOf(user))) {
           // Not while an order is waiting for payment: its lines are held by the store with that order, and a
           // second cart built from this browser copy could be checked out again (and blocks reopening the first).
           // Counted as a change: a read meanwhile would see a half filled cart.
@@ -461,7 +463,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return false;
   }
 
-  const addItem: CartContextValue["addItem"] = (input) => changing(async () => {
+  /** While an order waits for payment its lines are held with it on the store; a new store cart now would block
+   *  reopening it ("Another cart is active") and could lead to paying for the same goods twice. */
+  function blockedByWaitingOrder(): boolean {
+    const p = authChecked ? pendingCheckoutFor(ownerOf(user)) : null;
+    if (!p) return false;
+    toast.error(`Order ${p.orderRef} is waiting for payment. Pay for it, or cancel it to change your cart.`, {
+      action: { label: "Go to payment", onClick: () => window.location.assign("/checkout") },
+    });
+    return true;
+  }
+
+  const addItem: CartContextValue["addItem"] = (input) => blockedByWaitingOrder() ? Promise.resolve(false) : changing(async () => {
     const saved = await saveLine(() => apiFetch("/api/v1/cart/items", {
       method: "POST", session: true, auth: true,
       json: {
@@ -587,7 +600,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (data !== undefined) showReadCart(data);
   }
 
-  const addCombo: CartContextValue["addCombo"] = (slug, lines, opts) => changing(async () => {
+  const addCombo: CartContextValue["addCombo"] = (slug, lines, opts) => blockedByWaitingOrder() ? Promise.resolve({ ok: false }) : changing(async () => {
     const before = new Set(combos.map((g) => g.id));
     // Meta's AddToCart for a combo: sent once, only when the combo is in the cart, from the server's own answer.
     const reportAdded = (data: unknown) => {
@@ -704,6 +717,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         updateQuantity,
         clearCart,
         refreshCart,
+        waitingOrder: authChecked ? pendingCheckoutFor(ownerOf(user)) : null,
       }}
     >
       {children}

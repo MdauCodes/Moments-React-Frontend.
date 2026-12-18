@@ -15,6 +15,8 @@ export interface PendingCheckout {
   total: number;
   /** The delivery choice (a type, not an address): the payment screen needs it to send the prompt again. */
   fulfillment?: string;
+  /** Who placed it: the account id, or "guest". Another sign-in on this browser must not see or pay it. */
+  owner?: string;
   savedAt: number;
 }
 
@@ -75,6 +77,18 @@ export function readPendingCheckout(store: Store | null = local(), now = Date.no
   }
 }
 
+/** The waiting order of this shopper only. One placed under another sign-in (or as a guest before signing in, or the
+ *  other way round) is forgotten here, not shown: its reopen would be refused anyway. */
+export function pendingCheckoutFor(owner: string, store: Store | null = local(), now = Date.now()): PendingCheckout | null {
+  const p = readPendingCheckout(store, now);
+  if (p && p.owner !== undefined && p.owner !== owner) { clearPendingCheckout(store); return null; }
+  return p;
+}
+
+export function ownerOf(user: { id?: string | number } | null | undefined): string {
+  return user?.id != null ? String(user.id) : "guest";
+}
+
 export function clearPendingCheckout(store: Store | null = local()) {
   try { store?.removeItem(PENDING_KEY); } catch { /* ignore */ }
 }
@@ -111,7 +125,10 @@ export type ResumeAction = "confirmed" | "closedPaid" | "closed" | "waiting" | "
 export function resumeActionFor(status: { status: string; noAttempt?: boolean; orderClosed?: boolean }): ResumeAction {
   if (status.status === "SUCCESS") return "confirmed";
   if (status.status === "CLOSED_ORDER_PAID") return "closedPaid";
-  // Cancelled before it was paid (for example by staff): nothing to pay, the cart can be edited again.
+  // Cancelled (for example by staff) while the M-Pesa prompt may still be paid: wait for its answer, never offer a
+  // fresh cart yet, or the shopper could pay twice.
+  if (status.orderClosed && status.status === "PROCESSING" && !status.noAttempt) return "waiting";
+  // Cancelled before it was paid: nothing to pay, the cart can be edited again.
   if (status.orderClosed) return "closed";
   if (status.status === "FAILED" || status.noAttempt) return "retry";
   if (status.status === "PROCESSING") return "waiting";

@@ -6,6 +6,8 @@ import {
   DRAFT_TTL_MS,
   PENDING_TTL_MS,
   clearPendingCheckout,
+  ownerOf,
+  pendingCheckoutFor,
   readCheckoutDraft,
   readPendingCheckout,
   resumeActionFor,
@@ -50,6 +52,20 @@ describe("waiting order", () => {
   });
 });
 
+describe("whose waiting order", () => {
+  it("another sign-in on this browser does not get it, and it is forgotten", () => {
+    const s = memory();
+    savePendingCheckout({ orderId: "o1", orderRef: "ORD-1", checkoutKey: "k1", total: 5, owner: "u1" }, s);
+    assert.equal(pendingCheckoutFor("u1", s)?.orderRef, "ORD-1");
+    assert.equal(pendingCheckoutFor("guest", s), null);
+    assert.equal(readPendingCheckout(s), null);
+  });
+  it("owner from the signed-in user", () => {
+    assert.equal(ownerOf({ id: 7 }), "7");
+    assert.equal(ownerOf(null), "guest");
+  });
+});
+
 describe("form draft", () => {
   it("comes back within six hours and not after", () => {
     const s = memory();
@@ -69,5 +85,6 @@ describe("what to do with a waiting order", () => {
     assert.equal(resumeActionFor({ status: "UNKNOWN" }), "unknown");
     assert.equal(resumeActionFor({ status: "FAILED", orderClosed: true }), "closed");
     assert.equal(resumeActionFor({ status: "PROCESSING", noAttempt: true, orderClosed: true }), "closed");
+    assert.equal(resumeActionFor({ status: "PROCESSING", orderClosed: true }), "waiting");
   });
 });

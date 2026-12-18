@@ -7,7 +7,6 @@ import { SiteLayout } from "@/components/SiteLayout";
 import { RewardDeliveryBanners, REWARD_BANNER_SPACER_CLASS } from "@/components/RewardDeliveryBanners";
 import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
 import { useCart, type CartItem, type ComboGroup } from "@/contexts/CartContext";
-import { readPendingCheckout } from "@/lib/checkoutResume";
 import { ComboSwapControl } from "@/components/combos/ComboSwapControl";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { comboApi } from "@/services/comboApi";
@@ -165,7 +164,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
 }
 
 function CartPage() {
-  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart, storeCartSynced, cartSaving, storeCartFailed } = useCart();
+  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart, storeCartSynced, cartSaving, storeCartFailed, waitingOrder } = useCart();
   // Preserve multi-digit typing while the server confirms the previous keystroke.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -240,7 +239,7 @@ function CartPage() {
 
   // An order from this browser is waiting for payment: its lines are held with that order on the store, so changing the
   // cart here would start a second one. Checkout looks the order up and shows the right step (pay, wait, or edit).
-  const pending = readPendingCheckout();
+  const pending = waitingOrder ?? null;
   if (pending) {
     return (
       <SiteLayout>

@@ -27,8 +27,8 @@ import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
 import { TotalChangedError } from "@/lib/totalChangedError";
 import {
-  clearCheckoutDraft, clearPendingCheckout, readCheckoutDraft, readPendingCheckout, resumeActionFor,
-  saveCheckoutDraft, savePendingCheckout,
+  clearCheckoutDraft, clearPendingCheckout, ownerOf, pendingCheckoutFor, readCheckoutDraft, readPendingCheckout,
+  resumeActionFor, saveCheckoutDraft, savePendingCheckout,
 } from "@/lib/checkoutResume";
 import { businessAccountApi } from "@/services/businessAccountApi";
 import { referralStore } from "@/services/referralStore";
@@ -1023,7 +1023,7 @@ function CheckoutModal() {
   useEffect(() => {
     if (!authChecked || resumeStarted.current) return;
     resumeStarted.current = true;
-    const pending = readPendingCheckout();
+    const pending = pendingCheckoutFor(ownerOf(user));
     if (!pending) { setResuming(false); return; }
     // Leaving for the confirmation page: stay in the resuming state, or the empty-cart redirect would win the race.
     let leaving = false;
@@ -1059,6 +1059,12 @@ function CheckoutModal() {
             ? "This order was cancelled before it was paid, so it can no longer be paid. Choose \"Get my cart back\" to check out again."
             : `Your M-Pesa payment for order ${pending.orderRef} was not completed. You can try again, or cancel it and edit your order.`);
           setPayState("failed");
+        } else if (/\(404\)/.test(res.message ?? "")) {
+          // The store does not know this order: nothing to come back to.
+          clearPendingCheckout();
+          setOrderId(null);
+          setOrderRef(null);
+          setDetailsConfirmed(false);
         } else {
           // The store did not answer: keep the record and let the shopper check again.
           setPayState("timeout");
@@ -1360,7 +1366,7 @@ function CheckoutModal() {
         if (id && ref) {
           savePendingCheckout({
             orderId: id, orderRef: ref, checkoutKey: idempotencyKey.current,
-            total: placedOrderTotal.current ?? total, fulfillment: fulfillment ?? undefined,
+            total: placedOrderTotal.current ?? total, fulfillment: fulfillment ?? undefined, owner: ownerOf(user),
           });
         }
         trackFunnelStep("ORDER_PLACED", { orderReference: ref });
@@ -1394,7 +1400,7 @@ function CheckoutModal() {
       // while the first may still be paid.
       if (orderId && orderRef) {
         const latest = await orderStore.getPaymentStatus(orderId);
-        if (latest.orderClosed) {
+        if (latest.orderClosed && (latest.status === "FAILED" || latest.noAttempt)) {
           setOrderClosed(true);
           setErrorMsg("This order was cancelled before it was paid, so it can no longer be paid. Choose \"Get my cart back\" to check out again.");
           setPayState("failed");
@@ -1471,7 +1477,14 @@ function CheckoutModal() {
         if (!res.ok) {
           const problem = await res.json().catch(() => null);
           if (orderClosed) {
-            // A cancelled order that cannot give its cart back (for example another cart is active): stop pointing at it,
+            // A prompt for it may still be open: wait for its answer instead of starting a fresh cart (paying twice).
+            const latest = await orderStore.getPaymentStatus(orderId);
+            if (latest.status === "PROCESSING" && !latest.noAttempt) {
+              toast.info("Your last M-Pesa prompt for this order is still open. Waiting for its answer.");
+              enterWaiting(orderId, orderRef ?? "");
+              return;
+            }
+            // Otherwise it cannot give its cart back (for example another cart is active): stop pointing at it,
             // so the shopper is not stuck on it, and start again from the cart.
             clearPendingCheckout();
             toast.error(problem?.message || "This order was cancelled. Please add your items again.");
