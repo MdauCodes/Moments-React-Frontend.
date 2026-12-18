@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode, useCallback } from "react";
+import { clearCheckoutDraft } from "@/lib/checkoutResume";
 import { isStaffAccount, shouldIgnoreRestoredUser } from "@/lib/staffLink";
 import { inStaffMode } from "@/config/staff";
 import { apiUrl, apiCredentials, getImpersonationToken, getSessionId, isGuestOnly, setGuestOnly } from "@/config/api";
@@ -340,6 +341,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    // The half filled checkout form of this account must not be shown to whoever uses this tab next.
+    clearCheckoutDraft();
     setSessionActive(false);
     setUser(null);
     clearLoginSessionNonce();

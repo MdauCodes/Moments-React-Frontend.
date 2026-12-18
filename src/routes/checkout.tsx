@@ -27,9 +27,10 @@ import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { orderStore, type FulfillmentType, type CourierType } from "@/services/orderStore";
 import { TotalChangedError } from "@/lib/totalChangedError";
 import {
-  clearCheckoutDraft, clearPendingCheckout, ownerOf, pendingCheckoutFor, readCheckoutDraft, readPendingCheckout,
-  resumeActionFor, saveCheckoutDraft, savePendingCheckout,
+  clearCheckoutDraft, clearPendingCheckout, identityChangeDropsState, pendingCheckoutFor, readCheckoutDraft,
+  readPendingCheckout, resumeActionFor, saveCheckoutDraft, savePendingCheckout, settles, viewerOf, type Viewer,
 } from "@/lib/checkoutResume";
+import { getSessionId } from "@/config/api";
 import { businessAccountApi } from "@/services/businessAccountApi";
 import { referralStore } from "@/services/referralStore";
 import { profileStore } from "@/services/profileStore";
@@ -242,7 +243,7 @@ function useScrollIntoViewOnComplete<T extends HTMLElement>(complete: boolean, r
 }
 
 function CheckoutModal() {
-  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart, cartSaving, storeCartSynced, storeCartFailed } = useCart();
+  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart, cartSaving, storeCartSynced, storeCartFailed, forgetBrowserCopy } = useCart();
   // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
   const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
   const agreedComboTotal = useRef<number | null>(null);
@@ -906,8 +907,14 @@ function CheckoutModal() {
   const [resuming, setResuming] = useState(() => readPendingCheckout() !== null);
   // State, not a ref: the first save must wait for the render that already shows the restored draft.
   const [draftReady, setDraftReady] = useState(false);
+  // Who is looking. Read fresh on every render so late answers can tell the identity changed under them.
+  const viewer: Viewer = viewerOf(authChecked ? user : null, getSessionId());
+  const viewerRef = useRef(viewer);
+  viewerRef.current = viewer;
   useEffect(() => {
-    const d = readCheckoutDraft();
+    if (!authChecked || draftReady) return;
+    // Only this owner's draft (or this same guest session's, after signing in). Anyone else's is removed unread.
+    const d = readCheckoutDraft(viewer);
     if (d) {
       if (d.name) setName(d.name);
       if (d.email) setEmail(d.email);
@@ -931,11 +938,26 @@ function CheckoutModal() {
     }
     setDraftReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authChecked]);
+  // The identity changed while checkout is open (signed out, or another account): drop everything shown. A guest
+  // signing in on the same session keeps their own details.
+  const shownFor = useRef<Viewer | null>(null);
+  useEffect(() => {
+    if (!authChecked) return;
+    const before = shownFor.current;
+    shownFor.current = viewer;
+    if (before && identityChangeDropsState(before, viewer)) {
+      clearAllTimers();
+      paymentEpoch.current++;
+      clearCheckoutDraft();
+      navigate("/cart", { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authChecked, viewer.owner]);
   useEffect(() => {
     if (!draftReady) return;
     saveCheckoutDraft({
-      step, detailsConfirmed, name, email, phone, payerEdited: payerEdited.current, tumabodaPhone, city, county,
+      owner: viewer.owner, step, detailsConfirmed, name, email, phone, payerEdited: payerEdited.current, tumabodaPhone, city, county,
       address, postalCode, addressText, resolvedAddress, fulfillment, courierType, courierServiceName,
       courierStageOrOffice, collectorName,
     });
@@ -1023,16 +1045,19 @@ function CheckoutModal() {
   useEffect(() => {
     if (!authChecked || resumeStarted.current) return;
     resumeStarted.current = true;
-    const pending = pendingCheckoutFor(ownerOf(user));
+    const startedFor = viewer.owner;
+    const pending = pendingCheckoutFor(viewer);
     if (!pending) { setResuming(false); return; }
     // Leaving for the confirmation page: stay in the resuming state, or the empty-cart redirect would win the race.
     let leaving = false;
     void (async () => {
       try {
         const res = await orderStore.getPaymentStatus(pending.orderId);
+        // Signed out or switched account while asking: this answer is not for whoever is looking now.
+        if (viewerRef.current.owner !== startedFor) return;
         const action = resumeActionFor(res);
+        if (settles(action)) clearPendingCheckout(pending.orderId);
         if (action === "confirmed") {
-          clearPendingCheckout();
           clearCheckoutDraft();
           clearCart();
           leaving = true;
@@ -1048,7 +1073,6 @@ function CheckoutModal() {
         setStep("delivery");
         setDetailsConfirmed(true);
         if (action === "closedPaid") {
-          clearPendingCheckout();
           setErrorMsg(res.message ?? "We received your payment, but this order had already been cancelled. Our team will contact you.");
           setPayState("closedPaid");
         } else if (action === "waiting") {
@@ -1061,7 +1085,7 @@ function CheckoutModal() {
           setPayState("failed");
         } else if (/\(404\)/.test(res.message ?? "")) {
           // The store does not know this order: nothing to come back to.
-          clearPendingCheckout();
+          clearPendingCheckout(pending.orderId);
           setOrderId(null);
           setOrderRef(null);
           setDetailsConfirmed(false);
@@ -1312,6 +1336,18 @@ function CheckoutModal() {
       let ref = orderRef;
 
       if (!id) {
+        // Another order of this shopper may still be waiting (another tab, say): ask the store before a second one.
+        const other = pendingCheckoutFor(viewerRef.current);
+        if (other) {
+          const action = resumeActionFor(await orderStore.getPaymentStatus(other.orderId));
+          if (settles(action)) clearPendingCheckout(other.orderId);
+          else if (action !== "closed") {
+            toast.error(`Order ${other.orderRef} is still waiting for payment. Pay for it, or cancel it, before placing another.`);
+            setPayState("idle");
+            window.location.assign("/checkout");
+            return;
+          }
+        }
         const { order } = await orderStore.placeOrder({
           // Merges each line's Confirm-items-step note in by the same product+size+tier key
           // used to render it (see noteKeyFor) — a bare productId key would collide when the
@@ -1364,9 +1400,11 @@ function CheckoutModal() {
         setOrderId(id);
         setOrderRef(ref);
         if (id && ref) {
+          // The store now holds these lines with the order: the browser copy must never be replayed into a new cart.
+          forgetBrowserCopy?.();
           savePendingCheckout({
             orderId: id, orderRef: ref, checkoutKey: idempotencyKey.current,
-            total: placedOrderTotal.current ?? total, fulfillment: fulfillment ?? undefined, owner: ownerOf(user),
+            total: placedOrderTotal.current ?? total, fulfillment: fulfillment ?? undefined, owner: viewer.owner,
           });
         }
         trackFunnelStep("ORDER_PLACED", { orderReference: ref });
@@ -1486,7 +1524,7 @@ function CheckoutModal() {
             }
             // Otherwise it cannot give its cart back (for example another cart is active): stop pointing at it,
             // so the shopper is not stuck on it, and start again from the cart.
-            clearPendingCheckout();
+            clearPendingCheckout(orderId);
             toast.error(problem?.message || "This order was cancelled. Please add your items again.");
             navigate("/cart", { replace: true });
             return;
@@ -1500,7 +1538,7 @@ function CheckoutModal() {
         setOrderRef(null);
         placedOrderTotal.current = agreedOrderTotal.current = agreedComboTotal.current = null;
         idempotencyKey.current = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
-        clearPendingCheckout();
+        clearPendingCheckout(orderId);
         setOrderClosed(false);
         await refreshCart();
         setAppliedRedemption(null);
@@ -1544,7 +1582,7 @@ function CheckoutModal() {
         // The closed-hours sentence only exists once paid, so read it now (server-written).
         void orderStore.getStatus(ref).then((r) => setOutsideHoursMessage(cleanOutsideHoursMessage(r.order?.outsideHoursMessage))).catch(() => {});
         clearCart();
-        clearPendingCheckout();
+        clearPendingCheckout(id);
         clearCheckoutDraft();
         if (!isAuthenticated && rememberGuest) {
           try {
@@ -1574,7 +1612,7 @@ function CheckoutModal() {
         clearAllTimers();
         setErrorMsg(res.message ?? "We received your payment, but this order had already been cancelled. Our team will contact you.");
         setPayState("closedPaid");
-        clearPendingCheckout();
+        clearPendingCheckout(id);
         return true;
       }
       if (res.status === "FAILED") {

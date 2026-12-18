@@ -1,12 +1,16 @@
 // Lets a shopper leave checkout and come back to the same place.
 //
 // Two separate records, on purpose:
-// - The order waiting for payment (ids, checkout key and amount only, no personal details) lives in localStorage
-//   for a day, so any tab of this browser finds it. While it exists the shop must not build a second store cart
-//   from the browser copy, or a second order could be placed for the same goods.
+// - Orders waiting for payment (ids, checkout key, amount and owner only, no personal details) live in localStorage,
+//   one entry per order, so any tab of this browser finds them and one order never pushes another out. An entry is
+//   removed when the store says that order is settled, never on a short timer: the store may still be waiting for
+//   M-Pesa (see PaymentService.UNANSWERED_AFTER, 25 hours). PENDING_MAX_AGE_MS only collects leftovers.
 // - The half filled form (contact, address, delivery choice, payer) holds personal details, so it lives in
-//   sessionStorage: it survives leaving and coming back in the same tab, and is gone when the tab is closed.
-//   Never the rewards pass or anything secret.
+//   sessionStorage (this tab only, gone when the tab closes) and records who typed it. It is shown only to that same
+//   owner. Never the rewards pass or anything secret.
+//
+// Owners: a signed-in shopper is their account id; a guest is "guest:" plus this browser's cart session id. A guest's
+// records follow the same session into a sign-in (same person, same tab); an account's never reach anyone else.
 
 export interface PendingCheckout {
   orderId: string;
@@ -15,12 +19,13 @@ export interface PendingCheckout {
   total: number;
   /** The delivery choice (a type, not an address): the payment screen needs it to send the prompt again. */
   fulfillment?: string;
-  /** Who placed it: the account id, or "guest". Another sign-in on this browser must not see or pay it. */
+  /** Who placed it (see Owners above). */
   owner?: string;
   savedAt: number;
 }
 
 export interface CheckoutDraft {
+  owner?: string;
   step?: string;
   detailsConfirmed?: boolean;
   name?: string;
@@ -42,9 +47,18 @@ export interface CheckoutDraft {
   savedAt?: number;
 }
 
-const PENDING_KEY = "mpk_pending_checkout_v1";
-const DRAFT_KEY = "mpk_checkout_draft_v1";
-export const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
+/** Who is looking: their own owner id, and the guest owner of this browser session (for a guest's earlier records). */
+export interface Viewer {
+  owner: string;
+  guest: string;
+}
+
+const PENDING_KEY = "mpk_pending_checkouts_v2";
+const OLD_PENDING_KEY = "mpk_pending_checkout_v1";
+const DRAFT_KEY = "mpk_checkout_draft_v2";
+const OLD_DRAFT_KEY = "mpk_checkout_draft_v1";
+/** Leftover collection only: far past every store window. Settled orders are removed long before. */
+export const PENDING_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const DRAFT_TTL_MS = 6 * 60 * 60 * 1000;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -56,56 +70,88 @@ function session(): Store | null {
   try { return typeof window !== "undefined" ? window.sessionStorage : null; } catch { return null; }
 }
 
-export function savePendingCheckout(p: Omit<PendingCheckout, "savedAt">, store: Store | null = local(), now = Date.now()) {
-  if (!store || !p.orderId || !p.orderRef || !p.checkoutKey) return;
-  try { store.setItem(PENDING_KEY, JSON.stringify({ ...p, savedAt: now })); } catch { /* storage full or blocked */ }
+export function viewerOf(user: { id?: string | number } | null | undefined, sessionId: string): Viewer {
+  const guest = "guest:" + (sessionId || "none");
+  return { owner: user?.id != null ? String(user.id) : guest, guest };
 }
 
-export function readPendingCheckout(store: Store | null = local(), now = Date.now()): PendingCheckout | null {
-  if (!store) return null;
+/** Same owner, or a guest record of this same browser session (it follows the guest into a sign-in). */
+export function visibleTo(owner: string | undefined, viewer: Viewer): boolean {
+  if (!owner) return false;
+  return owner === viewer.owner || (owner.startsWith("guest:") && owner === viewer.guest);
+}
+
+function valid(p: Partial<PendingCheckout> | null | undefined, now: number): p is PendingCheckout {
+  return !!p && typeof p.orderId === "string" && !!p.orderId && typeof p.orderRef === "string" && !!p.orderRef
+    && typeof p.checkoutKey === "string" && !!p.checkoutKey && Number.isFinite(p.total) && Number.isFinite(p.savedAt)
+    && now - (p.savedAt as number) < PENDING_MAX_AGE_MS;
+}
+
+/** Every waiting order kept in this browser, newest first. Broken or leftover entries are dropped. */
+export function readPendingCheckouts(store: Store | null = local(), now = Date.now()): PendingCheckout[] {
+  if (!store) return [];
   try {
+    // Records of the first version had one shared slot and no session owner: they cannot be matched safely.
+    store.removeItem(OLD_PENDING_KEY);
     const raw = store.getItem(PENDING_KEY);
-    if (!raw) return null;
-    const p = JSON.parse(raw) as Partial<PendingCheckout>;
-    const ok = typeof p.orderId === "string" && typeof p.orderRef === "string" && typeof p.checkoutKey === "string"
-      && Number.isFinite(p.total) && Number.isFinite(p.savedAt) && now - (p.savedAt as number) < PENDING_TTL_MS;
-    if (!ok) { store.removeItem(PENDING_KEY); return null; }
-    return p as PendingCheckout;
+    if (!raw) return [];
+    const all = JSON.parse(raw);
+    const list = (Array.isArray(all) ? all : []).filter((p) => valid(p, now)) as PendingCheckout[];
+    if (list.length !== (Array.isArray(all) ? all.length : -1)) write(store, list);
+    return list.sort((a, b) => b.savedAt - a.savedAt);
   } catch {
     try { store.removeItem(PENDING_KEY); } catch { /* ignore */ }
-    return null;
+    return [];
   }
 }
 
-/** The waiting order this shopper may see. A guest's order stays visible after signing in on the same browser (the store
- *  matches a guest cart by its session, which survives sign-in). An account's order is hidden from anyone else, but
- *  never deleted here: deleting it would let the browser copy of the cart be checked out a second time. */
-export function pendingCheckoutFor(owner: string, store: Store | null = local(), now = Date.now()): PendingCheckout | null {
-  const p = readPendingCheckout(store, now);
-  if (p && p.owner !== undefined && p.owner !== "guest" && p.owner !== owner) return null;
-  return p;
+function write(store: Store, list: PendingCheckout[]) {
+  try {
+    if (list.length) store.setItem(PENDING_KEY, JSON.stringify(list));
+    else store.removeItem(PENDING_KEY);
+  } catch { /* storage full or blocked */ }
 }
 
-export function ownerOf(user: { id?: string | number } | null | undefined): string {
-  return user?.id != null ? String(user.id) : "guest";
+/** Adds or updates this order's entry. Never touches another order's. */
+export function savePendingCheckout(p: Omit<PendingCheckout, "savedAt">, store: Store | null = local(), now = Date.now()) {
+  if (!store || !p.orderId || !p.orderRef || !p.checkoutKey) return;
+  const rest = readPendingCheckouts(store, now).filter((o) => o.orderId !== p.orderId);
+  write(store, [{ ...p, savedAt: now }, ...rest]);
 }
 
-export function clearPendingCheckout(store: Store | null = local()) {
-  try { store?.removeItem(PENDING_KEY); } catch { /* ignore */ }
+/** The newest waiting order of anyone on this browser (for guards that must hold whoever placed it). */
+export function readPendingCheckout(store: Store | null = local(), now = Date.now()): PendingCheckout | null {
+  return readPendingCheckouts(store, now)[0] ?? null;
 }
 
-export function saveCheckoutDraft(d: CheckoutDraft, store: Store | null = session(), now = Date.now()) {
-  if (!store) return;
+/** The newest waiting order this viewer may see. Others' entries are hidden, never deleted. */
+export function pendingCheckoutFor(viewer: Viewer, store: Store | null = local(), now = Date.now()): PendingCheckout | null {
+  return readPendingCheckouts(store, now).find((p) => visibleTo(p.owner, viewer)) ?? null;
+}
+
+/** Removes only the order that was settled. */
+export function clearPendingCheckout(orderId: string | null | undefined, store: Store | null = local(), now = Date.now()) {
+  if (!store || !orderId) return;
+  const list = readPendingCheckouts(store, now);
+  const rest = list.filter((p) => p.orderId !== orderId);
+  if (rest.length !== list.length) write(store, rest);
+}
+
+export function saveCheckoutDraft(d: CheckoutDraft & { owner: string }, store: Store | null = session(), now = Date.now()) {
+  if (!store || !d.owner) return;
   try { store.setItem(DRAFT_KEY, JSON.stringify({ ...d, savedAt: now })); } catch { /* ignore */ }
 }
 
-export function readCheckoutDraft(store: Store | null = session(), now = Date.now()): CheckoutDraft | null {
+/** The draft, only for the owner who typed it (or the same guest session after signing in). Anything else is removed. */
+export function readCheckoutDraft(viewer: Viewer, store: Store | null = session(), now = Date.now()): CheckoutDraft | null {
   if (!store) return null;
   try {
+    store.removeItem(OLD_DRAFT_KEY); // no owner recorded: never shown
     const raw = store.getItem(DRAFT_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as CheckoutDraft;
-    if (!d || typeof d !== "object" || !Number.isFinite(d.savedAt) || now - (d.savedAt as number) >= DRAFT_TTL_MS) {
+    if (!d || typeof d !== "object" || !Number.isFinite(d.savedAt) || now - (d.savedAt as number) >= DRAFT_TTL_MS
+        || !visibleTo(d.owner, viewer)) {
       store.removeItem(DRAFT_KEY);
       return null;
     }
@@ -117,7 +163,14 @@ export function readCheckoutDraft(store: Store | null = session(), now = Date.no
 }
 
 export function clearCheckoutDraft(store: Store | null = session()) {
-  try { store?.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+  try { store?.removeItem(DRAFT_KEY); store?.removeItem(OLD_DRAFT_KEY); } catch { /* ignore */ }
+}
+
+/** True when moving from one identity to the next must drop what checkout shows: any change except a guest signing in
+ *  on the same browser session (their own details, seconds old). */
+export function identityChangeDropsState(before: Viewer, after: Viewer): boolean {
+  if (before.owner === after.owner) return false;
+  return !(before.owner === before.guest && before.guest === after.guest);
 }
 
 /** What the page does with a waiting order, from the store's payment status for it. */
@@ -134,4 +187,9 @@ export function resumeActionFor(status: { status: string; noAttempt?: boolean; o
   if (status.status === "FAILED" || status.noAttempt) return "retry";
   if (status.status === "PROCESSING") return "waiting";
   return "unknown";
+}
+
+/** Settled for good: the browser entry can go. Retry and waiting keep it; unknown (no answer) keeps it too. */
+export function settles(action: ResumeAction): boolean {
+  return action === "confirmed" || action === "closedPaid";
 }
