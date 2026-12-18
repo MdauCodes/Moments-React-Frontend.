@@ -22,6 +22,7 @@ import { ComboPriceChangedError, parseComboPriceConflict } from "@/lib/combos";
 import { getCheckoutAttribution } from "@/lib/marketingAttribution";
 import { metaPurchase } from "@/lib/metaEvents";
 import type { RefundRequest, RefundDesiredAction } from "@/services/refundStore";
+import type { IssueItemView, IssuePick, ResolutionReceiptSummary } from "@/lib/issueItems";
 
 // Mirrors the backend's OrderStatus enum exactly (order/entity/OrderStatus.java) — these are
 // the only values the API ever actually returns for order.status.
@@ -39,6 +40,12 @@ export type CustomerOrderStatus =
 export type CustomerPaymentStatus = "PENDING" | "SUCCESS" | "FAILED" | "CANCELLED";
 
 export interface CustomerOrderItem {
+  /** Order item id. New store field: absent on an older store, in which case items can't be picked. */
+  id?: string;
+  /** What the customer paid per pack after discounts. New store field. */
+  unitPaid?: number;
+  /** How many of this line can still be reported or returned. New store field. */
+  claimable?: number;
   productId: string;
   productName: string;
   primaryImageUrl: string;
@@ -91,6 +98,11 @@ export interface CustomerOrder {
   county?: string;
   notes?: string;
   items: CustomerOrderItem[];
+  /** Receipts for settled complaints and return requests. New store field. */
+  resolutionReceipts?: ResolutionReceiptSummary[];
+  /** Complaints and the return request with their picked items, when the tracking lookup sends them. */
+  complaints?: { id: string | number; items?: IssueItemView[] }[];
+  refundRequest?: { id?: string; items?: IssueItemView[] } | null;
   subtotal: number;
   shippingFee: number;
   discount?: number;
@@ -285,6 +297,9 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
     city: raw.city ?? "",
     county: raw.county ?? "",
     items: (raw.items ?? []).map((it: any) => ({
+      id: it.id ?? undefined,
+      unitPaid: it.unitPaid == null ? undefined : Number(it.unitPaid),
+      claimable: it.claimable == null ? undefined : Number(it.claimable),
       productId: it.productId ?? "",
       productName: it.productName ?? "",
       primaryImageUrl: it.primaryImageUrl ?? "",
@@ -302,6 +317,9 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
       comboDiscount: it.comboDiscount == null ? null : Number(it.comboDiscount),
     })),
     comboSaving: raw.comboSaving == null ? undefined : Number(raw.comboSaving),
+    resolutionReceipts: Array.isArray(raw.resolutionReceipts) ? raw.resolutionReceipts : undefined,
+    complaints: Array.isArray(raw.complaints) ? raw.complaints : undefined,
+    refundRequest: raw.refundRequest ?? null,
     promoCode: raw.promoCode ?? null,
     subtotal: raw.subtotal ?? raw.totalAmount ?? 0,
     shippingFee: raw.deliveryFee ?? raw.shippingFee ?? 0,
@@ -632,6 +650,22 @@ export const orderStore = {
     return res.blob();
   },
 
+  /** A resolution receipt PDF, with the same checks as the payment receipt. Guests prove the order
+   *  with the email and access token; signed-in customers use their own session. */
+  async downloadResolutionReceipt(
+    reference: string, receiptId: string, guest?: { email: string; accessToken: string },
+  ): Promise<Blob> {
+    const ref = encodeURIComponent(reference);
+    const id = encodeURIComponent(receiptId);
+    const res = guest
+      ? await fetch(apiUrl(`/api/v1/orders/track/${ref}/documents/resolution-receipt/${id}`), {
+          headers: { "X-Order-Email": guest.email, "X-Order-Access-Token": guest.accessToken },
+        })
+      : await authFetch(apiUrl(`/api/v1/customer/orders/${ref}/documents/resolution-receipt/${id}`));
+    if (!res.ok) throw new Error("That receipt isn't available right now.");
+    return res.blob();
+  },
+
   /**
    * Guest counterpart to refundStore.submit/getForOrder — for a checkout with no account, proven
    * via the same OTP email+accessToken pair as document downloads above rather than a login
@@ -639,7 +673,7 @@ export const orderStore = {
    */
   async submitTrackRefundRequest(
     reference: string, email: string, accessToken: string,
-    input: { reason: string; desiredAction: RefundDesiredAction },
+    input: { reason: string; desiredAction: RefundDesiredAction; items?: IssuePick[] },
   ): Promise<RefundRequest> {
     const res = await fetch(
       apiUrl(`/api/v1/orders/track/${encodeURIComponent(reference)}/refund-request`),

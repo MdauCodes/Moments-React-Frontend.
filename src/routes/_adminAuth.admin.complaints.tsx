@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AdminAuthContext";
 import { PERM } from "@/lib/permissions";
 import { resolveStaffRole } from "@/lib/roles";
 import { adminResources, type ComplaintAdminDto, type ComplaintStatus } from "@/services/adminResources";
+import { AdminIssueItemsSummary, AdminReceiptLine, IssueResolveDialog } from "@/components/admin/IssueResolveDialog";
 
 const STATUS_FILTERS: { label: string; value: ComplaintStatus | "" }[] = [
   { label: "Open", value: "OPEN" },
@@ -53,6 +54,7 @@ function AdminComplaintsPage() {
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [itemResolveId, setItemResolveId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -129,9 +131,11 @@ function AdminComplaintsPage() {
                       <td style={{ maxWidth: 280 }}>
                         <b style={{ fontSize: 12 }}>{REASON_LABEL[r.reason] ?? r.reason}</b>
                         <div style={{ fontSize: 12 }}>{r.details}</div>
+                        <AdminIssueItemsSummary items={r.items} />
                         {r.staffNote && (
                           <div style={{ marginTop: 4, fontSize: 11, color: "var(--admin-muted)" }}>Note: {r.staffNote}</div>
                         )}
+                        <AdminReceiptLine receipt={r.resolutionReceipt} />
                       </td>
                       <td>
                         <span style={{
@@ -150,7 +154,12 @@ function AdminComplaintsPage() {
                             Start looking at it
                           </button>
                         )}
-                        {canAct && r.status !== "RESOLVED" && resolvingId !== r.id && (
+                        {canAct && (r.items?.length ?? 0) > 0 && !r.resolutionReceipt && (
+                          <button className="admin-btn admin-btn-primary" onClick={() => setItemResolveId(r.id)}>
+                            Resolve
+                          </button>
+                        )}
+                        {canAct && r.status !== "RESOLVED" && resolvingId !== r.id && !(r.items?.length) && (
                           <button
                             className="admin-btn admin-btn-ghost"
                             onClick={() => { setResolvingId(r.id); setDraftNote(r.staffNote ?? ""); }}
@@ -166,6 +175,20 @@ function AdminComplaintsPage() {
             </tbody>
           </table>
         </div>
+
+        {canAct && itemResolveId && (() => {
+          const row = rows.find((r) => r.id === itemResolveId);
+          if (!row?.items?.length) return null;
+          return (
+            <IssueResolveDialog
+              title={`Resolve complaint: ${row.orderReference}`}
+              items={row.items}
+              resolve={(body) => adminResources.complaints.resolve(row.id, body)}
+              onResolved={(updated) => setRows((prev) => prev.map((x) => (x.id === row.id ? updated : x)))}
+              onClose={() => setItemResolveId(null)}
+            />
+          );
+        })()}
 
         {canAct && resolvingId && (() => {
           const row = rows.find((r) => r.id === resolvingId);

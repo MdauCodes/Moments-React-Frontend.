@@ -72,3 +72,46 @@ describe("ComplaintSection", () => {
     expect(screen.queryByText("Send report")).toBeNull();
   });
 });
+
+describe("ComplaintForm item picker", () => {
+  const orderItems = [
+    { id: "i1", productName: "Cup", size: "12oz", quantity: 5, claimable: 3 },
+    { id: "i2", productName: "Lid", size: "", quantity: 2, claimable: 0 },
+  ];
+
+  it("asks which items for a missing item and blocks sending without one", () => {
+    render(<ComplaintForm reference="ORD-1" auth={guest} orderItems={orderItems} />);
+    fireEvent.change(screen.getByLabelText("What went wrong"), { target: { value: "MISSING_ITEM" } });
+    expect(screen.getByTestId("issue-item-picker")).toBeTruthy();
+    expect((screen.getByLabelText(/Lid/) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "The cups were missing" } });
+    fireEvent.click(screen.getByText("Send report"));
+    expect(screen.getByRole("alert").textContent).toContain("at least one item");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends the picked items and keeps the quantity within what is left", async () => {
+    fetchMock.mockResolvedValue(json(200, {}));
+    render(<ComplaintForm reference="ORD-1" auth={guest} orderItems={orderItems} />);
+    fireEvent.change(screen.getByLabelText("What went wrong"), { target: { value: "DAMAGED" } });
+    fireEvent.click(screen.getByLabelText(/Cup/));
+    const more = screen.getByLabelText("More Cup");
+    for (let i = 0; i < 6; i++) fireEvent.click(more);
+    expect(screen.getByTestId("qty-i1").textContent).toBe("3");
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "The cups were crushed" } });
+    fireEvent.click(screen.getByText("Send report"));
+    await screen.findByText(/Thank you/);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).items).toEqual([{ orderItemId: "i1", quantity: 3 }]);
+  });
+
+  it("sends no items for other reasons", async () => {
+    fetchMock.mockResolvedValue(json(200, {}));
+    render(<ComplaintForm reference="ORD-1" auth={guest} orderItems={orderItems} />);
+    fireEvent.change(screen.getByLabelText("What went wrong"), { target: { value: "LATE" } });
+    expect(screen.queryByTestId("issue-item-picker")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "It came very late" } });
+    fireEvent.click(screen.getByText("Send report"));
+    await screen.findByText(/Thank you/);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ reason: "LATE", details: "It came very late" });
+  });
+});

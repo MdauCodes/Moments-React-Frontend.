@@ -3,6 +3,17 @@ import { toast } from "sonner";
 import { apiUrl } from "@/config/api";
 import { authFetch } from "@/contexts/AuthContext";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
+import {
+  reasonNeedsItems,
+  storeSupportsItems,
+  validatePicks,
+  claimableOf,
+  type IssueItemView,
+  type IssuePick,
+  type PickableItem,
+} from "@/lib/issueItems";
+import { IssueItemPicker } from "@/components/orders/IssueItemPicker";
+import { IssueItemsList } from "@/components/orders/IssueItemsList";
 
 export type HelpIntent = "problem" | "return";
 
@@ -33,6 +44,8 @@ export type Complaint = {
   details: string;
   status: string;
   createdAt: string;
+  /** The items the customer picked, with how each was settled. New store field. */
+  items?: IssueItemView[];
 };
 
 export const COMPLAINT_MIN = 10;
@@ -76,7 +89,7 @@ async function listComplaints(reference: string, auth: ComplaintAuth): Promise<C
 async function submitComplaint(
   reference: string,
   auth: ComplaintAuth,
-  body: { reason: string; details: string; contactPhone?: string },
+  body: { reason: string; details: string; contactPhone?: string; items?: IssuePick[] },
 ): Promise<void> {
   const res = await send(apiUrl(complaintsPath(reference, auth)), auth, {
     method: "POST",
@@ -94,13 +107,16 @@ async function submitComplaint(
 export function ComplaintForm({
   reference,
   auth,
+  orderItems,
   onCancel,
   onSent,
 }: {
   reference: string;
   auth: ComplaintAuth;
+  /** The order's lines. When the store sends item ids, problems about specific items ask which ones. */
+  orderItems?: readonly PickableItem[];
   onCancel?: () => void;
-  onSent?: () => void;
+  onSent?: (picks: IssuePick[]) => void;
 }) {
   const [reason, setReason] = useState<string>("NOT_RECEIVED");
   const [details, setDetails] = useState("");
@@ -108,10 +124,12 @@ export function ComplaintForm({
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [picks, setPicks] = useState<IssuePick[]>([]);
   const inFlight = useRef(false);
   const { companyPhone, whatsappNumber } = useSiteConfig();
 
   const length = details.trim().length;
+  const needsItems = reasonNeedsItems(reason) && storeSupportsItems(orderItems);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -119,6 +137,13 @@ export function ComplaintForm({
     if (length < COMPLAINT_MIN || length > COMPLAINT_MAX) {
       setError(`Please describe the problem in ${COMPLAINT_MIN} to ${COMPLAINT_MAX} characters.`);
       return;
+    }
+    if (needsItems) {
+      const problem = validatePicks(picks, orderItems);
+      if (problem) {
+        setError(problem);
+        return;
+      }
     }
     inFlight.current = true;
     setSubmitting(true);
@@ -128,10 +153,11 @@ export function ComplaintForm({
         reason,
         details: details.trim(),
         ...(phone.trim() ? { contactPhone: phone.trim() } : {}),
+        ...(needsItems ? { items: picks } : {}),
       });
       setSent(true);
       toast.success("Report sent");
-      onSent?.();
+      onSent?.(needsItems ? picks : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't send your report right now.");
     } finally {
@@ -173,6 +199,9 @@ export function ComplaintForm({
             <option key={r.value} value={r.value}>{r.label}</option>
           ))}
         </select>
+        {needsItems && (
+          <IssueItemPicker items={orderItems ?? []} value={picks} onChange={setPicks} idPrefix="complaint-item" />
+        )}
         <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground" htmlFor="complaint-details">
           Details
         </label>
@@ -231,16 +260,22 @@ export function ComplaintForm({
 export function ComplaintSection({
   reference,
   auth,
+  orderItems,
+  trackedComplaints,
   defaultOpen = false,
   scrollOnOpen = false,
 }: {
   reference: string;
   auth: ComplaintAuth;
+  orderItems?: readonly PickableItem[];
+  /** Complaints (with items) from the tracking lookup, used when the list call sends no items. */
+  trackedComplaints?: { id: string | number; items?: IssueItemView[] }[];
   defaultOpen?: boolean;
   scrollOnOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [items, setItems] = useState<Complaint[]>([]);
+  const [justClaimed, setJustClaimed] = useState<Record<string, number>>({});
   const wrapRef = useRef<HTMLDivElement>(null);
   const authKey = auth.kind === "guest" ? `${auth.email}|${auth.accessToken}` : "account";
 
@@ -259,6 +294,13 @@ export function ComplaintSection({
     if (scrollOnOpen) wrapRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }, [scrollOnOpen]);
 
+  // Items reported a moment ago are not offered again until the order is reloaded.
+  const adjustedItems = orderItems?.map((it) =>
+    it.id && justClaimed[it.id] ? { ...it, claimable: Math.max(0, claimableOf(it) - justClaimed[it.id]) } : it,
+  );
+  const itemsFor = (c: Complaint) =>
+    c.items ?? trackedComplaints?.find((t) => String(t.id) === String(c.id))?.items;
+
   return (
     <div ref={wrapRef} className="mt-8" data-testid="complaint-section">
       <h2 className="font-display text-lg">Report a problem with this order</h2>
@@ -275,8 +317,16 @@ export function ComplaintSection({
         <ComplaintForm
           reference={reference}
           auth={auth}
+          orderItems={adjustedItems}
           onCancel={() => setOpen(false)}
-          onSent={() => { void listComplaints(reference, auth).then(setItems); }}
+          onSent={(picks) => {
+            setJustClaimed((prev) => {
+              const next = { ...prev };
+              for (const p of picks) next[p.orderItemId] = (next[p.orderItemId] ?? 0) + p.quantity;
+              return next;
+            });
+            void listComplaints(reference, auth).then(setItems);
+          }}
         />
       )}
       {items.length > 0 && (
@@ -292,6 +342,7 @@ export function ComplaintSection({
                 </span>
               </div>
               <p className="mt-1 text-muted-foreground">{c.details}</p>
+              <IssueItemsList items={itemsFor(c)} />
               <p className="mt-1 text-[11px] text-muted-foreground">{new Date(c.createdAt).toLocaleString("en-KE")}</p>
             </li>
           ))}

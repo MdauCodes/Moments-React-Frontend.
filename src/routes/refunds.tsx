@@ -12,10 +12,10 @@ export function getRefundsContent() {
   const sections: LegalSection[] = [
     {
       id: "when-applies",
-      title: "When a refund, replacement or exchange applies",
+      title: "When a replacement or store credit applies",
       body: (
         <>
-          <p>You may be eligible for a refund, replacement, or exchange if:</p>
+          <p>You may be eligible for a replacement, an exchange or store credit if:</p>
           <ul>
             <li>
               The goods arrive <strong>materially defective</strong> (e.g. torn, wet, mis-glued,
@@ -37,7 +37,7 @@ export function getRefundsContent() {
     },
     {
       id: "when-declined",
-      title: "When a refund will not be approved",
+      title: "When a replacement or store credit will not be approved",
       body: (
         <ul>
           <li>
@@ -55,33 +55,34 @@ export function getRefundsContent() {
           </li>
           <li>Damage caused by misuse, exposure to water, or improper storage after delivery.</li>
           <li>
-            Requests made more than <strong>7 days</strong> after delivery.
+            Requests made more than <strong>14 days</strong> after delivery.
           </li>
         </ul>
       ),
     },
     {
       id: "how-to-request",
-      title: "How to request a refund",
+      title: "How to request a replacement or store credit",
       body: (
         <>
           <p>
-            All refund requests must be initiated by contacting our admin team{" "}
-            <strong>by email</strong> at{" "}
+            The quickest way is from your order page: open your order, choose the items that have
+            a problem and ask for a replacement or store credit. You can also contact our admin
+            team <strong>by email</strong> at{" "}
             <a href={`mailto:${COMPANY_EMAIL}`}>{COMPANY_EMAIL}</a> with the subject line{" "}
-            &ldquo;Refund Request — [your order reference]&rdquo;. Please include:
+            &ldquo;Return Request: [your order reference]&rdquo;. Please include:
           </p>
           <ul>
             <li>
               Your <strong>order reference number</strong> (e.g. MP-XXXXXX) and order date.
             </li>
             <li>The name, email and phone number used at checkout.</li>
-            <li>A clear description of the issue and the reason for the refund request.</li>
+            <li>A clear description of the issue and which items are affected.</li>
             <li>
               <strong>Supporting evidence</strong>: clear photos or short videos of the defective
               goods and the packaging they arrived in.
             </li>
-            <li>Whether you would prefer a refund, a free replacement, or store credit.</li>
+            <li>Whether you would prefer a free replacement or store credit.</li>
           </ul>
           <p>
             You can also message us on WhatsApp at{" "}
@@ -98,7 +99,7 @@ export function getRefundsContent() {
       body: (
         <ul>
           <li>
-            We acknowledge every refund request within <strong>2 business days</strong>.
+            We acknowledge every request within <strong>2 business days</strong>.
           </li>
           <li>
             Our team reviews the evidence and, if needed, asks for the affected goods to be
@@ -110,8 +111,8 @@ export function getRefundsContent() {
             all evidence (or the returned goods, where applicable).
           </li>
           <li>
-            Approved refunds are paid back to the original payment method — M-Pesa or bank
-            transfer — within <strong>5 business days</strong> of approval.
+            Approved replacements are sent, or your store credit is issued, within{" "}
+            <strong>5 business days</strong> of approval. You get a resolution receipt for it.
           </li>
         </ul>
       ),
@@ -128,11 +129,9 @@ export function getRefundsContent() {
           </p>
           <ul>
             <li>
-              <strong>Store credit</strong> equal to the value of the affected units, usable
-              against any future order within 12 months.
-            </li>
-            <li>
-              <strong>A monetary refund</strong> to your M-Pesa or bank account.
+              <strong>Store credit</strong> equal to what you paid for the affected units, as a
+              one-time code you can use on a future order before it expires, 180 days after it
+              is issued.
             </li>
           </ul>
           <p>
@@ -203,13 +202,21 @@ export function getRefundsContent() {
 
   return {
     title: "Refund & Returns Policy",
-    updated: "May 19, 2026",
+    updated: "December 18, 2026",
     intro: (
       <>
+        <p
+          role="note"
+          data-testid="refund-disclaimer"
+          style={{ fontWeight: 600, marginBottom: 12 }}
+        >
+          Important: money paid is not refundable. If there is a problem with your order, we settle
+          it with a replacement or store credit.
+        </p>
         At Moments Packaging, we are committed to supplying high-quality packaging products. If
         there is an issue with your order, we&apos;re here to help. This policy explains when
-        refunds, replacements, or exchanges apply, how to request them, and what you can expect
-        from our review process.
+        replacements, exchanges or store credit apply, how to request them, and what you can
+        expect from our review process.
       </>
     ),
     sections,

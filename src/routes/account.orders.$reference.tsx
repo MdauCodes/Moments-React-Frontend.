@@ -19,6 +19,7 @@ import { groupOrderLines, orderSavings } from "@/lib/combos";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
 import { ComplaintSection, parseHelp } from "@/components/orders/ComplaintForm";
+import { ResolutionReceipts } from "@/components/orders/ResolutionReceipts";
 
 
 
@@ -171,6 +172,10 @@ function OrderDetailPage() {
         </div>
 
         {refund && <RefundRequestCard request={refund} total={order.total} />}
+        <ResolutionReceipts
+          receipts={order.resolutionReceipts}
+          download={(id) => orderStore.downloadResolutionReceipt(order.reference, id)}
+        />
 
         {/* Same understated treatment as the refund link below. Unpaid: cancelled on the spot.
             Paid: a request our team answers, since refunds are always sent by hand. */}
@@ -211,19 +216,20 @@ function OrderDetailPage() {
             onClick={() => setShowRefundForm(true)}
             className="mt-3 inline-flex items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground"
           >
-            <Undo2 className="h-3 w-3" /> Something wrong with this order? Request a refund or replacement
+            <Undo2 className="h-3 w-3" /> Something wrong with this order? Ask for a replacement or store credit
           </button>
         )}
 
         {showRefundForm && !refund && (
           <RefundForm
             onCancel={() => setShowRefundForm(false)}
-            onSubmit={async (reason, desiredAction) => {
+            orderItems={order.items}
+            onSubmit={async (reason, desiredAction, items) => {
               if (!order) return;
-              const { request } = await refundStore.submit(order, { reason, desiredAction });
+              const { request } = await refundStore.submit(order, { reason, desiredAction, ...(items.length ? { items } : {}) });
               setRefund(request);
               setShowRefundForm(false);
-              toast.success("Refund request submitted — we'll respond within 2 business days.");
+              toast.success("Return request submitted. We'll respond within 2 business days.");
             }}
             daysRemaining={eligibility.daysRemaining ?? 14}
           />
@@ -270,6 +276,7 @@ function OrderDetailPage() {
         <ComplaintSection
           reference={order.reference}
           auth={{ kind: "account" }}
+          orderItems={order.items}
           defaultOpen={help === "problem"}
           scrollOnOpen={help === "problem"}
         />
