@@ -1322,7 +1322,7 @@ function CheckoutModal() {
       if (err instanceof Error && isStoreCreditChanged(err.message)) {
         // The credit code holds less than when it was applied: say so plainly and re-read what it covers now.
         setErrorMsg(STORE_CREDIT_CHANGED);
-        if (appliedPromo?.code) void tryApplyPromoCode(appliedPromo.code, { silent: true });
+        if (appliedPromo?.code) void tryApplyPromoCode(appliedPromo.code, {});
         return;
       }
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
