@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
+import { pendingCheckoutFor, readPendingCheckout, viewerOf, type PendingCheckout } from "@/lib/checkoutResume";
 import { toast } from "sonner";
-import { apiFetch } from "@/config/api";
+import { apiFetch, getSessionId } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { metaAddComboToCart, metaAddToCart } from "@/lib/metaEvents";
 import { comboApi, ComboApiError } from "@/services/comboApi";
@@ -118,6 +119,11 @@ interface CartContextValue {
   clearCart: () => void;
   /** Re-reads the cart from the server: current prices and stock, for the cart and checkout pages. */
   refreshCart: () => Promise<void>;
+  /** This shopper's order waiting for payment (lib/checkoutResume), once the sign-in check is done. */
+  waitingOrder?: PendingCheckout | null;
+  /** Called when an order is placed: the store holds its lines now, so the browser copy is dropped and never replayed
+   *  into a new store cart (reopen gives the lines back from the store). */
+  forgetBrowserCopy?: () => void;
 }
 
 const CART_ID_KEY = "mpk_cart";
@@ -371,7 +377,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (parsed.length > 0 || groups.length > 0) {
           setItems(parsed);
           applyCombos(data, parsed);
-        } else if (localItems.length > 0) {
+        } else if (localItems.length > 0 && !readPendingCheckout()) {
+          // Not while an order is waiting for payment: its lines are held by the store with that order, and a
+          // second cart built from this browser copy could be checked out again (and blocks reopening the first).
           // Counted as a change: a read meanwhile would see a half filled cart.
           await changing(async () => {
           for (const it of localItems) {
@@ -405,8 +413,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
     })();
   }, [authChecked]);
 
+  // Set when an order is placed; cleared by the next read of the store's cart, which is the truth again.
+  const holdBrowserCopy = useRef(false);
+  function forgetBrowserCopy() {
+    holdBrowserCopy.current = true;
+    try { window.localStorage.removeItem(CART_ITEMS_KEY); } catch { /* ignore */ }
+  }
+  // Another tab placed, paid or cancelled an order: show the current waiting order here too.
+  const [, setStorageTick] = useState(0);
   useEffect(() => {
-    if (!hydrated) return;
+    const onStorage = (e: StorageEvent) => { if (!e.key || e.key.startsWith("mpk_pending_checkout")) setStorageTick((n) => n + 1); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || holdBrowserCopy.current) return;
     try {
       window.localStorage.setItem(CART_ITEMS_KEY, JSON.stringify(items));
     } catch {
@@ -458,7 +480,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return false;
   }
 
-  const addItem: CartContextValue["addItem"] = (input) => changing(async () => {
+  /** While an order waits for payment its lines are held with it on the store; a new store cart now would block
+   *  reopening it ("Another cart is active") and could lead to paying for the same goods twice. */
+  function waitingOrderMessage(): string | null {
+    const p = authChecked ? pendingCheckoutFor(viewerOf(user, getSessionId())) : null;
+    return p ? `Order ${p.orderRef} is waiting for payment. Pay for it, or cancel it to change your cart.` : null;
+  }
+  function blockedByWaitingOrder(): boolean {
+    const message = waitingOrderMessage();
+    if (!message) return false;
+    toast.error(message, { action: { label: "Go to payment", onClick: () => window.location.assign("/checkout") } });
+    return true;
+  }
+
+  const addItem: CartContextValue["addItem"] = (input) => blockedByWaitingOrder() ? Promise.resolve(false) : changing(async () => {
     const saved = await saveLine(() => apiFetch("/api/v1/cart/items", {
       method: "POST", session: true, auth: true,
       json: {
@@ -574,6 +609,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   function showReadCart(data: unknown) {
     const parsed = parseBackendCart(data);
     if (!parsed) return;
+    holdBrowserCopy.current = false;
     setItems(parsed);
     applyCombos(data, parsed);
   }
@@ -584,7 +620,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (data !== undefined) showReadCart(data);
   }
 
-  const addCombo: CartContextValue["addCombo"] = (slug, lines, opts) => changing(async () => {
+  const addCombo: CartContextValue["addCombo"] = (slug, lines, opts) => waitingOrderMessage() ? Promise.resolve({ ok: false, message: waitingOrderMessage() ?? undefined }) : changing(async () => {
     const before = new Set(combos.map((g) => g.id));
     // Meta's AddToCart for a combo: sent once, only when the combo is in the cart, from the server's own answer.
     const reportAdded = (data: unknown) => {
@@ -701,6 +737,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         updateQuantity,
         clearCart,
         refreshCart,
+        waitingOrder: authChecked ? pendingCheckoutFor(viewerOf(user, getSessionId())) : null,
+        forgetBrowserCopy,
       }}
     >
       {children}

@@ -164,7 +164,7 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
 }
 
 function CartPage() {
-  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart, storeCartSynced, cartSaving, storeCartFailed } = useCart();
+  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart, storeCartSynced, cartSaving, storeCartFailed, waitingOrder } = useCart();
   // Preserve multi-digit typing while the server confirms the previous keystroke.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -232,6 +232,29 @@ function CartPage() {
           >
             Try again
           </button>
+        </section>
+      </SiteLayout>
+    );
+  }
+
+  // An order from this browser is waiting for payment: its lines are held with that order on the store, so changing the
+  // cart here would start a second one. Checkout looks the order up and shows the right step (pay, wait, or edit).
+  const pending = waitingOrder ?? null;
+  if (pending) {
+    return (
+      <SiteLayout>
+        <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28" data-testid="cart-pending-order">
+          <h1 className="font-display text-3xl">Your order is waiting for payment</h1>
+          <p className="mt-3 text-muted-foreground">
+            Order <span className="font-mono font-semibold text-foreground">{pending.orderRef}</span> was placed but not paid yet.
+            Continue to pay for it, or to cancel it and change your cart.
+          </p>
+          <Link
+            to="/checkout"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Continue to payment <ArrowRight className="h-4 w-4" />
+          </Link>
         </section>
       </SiteLayout>
     );

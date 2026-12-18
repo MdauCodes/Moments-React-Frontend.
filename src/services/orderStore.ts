@@ -15,6 +15,7 @@
 //   GET    /api/v1/customer/orders/{ref}            -> authed order detail
 // ----------------------------------------------------------------------------
 
+import { TotalChangedError } from "@/lib/totalChangedError";
 import { apiUrl, apiFetch } from "@/config/api";
 import { authFetch, getAccessToken } from "@/contexts/AuthContext";
 import type { CartItem } from "@/contexts/CartContext";
@@ -217,10 +218,13 @@ export interface PlaceOrderInput {
 }
 
 // ── Normalised status the UI cares about ─────────────────────────────────────
-export type PaymentPollStatus = "PROCESSING" | "SUCCESS" | "FAILED" | "UNKNOWN";
+/** CLOSED_ORDER_PAID: the store received the money after the order was cancelled or refunded. */
+export type PaymentPollStatus = "PROCESSING" | "SUCCESS" | "FAILED" | "UNKNOWN" | "CLOSED_ORDER_PAID";
 
 export interface PaymentPollResult {
   noAttempt?: boolean;
+  /** The store cancelled or refunded this order before it was paid: it can no longer be paid or retried. */
+  orderClosed?: boolean;
   status: PaymentPollStatus;
   message?: string;
   orderReference?: string;
@@ -238,6 +242,7 @@ interface BackendPaymentStatusResponse {
   receiptNumber?: string;
   failureReason?: string;
   paymentMethod?: string;
+  orderClosed?: boolean;
 }
 
 // ── localStorage helpers ──────────────────────────────────────────────────────
@@ -366,6 +371,7 @@ function mapBackendStatus(raw: string): PaymentPollStatus {
   const s = raw.toUpperCase();
   if (s === "SUCCESS") return "SUCCESS";
   if (s === "FAILED") return "FAILED";
+  if (s === "PAID_ON_CLOSED_ORDER") return "CLOSED_ORDER_PAID";
   if (s === "PROCESSING" || s === "NO_PAYMENT") return "PROCESSING";
   return "UNKNOWN";
 }
@@ -457,6 +463,10 @@ export const orderStore = {
       // The combos cost something else now: nothing was charged; the page shows the new figures and asks first.
       const comboConflict = parseComboPriceConflict(res.status, err);
       if (comboConflict) throw new ComboPriceChangedError(comboConflict);
+      const actualTotal = Number((err as any).actualTotal);
+      if (res.status === 409 && (err as any).code === "TOTAL_CHANGED" && Number.isFinite(actualTotal) && actualTotal > 0) {
+        throw new TotalChangedError((err as any).message ?? "Your total changed.", actualTotal);
+      }
       const msg =
         (err as any).message ??
         (err as any).error ??
@@ -548,7 +558,7 @@ export const orderStore = {
       }
 
       const data = (await res.json()) as BackendPaymentStatusResponse;
-      if (data.status === "NO_PAYMENT") return { status: "PROCESSING", noAttempt: true };
+      if (data.status === "NO_PAYMENT") return { status: "PROCESSING", noAttempt: true, orderClosed: data.orderClosed === true };
       const status = mapBackendStatus(data.status ?? "");
 
       if (status === "SUCCESS" && data.orderReference) {
@@ -579,6 +589,7 @@ export const orderStore = {
         orderReference: data.orderReference,
         receiptNumber: data.receiptNumber,
         failureReason: data.failureReason,
+        orderClosed: data.orderClosed === true,
       };
     } catch {
       return { status: "UNKNOWN", message: "Network error checking payment status." };
