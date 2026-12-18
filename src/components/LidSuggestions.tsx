@@ -71,9 +71,9 @@ function CompanionChip({ product }: { product: Product }) {
   const stock = getStockInfo(product, undefined, 1);
   const option = isQuickAddEligible(product, stock) ? getQuickAddOptions(product)[0] : undefined;
 
-  const add = () => {
+  const add = async () => {
     if (!option || added) return;
-    addItem({
+    if (!(await addItem({
       productId: product.id,
       productName: product.name,
       primaryImageUrl: product.primaryImageUrl ?? "",
@@ -87,7 +87,7 @@ function CompanionChip({ product }: { product: Product }) {
       collectionName: option.tierId ? option.rawTier?.collectionName : undefined,
       collectionQuantity: option.tierId ? option.packQty : undefined,
       totalUnits: option.totalUnits,
-    });
+    }))) return;
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1800);
   };

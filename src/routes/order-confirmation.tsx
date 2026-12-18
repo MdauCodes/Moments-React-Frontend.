@@ -57,7 +57,9 @@ function OrderConfirmationPage() {
   }, [ref]);
 
   const receipt = order?.paymentReference ?? order?.receiptNumber;
-  const comboNames = [...new Set((order?.items ?? []).map((it) => it.comboName).filter((n): n is string => !!n))];
+  const comboNames = [...new Map((order?.items ?? []).filter(it => it.comboName)
+    .map(it => [it.orderComboId ?? it.comboId ?? it.comboName, it.comboName!])).values()];
+  const otherDiscount = Math.max(0, Number(order?.discount ?? 0) - Number(order?.comboSaving ?? 0));
 
   const fulfillment = order?.fulfillmentType ?? "MANUAL_DELIVERY";
   const isPickup = fulfillment === "PICKUP";
@@ -111,7 +113,10 @@ function OrderConfirmationPage() {
             <dl className="mx-auto mt-8 max-w-sm space-y-2 rounded-2xl border border-border bg-background p-5 text-left text-sm">
               <Row label="Order reference" value={ref ?? ""} mono />
               {receipt && <Row label="M-Pesa receipt" value={receipt} mono />}
-              <Row label="Goods paid" value={fmt(order.total)} />
+              <Row label="Goods after savings" value={fmt(order.total - (order.shippingFee ?? 0))} />
+              {order.shippingFee > 0 && <Row label="Delivery paid" value={fmt(order.shippingFee)} />}
+              <Row label="Total paid" value={fmt(order.total)} />
+              {otherDiscount > 0 && <Row label={order.promoCode ? "Promo saving" : "Reward saving"} value={fmt(otherDiscount)} />}
               {comboNames.length > 0 && <Row label={comboNames.length > 1 ? "Combos" : "Combo"} value={comboNames.join(", ")} />}
               {(order.comboSaving ?? 0) > 0 && <Row label="Combo saving" value={`-${fmt(order.comboSaving ?? 0)}`} />}
               {isPickup ? (

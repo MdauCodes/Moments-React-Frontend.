@@ -9,7 +9,16 @@ import { useRewardDeliveryGap } from "@/hooks/useRewardDeliveryGap";
 import { ProductCard } from "@/components/ProductCard";
 import { ConfiguratorModal } from "@/components/ConfiguratorModal";
 
-const CANDIDATE_POOL_SIZE = 90;
+const CANDIDATE_POOL_SIZE = 36;
+// Public suggestions only. Cart writes and checkout always validate live prices.
+let candidates: { until: number; request: Promise<Product[]> } | undefined;
+function getCandidates() {
+  if (candidates && candidates.until > Date.now()) return candidates.request;
+  const request = api.getProducts({ size: CANDIDATE_POOL_SIZE, sort: "createdAt,desc" });
+  candidates = { until: Date.now() + 30_000, request };
+  void request.catch(() => { if (candidates?.request === request) candidates = undefined; });
+  return request;
+}
 const STRIP_LENGTH = 12;
 
 function productPrice(p: Product): number | null {
@@ -76,8 +85,7 @@ export function QuickAddProductStrip({
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .getProducts({ size: CANDIDATE_POOL_SIZE, sort: "createdAt,desc" })
+    getCandidates()
       .then((products) => {
         if (!cancelled) setPool(products);
       })

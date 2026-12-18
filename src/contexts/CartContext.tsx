@@ -110,8 +110,9 @@ interface CartContextValue {
   storeCartSynced?: boolean;
   /** True when the first read of the store's cart failed. Clears after a later read works. */
   storeCartFailed?: boolean;
+  cartSaving?: boolean;
   lastAdded: LastAddedInfo | null;
-  addItem: (item: Omit<CartItem, "id" | "lineTotal">) => void;
+  addItem: (item: Omit<CartItem, "id" | "lineTotal">) => Promise<boolean>;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   clearCart: () => void;
@@ -269,15 +270,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Counts the customer's own changes to the cart, so a slower, older read never undoes one (a removed combo coming back).
   const changes = useRef({ count: 0, pending: 0 });
 
+  const queue = useRef(Promise.resolve());
+  const [cartSaving, setCartSaving] = useState(false);
+
   /** Runs one change to the store's cart. The answer must be shown inside `run`, before the change counts as finished. */
   async function changing<T>(run: () => Promise<T>): Promise<T> {
     changes.current.count++;
     changes.current.pending++;
+    setCartSaving(true);
+    // Each response replaces the whole cart. Apply writes in tap order.
+    const previous = queue.current;
+    let release!: () => void;
+    queue.current = new Promise<void>((resolve) => { release = resolve; });
+    await previous;
     try {
       return await run();
     } finally {
       changes.current.count++;
-      changes.current.pending--;
+      release();
+      if (--changes.current.pending === 0) setCartSaving(false);
     }
   }
 
@@ -320,7 +331,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // 2) Best-effort backend sync. Waits for AuthContext's first check so the guest-only flag
   // (shop + staff session in shared cookies) is already decided: otherwise the staff account's
   // cart would be fetched/shown and local guest items pushed into it.
-  const { authChecked } = useAuth();
+  const { authChecked, user } = useAuth();
+  const inflight = useRef<{ key: string; request: Promise<unknown> } | null>(null);
+  const queuedQuantity = useRef(new Map<string, number>());
   // The store's cart is read only after the sign-in check. If either hangs or never answers, stop waiting: the cart and checkout
   // pages then offer Try again instead of loading for ever. A late answer still fills the cart and clears this.
   useEffect(() => {
@@ -346,22 +359,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const at = changes.current.count;
-        const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
-        if (!res.ok) {
-          setStoreCartFailed(true);
-          return;
-        }
-        const data = await res.json();
+        const data = await readCart();
         setStoreCartFailed(false);
         const parsed = parseBackendCart(data);
-        if (!parsed) return;
+        if (!parsed) { setStoreCartFailed(true); return; }
         const groups = parseComboGroups(data);
+        if (changes.current.count !== at || changes.current.pending) {
+          if (!(await readAgain())) setStoreCartFailed(true);
+          return;
+        }
         if (parsed.length > 0 || groups.length > 0) {
-          if (changes.current.count !== at) {
-            // The cart was changed while this was on its way. No newer answer either: offer Try again, never an empty cart.
-            if (!(await readAgain())) setStoreCartFailed(true);
-            return;
-          }
           setItems(parsed);
           applyCombos(data, parsed);
         } else if (localItems.length > 0) {
@@ -388,6 +395,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
             }
           }
           });
+          if (!(await readAgain())) setStoreCartFailed(true);
         }
       } catch {
         setStoreCartFailed(true);
@@ -431,7 +439,46 @@ export function CartProvider({ children }: { children: ReactNode }) {
     rememberComboTotalSeen(groups.length > 0 && Number.isFinite(t) ? t : null);
   }
 
-  const addItem: CartContextValue["addItem"] = (input) => {
+  // Keep the last confirmed cart until the store accepts the change.
+  async function saveLine(request: () => Promise<Response>): Promise<boolean> {
+    try {
+      const response = await request();
+      const data = await response.json().catch(() => null);
+      if (response.ok && parseBackendCart(data)) {
+        applyServerCart(data);
+        return true;
+      }
+      toast.error(data?.message || "We couldn't confirm that change. Check your cart before trying again.");
+    } catch {
+      toast.error("Connection lost. Check your cart before trying again.");
+    }
+    const latest = await readCart();
+    if (parseBackendCart(latest)) showReadCart(latest);
+    else setStoreCartFailed(true);
+    return false;
+  }
+
+  const addItem: CartContextValue["addItem"] = (input) => changing(async () => {
+    const saved = await saveLine(() => apiFetch("/api/v1/cart/items", {
+      method: "POST", session: true, auth: true,
+      json: {
+        productId: input.productId,
+        variantId: input.variantId,
+        tierId: input.tierId ?? null,
+        // A null tierId on a line that actually reached addItem is always a deliberate "buy the
+        // single unit" choice — every caller (PDP, configurator, quick-add) already picks between
+        // the visible options before calling this, never falls back to it silently. The backend
+        // needs that said explicitly (individual: true) to accept it on a product that also has
+        // tiers — see CartService.validateTierSelection; previously a null tierId there was
+        // rejected outright once a product had more than one way to buy (85 live products).
+        individual: input.tierId ? undefined : true,
+        quantity: input.quantity,
+        size: input.size,
+        material: input.material,
+        finish: input.finish,
+      },
+    }));
+    if (!saved) return false;
     const collectionQuantity = input.collectionQuantity;
     const totalUnits =
       input.totalUnits ?? (collectionQuantity != null ? input.quantity * collectionQuantity : input.quantity);
@@ -451,135 +498,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
       lineTotal: computeLineTotal(input.quantity, input.unitPrice, input.collectionQuantity),
       nonce: Date.now() + Math.random(),
     });
-    setItems((prev) => {
-      const idx = prev.findIndex(
-        (it) =>
-          it.productId === input.productId &&
-          (it.variantId ?? "") === (input.variantId ?? "") &&
-          (it.tierId ?? "") === (input.tierId ?? "") &&
-          it.size === input.size &&
-          it.material === input.material &&
-          it.finish === input.finish,
-      );
-      if (idx >= 0) {
-        const next = [...prev];
-        const newQty = next[idx].quantity + input.quantity;
-        const merged = {
-          ...next[idx],
-          quantity: newQty,
-          lineTotal: computeLineTotal(newQty, next[idx].unitPrice, next[idx].collectionQuantity),
-          totalUnits: next[idx].collectionQuantity != null ? newQty * (next[idx].collectionQuantity as number) : newQty,
-        };
-        next[idx] = merged;
-        return next;
-      }
-      return [
-        ...prev,
-        {
-          ...input,
-          id: genId(),
-          lineTotal: computeLineTotal(input.quantity, input.unitPrice, input.collectionQuantity),
-          totalUnits,
-        },
-      ];
-    });
-    // Sync to backend and replace local state with backend response (which carries real UUIDs)
-    void changing(() => apiFetch("/api/v1/cart/items", {
-      method: "POST",
-      session: true,
-      auth: true,
-      json: {
-        productId: input.productId,
-        variantId: input.variantId,
-        tierId: input.tierId ?? null,
-        // A null tierId on a line that actually reached addItem is always a deliberate "buy the
-        // single unit" choice — every caller (PDP, configurator, quick-add) already picks between
-        // the visible options before calling this, never falls back to it silently. The backend
-        // needs that said explicitly (individual: true) to accept it on a product that also has
-        // tiers — see CartService.validateTierSelection; previously a null tierId there was
-        // rejected outright once a product had more than one way to buy (85 live products).
-        individual: input.tierId ? undefined : true,
-        quantity: input.quantity,
-        size: input.size,
-        material: input.material,
-        finish: input.finish,
-      },
-    })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = await res.json().catch(() => null);
-        applyServerCart(data);
-      }))
-      .catch(() => {
-        /* keep local cart even if backend rejects */
-      });
-  };
+    return true;
+  });
 
-  const removeItem = (id: string) => {
-    setItems((prev) => prev.filter((it) => it.id !== id));
-    // Only call the backend if the id is a real UUID (confirmed by the server).
-    // Local random ids (genId) mean the item was never persisted on the backend.
-    if (!isBackendId(id)) return;
+  function changeItem(id: string, quantity?: number) {
+    if (!isBackendId(id)) {
+      toast.error("Please refresh your cart before changing this item.");
+      setStoreCartFailed(true);
+      return;
+    }
+    // Absolute quantities can supersede unsent keystrokes for the same line.
+    if (quantity != null) queuedQuantity.current.set(id, quantity);
+    else queuedQuantity.current.delete(id);
     void changing(async () => {
-      try {
-        const res = await apiFetch(`/api/v1/cart/items/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-          session: true,
-          auth: true,
-        });
-        if (!res.ok) return;
-        const data = await res.json().catch(() => null);
-        applyServerCart(data);
-      } catch {
-        /* keep local state */
-      }
+      if (quantity != null && queuedQuantity.current.get(id) !== quantity) return;
+      queuedQuantity.current.delete(id);
+      await saveLine(() => apiFetch(`/api/v1/cart/items/${encodeURIComponent(id)}`, {
+        session: true, auth: true,
+        ...(quantity === undefined ? { method: "DELETE" } : { method: "PUT", json: { quantity } }),
+      }));
     });
-  };
+  }
 
-  const updateQuantity = (id: string, quantity: number) => {
-    // Unlike addItem (whose callers now all check stock before ever calling this), nothing
-    // upstream of the cart page's own stepper checks quantity against available stock -- this
-    // is genuinely the backend's call. Captured before the optimistic update so a rejection can
-    // roll back to it precisely, rather than leaving the UI showing a quantity the server never
-    // actually accepted (2026-09-27 fix -- this previously just gave up on !res.ok, silently
-    // diverging from the server's real cart).
-    const previous = items.find((it) => it.id === id)?.quantity;
-    setItems((prev) =>
-      prev.map((it) =>
-        it.id === id ? { ...it, quantity, lineTotal: computeLineTotal(quantity, it.unitPrice, it.collectionQuantity) } : it,
-      ),
-    );
-    // Only call the backend if the id is a real UUID from the server.
-    if (!isBackendId(id)) return;
-    void changing(async () => {
-      try {
-        const res = await apiFetch(`/api/v1/cart/items/${encodeURIComponent(id)}`, {
-          method: "PUT",
-          session: true,
-          auth: true,
-          json: { quantity },
-        });
-        if (!res.ok) {
-          const data = await res.json().catch(() => null);
-          toast.error(data?.message || "Couldn't update that quantity.");
-          if (previous != null) {
-            setItems((prev) =>
-              prev.map((it) =>
-                it.id === id
-                  ? { ...it, quantity: previous, lineTotal: computeLineTotal(previous, it.unitPrice, it.collectionQuantity) }
-                  : it,
-              ),
-            );
-          }
-          return;
-        }
-        const data = await res.json().catch(() => null);
-        applyServerCart(data);
-      } catch {
-        /* keep local state -- a network hiccup, not a real rejection */
-      }
-    });
-  };
+  const removeItem = (id: string) => changeItem(id);
+  const updateQuantity = (id: string, quantity: number) => changeItem(id, quantity);
 
   const clearCart = () => {
     setItems([]);
@@ -598,7 +540,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // The cart loads once per visit, so a cart left open for a while would keep showing the price
   // and stock it loaded with. The server re-prices and re-checks stock on every read.
   const refreshCart = async () => {
-    await readAgain();
+    if (!(await readAgain())) setStoreCartFailed(true);
   };
 
   /** Reads the store's cart and shows it, unless the customer changed the cart meanwhile. False: the store did not answer. */
@@ -608,31 +550,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
       for (let w = 0; w < 100 && changes.current.pending > 0; w++) await new Promise((done) => setTimeout(done, 100));
       const at = changes.current.count;
       const data = await readCart();
-      if (data === undefined) return false;
-      if (changes.current.count === at) {
+      if (!parseBackendCart(data)) return false;
+      if (!changes.current.pending && changes.current.count === at) {
         showReadCart(data);
         return true;
       }
     }
-    return true; // still changing: every change shows its own answer
+    return false;
   }
 
   /** The store's cart as it is now, or undefined when it did not answer. */
   async function readCart(): Promise<unknown> {
-    try {
-      const res = await apiFetch("/api/v1/cart", { session: true, auth: true });
-      return res.ok ? await res.json() : undefined;
-    } catch {
-      return undefined; // keep local state
-    }
+    const key = JSON.stringify([authChecked, user?.id, changes.current.count]);
+    if (inflight.current?.key === key) return inflight.current.request;
+    const request = apiFetch("/api/v1/cart", { session: true, auth: true })
+      .then(res => res.ok ? res.json() : undefined)
+      .catch(() => undefined);
+    inflight.current = { key, request };
+    try { return await request; }
+    finally { if (inflight.current?.request === request) inflight.current = null; }
   }
 
   function showReadCart(data: unknown) {
     const parsed = parseBackendCart(data);
-    const groups = parseComboGroups(data);
-    const take = !!parsed && (parsed.length > 0 || groups.length > 0);
-    if (take) setItems(parsed);
-    applyCombos(data, take ? parsed : null);
+    if (!parsed) return;
+    setItems(parsed);
+    applyCombos(data, parsed);
   }
 
   /** Inside a change that the store refused: show what the store holds now. */
@@ -751,6 +694,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         cartLoading,
         storeCartSynced,
         storeCartFailed,
+        cartSaving,
         lastAdded,
         addItem,
         removeItem,

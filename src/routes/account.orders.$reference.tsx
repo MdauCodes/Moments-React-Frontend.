@@ -98,7 +98,7 @@ function OrderDetailPage() {
     } else {
       // Fallback: add locally
       for (const it of order.items) {
-        addItem({
+        if (!(await addItem({
           productId: it.productId,
           productName: it.productName,
           primaryImageUrl: it.primaryImageUrl,
@@ -107,7 +107,7 @@ function OrderDetailPage() {
           finish: it.finish,
           quantity: it.quantity,
           unitPrice: it.unitPrice,
-        });
+        }))) { setReordering(false); return; }
       }
       toast.success("Items added to cart");
       navigate("/cart");

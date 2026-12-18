@@ -1,3 +1,4 @@
+import { forgetGuest, readGuest, rememberCheckout, riderNumber } from "@/lib/guestCheckout";
 import { Link, useNavigate } from "react-router-dom";
 import { PaymentFailedFeedback } from "@/components/CheckoutFeedbackCards";
 import { SoftNote } from "@/components/SoftNote";
@@ -136,11 +137,7 @@ async function uploadTaxInvoicePdf(order: CustomerOrder, uploadToken: string, bu
 
 
 
-/** Only for guests — a logged-in account already gets real prefill from its saved profile
- *  (see the profileStore effect below). A guest who checked out before had nothing remembered
- *  at all; this closes that gap the same low-stakes way (name/email/phone/address only, nothing
- *  payment-related), without requiring an account. */
-const GUEST_CHECKOUT_KEY = "mpk_guest_checkout_details_v1";
+
 
 /** One JSON object, note key -> the customer's last-typed preference note (e.g. "Khaki, size 14"
  *  for a product whose real colour/model options aren't yet structured attributes — see the
@@ -240,7 +237,7 @@ function useScrollIntoViewOnComplete<T extends HTMLElement>(complete: boolean, r
 }
 
 function CheckoutModal() {
-  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart, storeCartSynced, storeCartFailed } = useCart();
+  const { items, combos, comboTotal, promoEligibleSubtotal, pointsEligibleAmount, cartTotal, clearCart, refreshCart, cartSaving, storeCartSynced, storeCartFailed } = useCart();
   // Set when the server says the combos cost something else now; the customer must agree before anything is charged.
   const [comboConflict, setComboConflict] = useState<ComboPriceConflict | null>(null);
   const agreedComboTotal = useRef<number | null>(null);
@@ -251,7 +248,7 @@ function CheckoutModal() {
   // What the cart showed before checkout re-read it below. Sent as comboTotalShown, so a price that changed between
   // the cart and here is refused by the store and the customer is asked to agree (the page already shows the new one).
   const [comboTotalSeenInCart] = useState<number | null>(() => readComboTotalSeen());
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, authChecked } = useAuth();
   const navigate = useNavigate();
 
   // Re-read the cart on arrival so the customer pays today's prices, and send them back to the
@@ -326,6 +323,11 @@ function CheckoutModal() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const payerEdited = useRef(false);
+  const [savedPayer, setSavedPayer] = useState("");
+  const paymentBusy = useRef(false);
+  const [reopening, setReopening] = useState(false);
+  const paymentEpoch = useRef(0);
   // Separate, manually-typed number specifically for TumaBoda to SMS/call the rider contact —
   // deliberately never pre-filled from `phone` above. The two can legitimately differ (M-Pesa
   // line vs. the number someone actually wants a rider calling), and having the customer type
@@ -428,7 +430,7 @@ function CheckoutModal() {
   // every cart change so it also un-applies itself if the cart drops back
   // below the minimum — but never touches a code the customer typed in.
   useEffect(() => {
-    if (!welcomeCode || welcomeCodeDismissed.current) return;
+    if (!welcomeCode || welcomeCodeDismissed.current || promoEligibleSubtotal <= 0 || appliedRedemption) return;
     if (appliedPromo && !autoApplied) return; // a manually-applied code wins, leave it alone
     if (promoCode.trim() && !appliedPromo) return; // customer is mid-typing their own code
     void tryApplyPromoCode(welcomeCode, { silent: true }).then((ok) => {
@@ -464,6 +466,23 @@ function CheckoutModal() {
     return data;
   }
 
+  function resetGuestPass() {
+    setCouponPass(null);
+    setAppliedPromo(null);
+    setAppliedRedemption(null);
+    setRedeemInput("");
+    setPointsBalance(null);
+  }
+
+  useEffect(() => {
+    if (!couponPass?.expiresInSeconds) return;
+    const timer = window.setTimeout(() => {
+      resetGuestPass();
+      toast.info("Verify your email again to keep using rewards.");
+    }, couponPass.expiresInSeconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [couponPass]);
+
   function handleUnlocked(d: UnlockedCoupons) {
     setCouponPass(d);
     setPointsBalance(d.pointsBalance);
@@ -471,7 +490,7 @@ function CheckoutModal() {
   }
 
   async function tryApplyPromoCode(code: string, opts: { silent?: boolean } = {}): Promise<boolean> {
-    if (!code) return false;
+    if (!code || promoEligibleSubtotal <= 0) return false;
     setPromoChecking(true);
     if (!opts.silent) setPromoError(null);
     try {
@@ -482,7 +501,7 @@ function CheckoutModal() {
         body: JSON.stringify({ code, subtotal: promoEligibleSubtotal, orderTotal: promoEligibleSubtotal + (combos.length > 0 ? comboTotal : 0), ...passFields() }),
       });
       const data = await res.json();
-      if (data.valid) {
+      if (data.valid && Number(data.discountAmount) > 0 && promoEligibleSubtotal > 0) {
         setAppliedPromo({ code: data.code ?? code.toUpperCase(), discount: data.discountAmount ?? 0, creditLine: storeCreditLine(data) });
         if (!opts.silent) toast.success("Promo code applied");
         return true;
@@ -543,7 +562,7 @@ function CheckoutModal() {
         // Points are taken against the lines outside combos (plus delivery, less the promo), as the store does.
       const preliminaryTotal = pointsBase(pointsEligibleAmount ?? promoEligibleSubtotal ?? cartTotal, shippingFee, appliedPromo?.discount ?? 0);
         const data = await previewRedeem(points, preliminaryTotal);
-        if (data.ok === false) {
+        if (data.ok === false || !(Number(data.appliedDiscountKes) > 0)) {
           setPreviewDiscount(null);
           return;
         }
@@ -583,6 +602,7 @@ function CheckoutModal() {
   // A returning guest's last checkout, full enough to offer the one-tap "Use my saved details"
   // shortcut — set on mount below, cleared once the shortcut is used or the guest starts
   // choosing manually so the banner doesn't linger after it's no longer relevant.
+  const [rememberGuest, setRememberGuest] = useState(false);
   const [savedGuestShortcut, setSavedGuestShortcut] = useState<SavedGuestCheckoutDetails | null>(null);
   useEffect(() => {
     const currentCode = appliedPromo?.code ?? null;
@@ -623,7 +643,11 @@ function CheckoutModal() {
         setRedeemError(data.message ?? "Those Reward Coupons can't be used on this order.");
         return;
       }
-      setAppliedRedemption({ points, discount: data.appliedDiscountKes ?? 0 });
+      if (!(data.appliedDiscountKes > 0) || !(data.pointsUsed > 0)) {
+        setRedeemError("No reward coupons can be applied to this order.");
+        return;
+      }
+      setAppliedRedemption({ points: data.pointsUsed, discount: Number(data.appliedDiscountKes) });
       if (data.capped) {
         setRedeemError(data.message || `Rewards can cover up to KES ${data.appliedDiscountKes} of this order, so we used that much.`);
       } else {
@@ -896,6 +920,7 @@ function CheckoutModal() {
       .then(({ profile }) => {
         const defaultAddr = profile.addresses.find((a) => a.isDefault) ?? profile.addresses[0];
         if (!defaultAddr) return;
+        setSavedPayer(defaultAddr.phone || "");
         setPhone((prev) => prev || defaultAddr.phone || "");
         setTumabodaPhone((prev) => prev || defaultAddr.phone || "");
         setCity((prev) => prev || defaultAddr.city || "");
@@ -907,17 +932,18 @@ function CheckoutModal() {
 
   // Guest counterpart to the profileStore prefill above — same "only fill blank fields" rule,
   // just sourced from this browser's own last checkout instead of an account. See
-  // GUEST_CHECKOUT_KEY and the save-on-success effect near payment completion below.
+  // guestCheckout and the save-on-success effect near payment completion below.
   useEffect(() => {
-    if (isAuthenticated) return;
+    if (!authChecked || isAuthenticated) return;
     try {
-      const raw = localStorage.getItem(GUEST_CHECKOUT_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as SavedGuestCheckoutDetails;
+      const saved = readGuest<SavedGuestCheckoutDetails>();
+      if (!saved) return;
+      setRememberGuest(true);
       setName((prev) => prev || saved.name || "");
       setEmail((prev) => prev || saved.email || "");
+      setSavedPayer(saved.phone || "");
       setPhone((prev) => prev || saved.phone || "");
-      setTumabodaPhone((prev) => prev || saved.phone || saved.tumabodaPhone || "");
+      setTumabodaPhone((prev) => prev || riderNumber(saved));
       setCity((prev) => prev || saved.city || "");
       setCounty((prev) => prev || saved.county || "");
       setAddress((prev) => prev || saved.address || "");
@@ -932,12 +958,12 @@ function CheckoutModal() {
       // Corrupt/blocked storage — just skip prefill, nothing to recover.
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [authChecked, isAuthenticated]);
 
   // Combos live only on the store, so an empty cart is only real once the store has answered.
   const cartEmpty = items.length === 0 && combos.length === 0;
-  const waitingForStore = cartEmpty && storeCartSynced === false;
-  const loadFailed = cartEmpty && !!storeCartFailed;
+  const waitingForStore = storeCartSynced === false || (!cartEmpty && !cartChecked && !storeCartFailed);
+  const loadFailed = !!storeCartFailed;
   useEffect(() => {
     if (cartEmpty && payState === "idle" && !waitingForStore && !loadFailed) {
       navigate("/cart", { replace: true });
@@ -953,13 +979,17 @@ function CheckoutModal() {
   // render after mount, so this can't be folded into the mount-only effect above).
   const initiatedCheckoutRef = useRef(false);
   useEffect(() => {
-    if (initiatedCheckoutRef.current || items.length === 0) return;
+    if (initiatedCheckoutRef.current || !cartChecked || (items.length === 0 && combos.length === 0)) return;
     initiatedCheckoutRef.current = true;
     metaInitiateCheckout(
-      items.map((i) => ({ productId: i.productId, quantity: i.totalUnits ?? i.quantity })),
+      [...items, ...combos.flatMap(g => g.lines)].map(i => ({
+        productId: i.productId, quantity: i.totalUnits ?? i.quantity * (i.packQuantity ?? i.collectionQuantity ?? 1),
+      })),
       cartTotal,
     );
-  }, [items, cartTotal]);
+  }, [items, combos, cartTotal, cartChecked]);
+
+  useEffect(() => () => { paymentEpoch.current++; }, []);
 
   function clearAllTimers() {
     const t = timersRef.current;
@@ -972,6 +1002,7 @@ function CheckoutModal() {
   }
 
   function close() {
+    paymentEpoch.current++;
     clearAllTimers();
     navigate("/cart");
   }
@@ -1060,7 +1091,8 @@ function CheckoutModal() {
     // box for them. Done here, once the number is complete: copying while it was being typed left
     // the M-Pesa box holding only its first digit, and Pay could never be used.
     if (fulfillment === "TUMABODA_DELIVERY") {
-      const next = carryRiderPhone(phone, tumabodaPhone, carriedPhoneRef.current);
+      const next = payerEdited.current && isValidKenyanPhone(phone)
+        ? phone : carryRiderPhone("", tumabodaPhone, carriedPhoneRef.current);
       setPhone(next);
       // Also when both boxes were already filled with the same saved number, so that correcting
       // the rider number later still updates this one.
@@ -1098,7 +1130,7 @@ function CheckoutModal() {
     setName((prev) => prev || saved.name || "");
     setEmail((prev) => prev || saved.email || "");
     setPhone((prev) => prev || saved.phone || "");
-    setTumabodaPhone((prev) => prev || saved.tumabodaPhone || saved.phone || "");
+    setTumabodaPhone((prev) => prev || riderNumber(saved));
     if (saved.postalCode) setPostalCode((prev) => prev || saved.postalCode || "");
     if (saved.fulfillment === "PICKUP") {
       setWantsDelivery(false);
@@ -1158,7 +1190,9 @@ function CheckoutModal() {
   async function startPayment() {
     // fulfillment is only null before the customer reaches this point — handleDeliveryDetailsSubmit
     // already validated it's set before detailsConfirmed (and thus the Pay button) is reachable.
-    if (!fulfillment) return;
+    if (!fulfillment || paymentBusy.current || reopening || (!orderId && !readyToPay)) return;
+    if (!isValidKenyanPhone(phone)) { setPhoneError(true); return; }
+    paymentBusy.current = true;
     setErrorMsg(null);
     setErrorRaw(null);
     setPayState("sending");
@@ -1177,6 +1211,8 @@ function CheckoutModal() {
           // used to render it (see noteKeyFor) — a bare productId key would collide when the
           // cart holds two lines of the same product in different sizes. itemNotes is
           // checkout-local state (see its own declaration), never part of the cart itself.
+          expectedTotal: total,
+          reviewedLines,
           comboTotalShown: combos.length > 0 ? agreedComboTotal.current ?? comboTotalSeenInCart ?? comboTotal : undefined,
           items: items.map((it) => ({ ...it, variantNote: itemNotes[noteKeyFor(it)] || undefined })),
           customer: {
@@ -1247,6 +1283,13 @@ function CheckoutModal() {
         setPayState("idle");
         return;
       }
+      if (orderId && orderRef && payState !== "idle") {
+        const latest = await orderStore.getPaymentStatus(orderId);
+        if (latest.status !== "FAILED" && !latest.noAttempt) {
+          enterWaiting(orderId, orderRef);
+          return;
+        }
+      }
       const init = await orderStore.startMpesaStk(id, phoneNormalized, paymentGateway, actual ?? total);
 
       if (!init.success) {
@@ -1283,6 +1326,8 @@ function CheckoutModal() {
         return;
       }
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      paymentBusy.current = false;
     }
   }
 
@@ -1300,13 +1345,48 @@ function CheckoutModal() {
     void startPayment();
   }
 
+  async function editCheckout() {
+    if (reopening || paymentBusy.current) return;
+    setReopening(true);
+    try {
+      if (orderId) {
+        const res = await apiFetch("/api/v1/cart/reopen", {
+          method: "POST", auth: true, session: true, json: { orderId, checkoutKey: idempotencyKey.current },
+        });
+        if (!res.ok) {
+          const problem = await res.json().catch(() => null);
+          toast.error(problem?.message || "We couldn't reopen this order. Check its payment status before editing.");
+          return;
+        }
+        paymentEpoch.current++;
+        clearAllTimers();
+        setOrderId(null);
+        setOrderRef(null);
+        placedOrderTotal.current = agreedOrderTotal.current = agreedComboTotal.current = null;
+        idempotencyKey.current = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
+        await refreshCart();
+        setAppliedRedemption(null);
+        setAppliedPromo(null);
+      }
+      setTotalMismatch(null);
+      setPayState("idle");
+      setDetailsConfirmed(false);
+    } catch {
+      toast.error("Could not confirm the order status. Check your connection and try again.");
+    } finally {
+      setReopening(false);
+    }
+  }
+
   function enterWaiting(id: string, ref: string) {
+    const epoch = ++paymentEpoch.current;
     setPayState("waiting");
     setShowResend(false);
     clearAllTimers();
 
     timersRef.current.resend = setTimeout(() => setShowResend(true), RESEND_AFTER_MS);
     timersRef.current.timeout = setTimeout(() => {
+      paymentEpoch.current++;
       clearAllTimers();
       setPayState("timeout");
     }, TIMEOUT_MS);
@@ -1318,6 +1398,7 @@ function CheckoutModal() {
     const checkStatus = async (): Promise<boolean> => {
       if (settled) return true;
       const res = await orderStore.getPaymentStatus(id);
+      if (settled || paymentEpoch.current !== epoch) return true;
       if (res.status === "SUCCESS") {
         settled = true;
         clearAllTimers();
@@ -1325,7 +1406,7 @@ function CheckoutModal() {
         // The closed-hours sentence only exists once paid, so read it now (server-written).
         void orderStore.getStatus(ref).then((r) => setOutsideHoursMessage(cleanOutsideHoursMessage(r.order?.outsideHoursMessage))).catch(() => {});
         clearCart();
-        if (!isAuthenticated) {
+        if (!isAuthenticated && rememberGuest) {
           try {
             const toSave: SavedGuestCheckoutDetails = {
               name, email, phone, tumabodaPhone, city, county, address, postalCode, collectorName,
@@ -1337,7 +1418,7 @@ function CheckoutModal() {
             if (fulfillment && fulfillment !== "PICKUP" && resolvedAddress) {
               toSave.resolvedAddress = resolvedAddress;
             }
-            localStorage.setItem(GUEST_CHECKOUT_KEY, JSON.stringify(toSave));
+            rememberCheckout(toSave);
           } catch {
             // Storage full/blocked — losing this prefill-for-next-time is harmless, order already succeeded.
           }
@@ -1390,19 +1471,13 @@ function CheckoutModal() {
   }
 
   async function resendPrompt() {
-    if (!orderId) return;
+    if (!orderId || !orderRef || paymentBusy.current) return;
+    // Use the same status gate and expected order amount as a normal retry.
     setShowResend(false);
-    const phoneNormalized = normalizePhone(phone);
-    const init = await orderStore.startMpesaStk(orderId, phoneNormalized, paymentGateway);
-    if (!init.success) {
-      toast.error(mpesaFailureAdvice(init.message) ?? init.message ?? "Could not resend the prompt.");
-      setShowResend(true);
-      return;
-    }
-    toast.success("New M-Pesa prompt sent.");
-    timersRef.current.resend = setTimeout(() => setShowResend(true), RESEND_AFTER_MS);
+    paymentEpoch.current++;
+    clearAllTimers();
+    await startPayment();
   }
-
 
   // UPFRONT TumaBoda: real quote gets added to the charge. POD: rider collects at the door, so
   // Moments never charges it here — deliberately zero regardless of quotePreview, matching the
@@ -1417,29 +1492,68 @@ function CheckoutModal() {
       : isHandDelivery && !qualifiesForFreeCbdDelivery
         ? cbdHandDeliveryFeeKes
         : 0;
-  const localTotal = cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0);
-  // The store's own final total for exactly this cart, delivery, promo and points (GET /api/v1/cart/totals). Used only while it matches what is on screen.
-  const totalsKey = [cartTotal, shippingFee, appliedPromo?.code ?? "", appliedRedemption?.points ?? 0, combos.length, items.length].join("|");
-  const [storeTotal, setStoreTotal] = useState<{ key: string; finalTotal: number } | null>(null);
+  const reviewedLines = [
+    ...items.map(i => ({ groupId: null, productId: i.productId, quantity: i.quantity, packQuantity: i.collectionQuantity ?? 1 })),
+    ...combos.flatMap(g => g.lines.map(i => ({
+      groupId: g.id, productId: i.productId, quantity: i.quantity, packQuantity: i.packQuantity ?? i.collectionQuantity ?? 1,
+    }))),
+  ];
   useEffect(() => {
+    if (promoEligibleSubtotal <= 0) {
+      setAppliedPromo(null);
+      setAppliedRedemption(null);
+      setRedeemInput("");
+    }
+  }, [promoEligibleSubtotal]);
+  const [retryTotals, setRetryTotals] = useState(0);
+  const [pricingError, setPricingError] = useState("");
+  const [storeTotal, setStoreTotal] = useState<{ key: string; finalTotal: number; promo: number; rewards: number; used: number } | null>(null);
+  const totalsKey = JSON.stringify([reviewedLines, combos.map(g => [g.revision, g.result?.totalToPay]),
+    items.map(i => [i.id, i.lineTotal]), cartTotal, promoEligibleSubtotal, shippingFee, fulfillment,
+    appliedPromo?.code, appliedRedemption?.points, isAuthenticated, email, couponPass?.token, retryTotals]);
+  const canQuote = detailsConfirmed && !cartSaving && !orderId && !cartEmpty && cartChecked && !storeCartFailed
+    && (fulfillment !== "TUMABODA_DELIVERY" || (!!quotePreview && !quoteChecking));
+  useEffect(() => {
+    if (!canQuote) return;
     let cancelled = false;
-    const qs = new URLSearchParams();
-    if (appliedPromo?.code) qs.set("promoCode", appliedPromo.code);
-    if (appliedRedemption?.points) qs.set("redeemPoints", String(appliedRedemption.points));
-    if (shippingFee > 0) qs.set("deliveryFee", String(shippingFee));
-    const q = qs.toString();
+    setPricingError("");
+    setStoreTotal(null);
+    const proof = passFields();
     void (async () => {
       try {
-        const res = await apiFetch(`/api/v1/cart/totals${q ? `?${q}` : ""}`, { session: true, auth: true });
-        if (!res.ok) return;
+        const res = await apiFetch("/api/v1/cart/totals", { method: "POST", session: true, auth: true,
+          json: { deliveryFee: shippingFee, promoCode: appliedPromo?.code, redeemPoints: appliedRedemption?.points, ...proof } });
         const body = await res.json().catch(() => null);
-        const ft = body && body.finalTotal != null ? Number(body.finalTotal) : NaN;
-        if (!cancelled && Number.isFinite(ft) && ft > 0) setStoreTotal({ key: totalsKey, finalTotal: ft });
-      } catch { /* the total on screen stays as worked out here */ }
+        if (cancelled) return;
+        if (!res.ok || !body || body.finalTotal == null) {
+          if (proof.couponToken && /verify|expired|timed out/i.test(body?.message ?? "")) {
+            resetGuestPass();
+            toast.error("Verify your email again to apply rewards.");
+            return;
+          }
+          throw new Error(body?.message || "We couldn't confirm the total. Please try again.");
+        }
+        const finalTotal = Number(body.finalTotal);
+        const promo = Number(body.promoDiscount ?? 0);
+        const rewards = Number(body.pointsDiscount ?? 0);
+        const used = Number(body.pointsUsed ?? 0);
+        if (appliedPromo && !(promo > 0)) throw new Error("This code no longer applies. Remove it to continue.");
+        if (appliedRedemption && (!(rewards > 0) || !(used > 0))) throw new Error("Remove the coupons and check your rewards again.");
+        if (!Number.isFinite(finalTotal) || finalTotal <= 0 || !Number.isFinite(promo + rewards)
+            || Math.abs(finalTotal - (cartTotal + shippingFee - promo - rewards)) > 0.005) {
+          throw new Error("Your cart total changed. Review the cart before paying.");
+        }
+        setStoreTotal({ key: totalsKey, finalTotal, promo, rewards, used });
+      } catch (e) {
+        if (!cancelled) setPricingError(e instanceof Error ? e.message : "Could not confirm the total.");
+      }
     })();
     return () => { cancelled = true; };
-  }, [totalsKey, appliedPromo?.code, appliedRedemption?.points, shippingFee]);
-  const total = storeTotal && storeTotal.key === totalsKey ? storeTotal.finalTotal : localTotal;
+    // totalsKey includes every pricing input, including the verified guest identity.
+  }, [totalsKey, canQuote]);
+  const quote = storeTotal?.key === totalsKey ? storeTotal : null;
+  const readyToPay = canQuote && !!quote && !pricingError && !promoChecking && !redeemChecking && !reopening;
+  const total = quote?.finalTotal ?? cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0);
   const shippingLabel =
     fulfillment === "PICKUP"
       ? "Pickup at shop"
@@ -1511,7 +1625,7 @@ function CheckoutModal() {
               <button type="button" onClick={payNewTotal} className="flex-1 rounded-full px-5 py-3 text-sm font-semibold text-white" style={{ backgroundColor: BRAND }}>
                 Pay Ksh {Math.round(totalMismatch.actual).toLocaleString("en-KE")}
               </button>
-              <button type="button" onClick={() => setTotalMismatch(null)} className="flex-1 rounded-full border border-border px-5 py-3 text-sm font-semibold">
+              <button type="button" disabled={reopening} onClick={editCheckout} className="flex-1 rounded-full border border-border px-5 py-3 text-sm font-semibold">
                 Go back
               </button>
             </div>
@@ -1607,6 +1721,24 @@ function CheckoutModal() {
                     </>
                   )}
                 </p>
+                {!isAuthenticated && (
+                  <label className="mt-3 flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={rememberGuest}
+                      onChange={(e) => {
+                        setRememberGuest(e.target.checked);
+                        if (!e.target.checked) {
+                          setSavedGuestShortcut(null);
+                          try { forgetGuest(); }
+                          catch { toast.error("Please clear saved site data in your browser."); }
+                        }
+                      }} />
+                    <span>Remember my contact and delivery details on this device for 30 days.
+                      <span className="block text-xs text-muted-foreground">
+                        {rememberGuest ? "Untick to forget saved details on this device." : "Leave unticked on a shared device."}
+                      </span>
+                    </span>
+                  </label>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1661,8 +1793,7 @@ function CheckoutModal() {
               <div>
                 <h2 className="font-display text-2xl text-foreground">Get Your Order Right</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Confirm the size, colour, or model for each item below — this is your last
-                  chance to get it right before we pack your order.
+                  {items.length ? "Check quantities and pack sizes. Add colour or model details where needed." : "Review your combos and the quantities in each one."}
                 </p>
               </div>
 
@@ -1679,7 +1810,9 @@ function CheckoutModal() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-display text-sm text-foreground">{it.productName}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">Qty: {it.quantity}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{it.collectionQuantity
+                          ? `${it.quantity} × ${it.collectionName ?? "pack"} of ${it.collectionQuantity} · ${it.totalUnits ?? it.quantity * it.collectionQuantity} units`
+                          : `Qty: ${it.quantity}`} · {fmt(it.lineTotal)}</p>
                         {it.size ? (
                           <span
                             className="mt-1.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
@@ -1708,10 +1841,11 @@ function CheckoutModal() {
                     </div>
                   </div>
                 ))}
-                {combos.map((g) => (
+                {combos.map((g, groupIndex) => (
                   <div key={g.id} className="rounded-xl border border-border bg-card p-4" data-testid="checkout-combo">
-                    <p className="text-xs font-semibold text-accent">Combo</p>
+                    <p className="text-xs font-semibold text-accent">Combo {groupIndex + 1} · {fmt(g.result?.totalToPay ?? 0)}</p>
                     <p className="font-display text-sm text-foreground">{g.name}</p>
+                    {g.result && g.result.saving > 0 && <p className="text-xs">Save {fmt(g.result.saving)}</p>}
                     <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                       {g.lines.map((l) => (
                         <li key={l.id}>
@@ -1836,34 +1970,18 @@ function CheckoutModal() {
 
               {wantsDelivery === true && (
                 <div ref={deliverySearchSectionRef} className="space-y-4">
-                  {/* Location asked ONCE, first — coverage (TumaBoda vs Courier) resolves FROM
-                      this, instead of a blind county question deciding it beforehand. Current
-                      location is the primary action (fastest path); search is the alternative. */}
                   {!resolvedAddress && !showCountyFallback && (
                     <div>
-                      <label className={labelCls}>
-                        Where should we deliver? <span className="text-destructive">*</span>
-                      </label>
-                      <p className="mb-2 mt-1 text-xs text-muted-foreground">
-                        Search your address or use your current location — we'll show you what's available there.
-                        Tip: a single landmark or area name (e.g. "Yaya Center") often finds it faster than a full
-                        address.
-                      </p>
-                      {/* Same visual language as the Confirm-items step's "Please choose a size" —
-                          a persistent, colored prompt rather than only a toast on submit attempt,
-                          so the customer sees this needs completing before they even try to continue. */}
-                      {!addressText.trim() && (
-                        <p className="mb-2 text-xs font-medium text-accent">Please enter or select your delivery address</p>
+                      {!gpsFallback && (
+                        <>
+                          <label htmlFor="delivery-search" className="block text-base font-semibold">
+                            Where should we deliver?
+                          </label>
+                          <p className="mb-2 mt-1 text-sm text-muted-foreground">
+                            Type your estate, town or a nearby landmark. Then choose a place from the list.
+                          </p>
+                        </>
                       )}
-                      <button
-                        type="button"
-                        onClick={useMyLocation}
-                        disabled={locatingMe}
-                        className="mb-2 inline-flex w-full items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
-                        style={{ backgroundColor: BRAND }}
-                      >
-                        <Truck className="h-4 w-4" /> {locatingMe ? "Locating…" : "Use my current location"}
-                      </button>
                       {gpsFallback ? (
                         <GpsConfirmPrompt
                           description={gpsFallback.description}
@@ -1887,15 +2005,21 @@ function CheckoutModal() {
                             setResolvedAddress(addr);
                             if (addr.county) setCounty(addr.county);
                           }}
-                          placeholder="Start typing your delivery address…"
-                          animatedPlaceholder
+                          id="delivery-search"
+                          placeholder="e.g. Yaya Centre or Westlands"
                         />
+                      )}
+                      {!gpsFallback && (
+                        <button type="button" onClick={useMyLocation} disabled={locatingMe}
+                          className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-primary/40 px-3 text-sm font-semibold text-primary disabled:opacity-60">
+                          <Truck className="h-4 w-4" /> {locatingMe ? "Locating…" : "Use my current location"}
+                        </button>
                       )}
                       <div className="mt-3 border-t border-border pt-3">
                         <button
                           type="button"
                           onClick={() => setShowCountyFallback(true)}
-                          className="text-xs font-semibold text-foreground underline underline-offset-2"
+                          className="min-h-11 text-sm font-semibold text-foreground underline underline-offset-2"
                         >
                           Can't find your address? Pick your county instead →
                         </button>
@@ -2147,12 +2271,15 @@ function CheckoutModal() {
                                 />
                               ) : (
                                 <>
+                                  <label htmlFor="rider-search" className="block text-sm font-semibold">
+                                    Search for your estate, town or landmark
+                                  </label>
                                   <AddressAutocompleteInput
                                     value={addressText}
                                     onChange={setAddressText}
                                     onSelect={(addr) => setResolvedAddress(addr)}
-                                    placeholder="Start typing your delivery address…"
-                                    animatedPlaceholder
+                                    id="rider-search"
+                                    placeholder="e.g. Yaya Centre or Westlands"
                                   />
                                   <button
                                     type="button"
@@ -2642,6 +2769,9 @@ function CheckoutModal() {
                 </div>
               )}
 
+              {fulfillment === "TUMABODA_DELIVERY" && !isValidKenyanPhone(tumabodaPhone) && (
+                <p className="text-sm text-muted-foreground">Enter a complete 07 or 01 delivery number before continuing.</p>
+              )}
               <ConsentCheckbox
                 checked={consent}
                 onCheckedChange={setConsent}
@@ -2652,13 +2782,13 @@ function CheckoutModal() {
               <button
                 type="submit"
                 disabled={
-                  !consent ||
+                  !consent || cartSaving ||
                   (fulfillment === "TUMABODA_DELIVERY" && !isValidKenyanPhone(tumabodaPhone))
                 }
                 className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:opacity-90 disabled:opacity-60"
                 style={{ backgroundColor: BRAND }}
               >
-                Continue to payment <ArrowRight className="h-4 w-4" />
+                {cartSaving ? "Updating cart…" : "Continue to payment"} <ArrowRight className="h-4 w-4" />
               </button>
             </form>
             {/* Full-bleed breakout — the rest of this step is capped at max-w-2xl for readable line
@@ -2676,7 +2806,7 @@ function CheckoutModal() {
                 <>
                   <button
                     type="button"
-                    onClick={() => setDetailsConfirmed(false)}
+                    disabled={reopening} onClick={editCheckout}
                     className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground shadow-sm transition hover:bg-secondary"
                   >
                     <ArrowLeft className="h-4 w-4" /> Edit order details
@@ -2697,6 +2827,7 @@ function CheckoutModal() {
                       required
                       value={phone}
                       onChange={(e) => {
+                        payerEdited.current = true;
                         setPhone(e.target.value);
                         setPhoneError(false);
                       }}
@@ -2705,6 +2836,26 @@ function CheckoutModal() {
                       aria-invalid={phoneError}
                       aria-describedby={phoneError ? "mpesa-phone-error" : undefined}
                     />
+                    {fulfillment === "TUMABODA_DELIVERY" && (
+                      <div className="mt-2 text-sm">
+                        <p>Rider contact: {tumabodaPhone}</p>
+                        {normalizePhone(phone) !== normalizePhone(tumabodaPhone) && (
+                          <button type="button" className="min-h-11 font-semibold underline" onClick={() => {
+                            payerEdited.current = false;
+                            setPhone(tumabodaPhone);
+                            setPhoneError(false);
+                          }}>Use delivery number for M-Pesa</button>
+                        )}
+                        {isValidKenyanPhone(savedPayer) && normalizePhone(savedPayer) !== normalizePhone(phone)
+                          && normalizePhone(savedPayer) !== normalizePhone(tumabodaPhone) && (
+                          <button type="button" className="block min-h-11 font-semibold underline" onClick={() => {
+                            payerEdited.current = true;
+                            setPhone(savedPayer);
+                            setPhoneError(false);
+                          }}>Use saved number ending {savedPayer.slice(-4)}</button>
+                        )}
+                      </div>
+                    )}
                     {phoneError && (
                       <p id="mpesa-phone-error" role="alert" className="mt-1 text-xs font-medium text-destructive">
                         Enter your full Safaricom number here, starting with 07 or 01, then tap Pay again.
@@ -2732,10 +2883,10 @@ function CheckoutModal() {
                           <span className="tabular-nums">{fmt(it.lineTotal)}</span>
                         </li>
                       ))}
-                      {combos.map((g) => (
+                      {combos.map((g, groupIndex) => (
                         <li key={g.id} data-testid="summary-combo">
                           <div className="flex justify-between gap-3">
-                            <span className="text-foreground/90">Combo: {g.name}</span>
+                            <span className="text-foreground/90">Combo {groupIndex + 1}: {g.name}</span>
                             {g.result && <span className="tabular-nums">{fmt(g.result.totalToPay)}</span>}
                           </div>
                           {g.result && g.result.saving > 0 && (
@@ -2744,6 +2895,8 @@ function CheckoutModal() {
                               <span className="tabular-nums">{fmt(g.result.saving)}</span>
                             </div>
                           )}
+                          <details open={combos.length === 1}>
+                            <summary className="cursor-pointer py-2 text-xs">View {g.lines.length} combo lines</summary>
                           <ul className="mt-0.5 space-y-0.5 pl-3 text-xs text-muted-foreground">
                             {g.lines.map((l) => (
                               <li key={l.id}>
@@ -2752,10 +2905,19 @@ function CheckoutModal() {
                               </li>
                             ))}
                           </ul>
+                          </details>
                         </li>
                       ))}
                     </ul>
 
+                    {combos.length > 0 && (
+                      <p className="mt-4 rounded-lg bg-secondary p-3 text-sm">
+                        {promoEligibleSubtotal > 0
+                          ? <>Combos count toward the minimum spend. Promo codes apply to {fmt(promoEligibleSubtotal)} of separate products. Choose a promo code or reward coupons.</>
+                          : "Combos already include their savings. Promo codes and reward coupons need a separate product."}
+                      </p>
+                    )}
+                    {promoEligibleSubtotal > 0 && <>
                     {!isAuthenticated && !couponPass && <CheckoutCouponUnlock email={email} onUnlocked={handleUnlocked} />}
 
                     <div className="mt-4 border-t border-border pt-3">
@@ -2774,7 +2936,7 @@ function CheckoutModal() {
                       )}
                       {appliedPromo ? null : appliedRedemption ? (
                         <p className="rounded-lg bg-secondary/60 px-3 py-2 text-[11px] text-muted-foreground">
-                          A promo code can't be combined with Reward Coupons — remove your redeemed coupons above to use one instead.
+                          A promo code can't be combined with Reward Coupons — remove your selected coupons below to use one instead.
                         </p>
                       ) : (
                         <div className="flex gap-2">
@@ -2787,7 +2949,7 @@ function CheckoutModal() {
                           <button
                             type="button"
                             onClick={applyPromoCode}
-                            disabled={promoChecking || !promoCode.trim()}
+                            disabled={promoChecking || redeemChecking || !promoCode.trim()}
                             className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary disabled:opacity-60"
                           >
                             {promoChecking ? "…" : "Apply"}
@@ -2801,7 +2963,7 @@ function CheckoutModal() {
                             <button
                               key={c.code}
                               type="button"
-                              onClick={() => void tryApplyPromoCode(c.code)}
+                              disabled={promoChecking || redeemChecking} onClick={() => void tryApplyPromoCode(c.code)}
                               className="rounded-full border border-accent/50 bg-accent/10 px-3 py-1 text-[11px] font-semibold hover:bg-accent/20"
                             >
                               {c.code} · {c.type === "PERCENT" ? `${c.value}% off` : fmt(c.value)} — Apply
@@ -2816,7 +2978,7 @@ function CheckoutModal() {
                         {appliedRedemption ? (
                           <div className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-xs">
                             <span className="font-medium text-accent">
-                              {appliedRedemption.points} Reward Coupons redeemed
+                              {quote?.used ?? appliedRedemption.points} Reward Coupons selected
                             </span>
                             <button type="button" onClick={removePointsRedemption} className="text-muted-foreground hover:text-foreground">
                               Remove
@@ -2840,7 +3002,7 @@ function CheckoutModal() {
                             <button
                               type="button"
                               onClick={useMaxPoints}
-                              disabled={redeemChecking || !pointsBalance}
+                              disabled={promoChecking || redeemChecking || !pointsBalance}
                               title={`Redeem all ${pointsBalance} Reward Coupons`}
                               className="rounded-lg border border-border px-2.5 py-2 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-60"
                             >
@@ -2849,7 +3011,7 @@ function CheckoutModal() {
                             <button
                               type="button"
                               onClick={() => applyPointsRedemption()}
-                              disabled={redeemChecking || !redeemInput.trim()}
+                              disabled={promoChecking || redeemChecking || !redeemInput.trim()}
                               className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary disabled:opacity-60"
                             >
                               {redeemChecking ? "…" : "Apply"}
@@ -2865,20 +3027,29 @@ function CheckoutModal() {
                       </div>
                     )}
 
+                    </>}
                     <dl className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
                       <Row label="Subtotal" value={fmt(cartTotal)} />
                       <Row label={shippingLabel} value={shippingValue} />
-                      {appliedPromo && <Row label="Discount" value={`-${fmt(appliedPromo.discount)}`} />}
-                      {appliedRedemption && <Row label="Reward Coupons redeemed" value={`-${fmt(appliedRedemption.discount)}`} />}
+                      {appliedPromo && <Row label="Discount" value={`-${fmt(quote?.promo ?? appliedPromo.discount)}`} />}
+                      {appliedRedemption && <Row label="Reward Coupons redeemed" value={`-${fmt(quote?.rewards ?? appliedRedemption.discount)}`} />}
                       <div className="flex justify-between border-t border-border pt-2.5 font-display text-base">
-                        <dt>Total</dt>
+                        <dt>Pay now</dt>
                         <dd className="tabular-nums">{fmt(total)}</dd>
                       </div>
                     </dl>
                     </div>
                   </div>
 
+                  {pricingError && <div role="alert" className="rounded-lg border p-3 text-sm">
+                    {pricingError} <button type="button" className="underline" onClick={() => setRetryTotals(n => n + 1)}>Check again</button>
+                    <Link to="/cart" className="ml-3 underline">Review cart</Link>
+                  </div>}
+                  {isValidKenyanPhone(phone) && <p className="text-center text-sm">M-Pesa prompt to {phone}
+                    <button type="button" className="ml-2 underline" onClick={() => document.getElementById("mpesa-phone")?.focus()}>Change</button>
+                  </p>}
                   <button
+                    disabled={!readyToPay}
                     type="button"
                     onClick={() => {
                       if (!isValidKenyanPhone(phone)) {
@@ -2894,7 +3065,7 @@ function CheckoutModal() {
                     style={{ backgroundColor: BRAND }}
                   >
                     <Smartphone className="h-5 w-5" />
-                    Pay {fmt(total)} with M-Pesa
+                    {readyToPay ? `Pay ${fmt(total)} with M-Pesa` : pricingError ? "Check total before paying" : "Checking total…"}
                   </button>
 
                   <p className="text-center text-[11px] text-muted-foreground">
@@ -2976,11 +3147,17 @@ function CheckoutModal() {
                       M-Pesa said: &ldquo;{errorRaw}&rdquo;
                     </p>
                   )}
+                  {orderId && <label className="mt-4 text-sm">M-Pesa number for retry
+                    <input type="tel" className={inputCls} value={phone} onChange={(e) => {
+                      payerEdited.current = true;
+                      setPhone(e.target.value);
+                    }} />
+                  </label>}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button
                       type="button"
-                      onClick={startPayment}
+                      disabled={reopening || !isValidKenyanPhone(phone)} onClick={startPayment}
                       className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white hover:opacity-90"
                       style={{ backgroundColor: BRAND }}
                     >
@@ -2988,13 +3165,11 @@ function CheckoutModal() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setPayState("idle");
-                        setDetailsConfirmed(false);
-                      }}
+                      disabled={reopening}
+                      onClick={editCheckout}
                       className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-5 py-3 text-sm font-semibold text-foreground hover:bg-secondary"
                     >
-                      <ArrowLeft className="h-4 w-4" /> Edit order details
+                      <ArrowLeft className="h-4 w-4" /> {orderId ? "Cancel unpaid order and edit" : "Edit order details"}
                     </button>
                   </div>
                 </div>
@@ -3014,11 +3189,17 @@ function CheckoutModal() {
                       Order reference: <span className="font-mono font-semibold text-foreground">{orderRef}</span>
                     </p>
                   )}
+                  {orderId && <label className="mt-4 text-sm">M-Pesa number for retry
+                    <input type="tel" className={inputCls} value={phone} onChange={(e) => {
+                      payerEdited.current = true;
+                      setPhone(e.target.value);
+                    }} />
+                  </label>}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button
                       type="button"
-                      onClick={startPayment}
+                      disabled={reopening || !isValidKenyanPhone(phone)} onClick={startPayment}
                       className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
                       style={{ backgroundColor: BRAND }}
                     >
@@ -3026,13 +3207,11 @@ function CheckoutModal() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setPayState("idle");
-                        setDetailsConfirmed(false);
-                      }}
+                      disabled={reopening}
+                      onClick={editCheckout}
                       className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-secondary"
                     >
-                      <ArrowLeft className="h-4 w-4" /> Edit order details
+                      <ArrowLeft className="h-4 w-4" /> {orderId ? "Cancel unpaid order and edit" : "Edit order details"}
                     </button>
                     <Link
                       to="/contact"
@@ -3198,7 +3377,7 @@ function FulfillmentCard({
         }`}
         style={active ? { backgroundColor: BRAND } : undefined}
       >
-        {active ? "Selected ✓" : "Select"}
+        {active ? "Selected ✓" : title === "Pick Up at Our Shop" ? "Collect at shop" : "Deliver to me"}
       </button>
     </div>
   );

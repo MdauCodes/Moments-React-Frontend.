@@ -79,8 +79,8 @@ function WishlistPage() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      addItem({
+                    onClick={async () => {
+                      if (!(await addItem({
                         productId: p.id,
                         productName: p.name,
                         primaryImageUrl: p.primaryImageUrl ?? "",
@@ -89,7 +89,7 @@ function WishlistPage() {
                         finish: p.finish ?? "Standard",
                         quantity: p.moq,
                         unitPrice: p.basePrice ?? 0,
-                      });
+                      }))) return;
                       toast.success("Added to cart");
                     }}
                     className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
