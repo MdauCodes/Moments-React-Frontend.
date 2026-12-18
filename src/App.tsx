@@ -180,6 +180,7 @@ const AdminPaymentsLogPage = lazy(() => import("@/routes/_adminAuth.admin.paymen
 const AdminFailedPaymentsPage = lazy(() => import("@/routes/_adminAuth.admin.failed-payments"));
 const AdminDeliverySettingsPage = lazy(() => import("@/routes/_adminAuth.admin.delivery-settings"));
 const AdminRefundRequestsPage = lazy(() => import("@/routes/_adminAuth.admin.refund-requests"));
+const AdminComplaintsPage = lazy(() => import("@/routes/_adminAuth.admin.complaints"));
 const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos.index"));
 const AdminComboEditPage = lazy(() => import("@/routes/_adminAuth.admin.combos.$id"));
 const AdminComboKindsPage = lazy(() => import("@/routes/_adminAuth.admin.combos.kinds"));
@@ -420,6 +421,7 @@ export default function App() {
                       <Route path="/admin/failed-payments" element={<Suspense fallback={<AdminRouteFallback />}><AdminFailedPaymentsPage /></Suspense>} />
                       <Route path="/admin/delivery-settings" element={<Suspense fallback={<AdminRouteFallback />}><AdminDeliverySettingsPage /></Suspense>} />
                       <Route path="/admin/refund-requests" element={<Suspense fallback={<AdminRouteFallback />}><AdminRefundRequestsPage /></Suspense>} />
+                      <Route path="/admin/complaints" element={<Suspense fallback={<AdminRouteFallback />}><AdminComplaintsPage /></Suspense>} />
                       <Route path="/admin/combos" element={<Suspense fallback={<AdminRouteFallback />}><AdminCombosIndexPage /></Suspense>} />
                       <Route path="/admin/combos/kinds" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboKindsPage /></Suspense>} />
                       <Route path="/admin/combos/swaps" element={<Suspense fallback={<AdminRouteFallback />}><AdminComboSwapsPage /></Suspense>} />

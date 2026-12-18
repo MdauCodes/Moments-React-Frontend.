@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAdminOrders } from "@/contexts/AdminOrdersContext";
 import { startOrderAlertSound, stopOrderAlertSound } from "@/lib/orderAlertSound";
+import { startTitleFlash } from "@/lib/titleFlash";
 
 /** Interrupts whatever the admin is doing when a new website order lands and keeps ringing until
  *  they explicitly acknowledge it — no overlay-click or Esc dismissal, on purpose. */
@@ -28,17 +29,7 @@ export function NewOrderAlertModal() {
 
   useEffect(() => {
     if (!open) return;
-    const original = document.title;
-    const count = newOrderAlerts.length;
-    let on = true;
-    const t = setInterval(() => {
-      document.title = on ? `(${count}) NEW ORDER!` : original;
-      on = !on;
-    }, 800);
-    return () => {
-      clearInterval(t);
-      document.title = original;
-    };
+    return startTitleFlash(`(${newOrderAlerts.length}) NEW ORDER!`);
   }, [open, newOrderAlerts.length]);
 
   if (!open) return null;

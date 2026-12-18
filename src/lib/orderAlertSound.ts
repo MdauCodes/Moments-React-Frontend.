@@ -5,6 +5,8 @@
 
 let ctx: AudioContext | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
+// Several alert modals (new order, return request) can ring at once; the loop stops only when the last one closes.
+let openCount = 0;
 
 function getCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -53,6 +55,7 @@ function ring() {
 }
 
 export function startOrderAlertSound(): void {
+  openCount += 1;
   if (timer) return;
   try {
     ring();
@@ -63,6 +66,8 @@ export function startOrderAlertSound(): void {
 }
 
 export function stopOrderAlertSound(): void {
+  openCount = Math.max(0, openCount - 1);
+  if (openCount > 0) return;
   if (timer) clearInterval(timer);
   timer = null;
 }

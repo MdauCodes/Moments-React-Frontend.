@@ -99,6 +99,7 @@ export const navSections: NavSection[] = [
       { label: "Stuck Payments", to: "/admin/payments", icon: AlertTriangle, requiresAny: [PERM.ORDER_VERIFY_PAYMENT] },
       { label: "Failed Payments", to: "/admin/failed-payments", icon: XCircle, requiresAny: [PERM.ORDER_VERIFY_PAYMENT] },
       { label: "Refund Requests", to: "/admin/refund-requests", icon: Undo2, requiresAny: [PERM.PAYMENT_REFUND] },
+      { label: "Complaints", to: "/admin/complaints", icon: AlertTriangle, requiresAny: [PERM.ORDER_VIEW] },
     ],
   },
   {

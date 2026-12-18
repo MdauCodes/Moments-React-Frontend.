@@ -1,7 +1,7 @@
 import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Package, MapPin, Phone, Mail, RotateCcw, ShoppingBag, CheckCircle2, Clock, Truck, AlertCircle, Undo2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardPageShell } from "@/components/dashboard/DashboardPageShell";
@@ -18,6 +18,7 @@ import { useCart } from "@/contexts/CartContext";
 import { groupOrderLines, orderSavings } from "@/lib/combos";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
+import { ComplaintSection, parseHelp } from "@/components/orders/ComplaintForm";
 
 
 
@@ -42,8 +43,12 @@ function OrderDetailPage() {
   const { reference } = useParams();
   const { addItem, waitingOrder } = useCart();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const help = parseHelp(searchParams.get("help"));
+  const refundRef = useRef<HTMLDivElement>(null);
   const [order, setOrder] = useState<CustomerOrder | null | undefined>(undefined);
   const [refund, setRefund] = useState<RefundRequest | null>(null);
+  const [refundLoaded, setRefundLoaded] = useState(false);
   const [showRefundForm, setShowRefundForm] = useState(false);
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -53,13 +58,22 @@ function OrderDetailPage() {
 
   useEffect(() => {
     orderStore.getMine(reference ?? "").then((res) => setOrder(res.order));
-    refundStore.getForOrder(reference ?? "").then(setRefund);
+    setRefundLoaded(false);
+    refundStore.getForOrder(reference ?? "").then(setRefund).catch(() => setRefund(null)).finally(() => setRefundLoaded(true));
     orderReviewStore.getForOrder(reference ?? "").then(setOrderReview);
   }, [reference]);
 
   const StatusIcon = useMemo(() => statusIcon(order?.status ?? ""), [order?.status]);
   const eligibility = useMemo(() => order ? refundEligibility(order) : { eligible: false }, [order]);
   const cancel = useMemo(() => (order ? cancelOption(order) : ({ kind: "none" } as const)), [order]);
+
+  // help=return from an order email: open the refund form once the order and any existing request are in.
+  useEffect(() => {
+    // Wait for the refund lookup: opening early could let a duplicate request be sent.
+    if (help !== "return" || !order || !refundLoaded) return;
+    if (!refund && refundEligibility(order).eligible) setShowRefundForm(true);
+    refundRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [help, order, refund, refundLoaded]);
 
   if (order === undefined) {
     return (
@@ -154,6 +168,14 @@ function OrderDetailPage() {
 
         <OutsideHoursNotice message={order.outsideHoursMessage} className="mt-6" />
 
+        <div ref={refundRef}>
+          {help === "return" && !eligibility.eligible && !refund && (
+            <p className="mt-3 text-sm text-muted-foreground" data-testid="return-not-eligible">
+              A return can't be requested for this order: {("reason" in eligibility && eligibility.reason) || "it isn't eligible"}.
+            </p>
+          )}
+        </div>
+
         {refund && <RefundRequestCard request={refund} total={order.total} />}
 
         {/* Same understated treatment as the refund link below. Unpaid: cancelled on the spot.
@@ -199,7 +221,7 @@ function OrderDetailPage() {
           </button>
         )}
 
-        {showRefundForm && (
+        {showRefundForm && !refund && (
           <RefundForm
             onCancel={() => setShowRefundForm(false)}
             onSubmit={async (reason, desiredAction) => {
@@ -250,6 +272,13 @@ function OrderDetailPage() {
             }}
           />
         )}
+
+        <ComplaintSection
+          reference={order.reference}
+          auth={{ kind: "account" }}
+          defaultOpen={help === "problem"}
+          scrollOnOpen={help === "problem"}
+        />
 
         <div className="mt-8 grid gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-6">
