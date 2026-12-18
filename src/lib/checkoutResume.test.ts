@@ -94,11 +94,13 @@ describe("who sees a waiting order", () => {
     assert.equal(pendingCheckoutFor(guest, s, 1), null);
     assert.equal(readPendingCheckout(s, 1)?.orderId, "a");
   });
-  it("a guest's order follows the same session into a sign-in, not another session", () => {
+  it("a guest's order is shown only to that guest session, never to an account signing in later (shared computer)", () => {
     const s = memory();
     savePendingCheckout(order("g", guest.owner), s, 0);
-    assert.equal(pendingCheckoutFor(A, s, 1)?.orderId, "g");
+    assert.equal(pendingCheckoutFor(guest, s, 1)?.orderId, "g");
+    assert.equal(pendingCheckoutFor(A, s, 1), null);
     assert.equal(pendingCheckoutFor(otherGuest, s, 1), null);
+    assert.equal(readPendingCheckout(s, 1)?.orderId, "g", "kept, only hidden");
   });
   it("viewer ids", () => {
     assert.deepEqual(viewerOf({ id: 7 }, "s"), { owner: "7", guest: "guest:s" });

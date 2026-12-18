@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 const m = vi.hoisted(() => ({
-  cart: {} as any, status: vi.fn(), place: vi.fn(), stk: vi.fn(), clear: vi.fn(),
+  cart: {} as any, status: vi.fn(), place: vi.fn(), stk: vi.fn(), clear: vi.fn(), refresh: vi.fn(async () => {}),
   auth: { authChecked: true, isAuthenticated: false, user: null as null | { id: string; firstName: string; lastName: string; email: string } },
 }));
 vi.mock("@/contexts/CartContext", () => ({ useCart: () => m.cart }));
@@ -58,7 +58,7 @@ beforeEach(() => {
   m.cart = {
     items: [{ id: "l1", productId: "p1", productName: "Box", quantity: 1, unitPrice: 100, lineTotal: 100 }],
     combos: [], comboTotal: 0, cartTotal: 100, promoEligibleSubtotal: 100, pointsEligibleAmount: 100,
-    storeCartSynced: true, refreshCart: async () => {}, clearCart: m.clear,
+    storeCartSynced: true, refreshCart: m.refresh, clearCart: m.clear,
   };
 });
 afterEach(() => {
@@ -78,7 +78,9 @@ it("SUCCESS goes to confirmation and clears only that order", async () => {
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/order-confirmation?ref=REF-o1"));
   expect(m.status).toHaveBeenCalledWith("o1");
   expect(ids()).toEqual(["other"]);
-  expect(m.clear).toHaveBeenCalled();
+  // The store cart may already hold a newer cart (another device): it is refreshed, never emptied.
+  expect(m.clear).not.toHaveBeenCalled();
+  expect(m.refresh).toHaveBeenCalled();
 });
 
 it("CLOSED_ORDER_PAID shows cancelled-but-paid, no retry", async () => {
@@ -202,4 +204,14 @@ it("signing out while the status answer is on its way: the answer is ignored and
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/cart"));
   expect(screen.queryByText("Payment failed")).toBeNull();
   expect(ids()).toEqual(["a1"]);
+});
+
+it("a guest's waiting order is not shown to an account that signs in later on the same browser", async () => {
+  emptyCart();
+  seed("g1", GUEST);
+  m.auth = { ...m.auth, isAuthenticated: true, user: userB };
+  mount();
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/cart"));
+  expect(m.status).not.toHaveBeenCalled();
+  expect(ids()).toEqual(["g1"]);
 });

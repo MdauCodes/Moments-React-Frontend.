@@ -9,8 +9,11 @@
 //   sessionStorage (this tab only, gone when the tab closes) and records who typed it. It is shown only to that same
 //   owner. Never the rewards pass or anything secret.
 //
-// Owners: a signed-in shopper is their account id; a guest is "guest:" plus this browser's cart session id. A guest's
-// records follow the same session into a sign-in (same person, same tab); an account's never reach anyone else.
+// Owners: a signed-in shopper is their account id; a guest is "guest:" plus this browser's cart session id.
+// - A waiting order is shown only to its exact owner. The guest session id is browser wide and outlives sign-out, so a
+//   guest's order is never shown to an account that signs in later (a shared computer); it stays for that guest session.
+// - A form draft (this tab only, 6 hours) may follow the same guest session into a sign-in; an account's never reaches
+//   anyone else.
 
 export interface PendingCheckout {
   orderId: string;
@@ -124,9 +127,9 @@ export function readPendingCheckout(store: Store | null = local(), now = Date.no
   return readPendingCheckouts(store, now)[0] ?? null;
 }
 
-/** The newest waiting order this viewer may see. Others' entries are hidden, never deleted. */
+/** The newest waiting order of exactly this owner. Others' entries are hidden, never deleted. */
 export function pendingCheckoutFor(viewer: Viewer, store: Store | null = local(), now = Date.now()): PendingCheckout | null {
-  return readPendingCheckouts(store, now).find((p) => visibleTo(p.owner, viewer)) ?? null;
+  return readPendingCheckouts(store, now).find((p) => !!p.owner && p.owner === viewer.owner) ?? null;
 }
 
 /** Removes only the order that was settled. */

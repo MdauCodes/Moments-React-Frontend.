@@ -1059,7 +1059,9 @@ function CheckoutModal() {
         if (settles(action)) clearPendingCheckout(pending.orderId);
         if (action === "confirmed") {
           clearCheckoutDraft();
-          clearCart();
+          // Not clearCart(): that empties the store cart, which may hold a newer cart built since (another device).
+          // The paid order's lines left the cart when it was placed; just show the store's cart as it is.
+          void refreshCart();
           leaving = true;
           navigate(`/order-confirmation?ref=${pending.orderRef}`, { replace: true });
           return;
@@ -1340,8 +1342,9 @@ function CheckoutModal() {
         const other = pendingCheckoutFor(viewerRef.current);
         if (other) {
           const action = resumeActionFor(await orderStore.getPaymentStatus(other.orderId));
-          if (settles(action)) clearPendingCheckout(other.orderId);
-          else if (action !== "closed") {
+          // Paid, or cancelled before payment: either way it no longer holds anything, so its entry goes.
+          if (settles(action) || action === "closed") clearPendingCheckout(other.orderId);
+          else {
             toast.error(`Order ${other.orderRef} is still waiting for payment. Pay for it, or cancel it, before placing another.`);
             setPayState("idle");
             window.location.assign("/checkout");
