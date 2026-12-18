@@ -77,11 +77,12 @@ export function readPendingCheckout(store: Store | null = local(), now = Date.no
   }
 }
 
-/** The waiting order of this shopper only. One placed under another sign-in (or as a guest before signing in, or the
- *  other way round) is forgotten here, not shown: its reopen would be refused anyway. */
+/** The waiting order this shopper may see. A guest's order stays visible after signing in on the same browser (the store
+ *  matches a guest cart by its session, which survives sign-in). An account's order is hidden from anyone else, but
+ *  never deleted here: deleting it would let the browser copy of the cart be checked out a second time. */
 export function pendingCheckoutFor(owner: string, store: Store | null = local(), now = Date.now()): PendingCheckout | null {
   const p = readPendingCheckout(store, now);
-  if (p && p.owner !== undefined && p.owner !== owner) { clearPendingCheckout(store); return null; }
+  if (p && p.owner !== undefined && p.owner !== "guest" && p.owner !== owner) return null;
   return p;
 }
 

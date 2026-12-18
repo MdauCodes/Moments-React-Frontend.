@@ -53,12 +53,18 @@ describe("waiting order", () => {
 });
 
 describe("whose waiting order", () => {
-  it("another sign-in on this browser does not get it, and it is forgotten", () => {
+  it("an account's order is hidden from anyone else, but kept", () => {
     const s = memory();
     savePendingCheckout({ orderId: "o1", orderRef: "ORD-1", checkoutKey: "k1", total: 5, owner: "u1" }, s);
     assert.equal(pendingCheckoutFor("u1", s)?.orderRef, "ORD-1");
     assert.equal(pendingCheckoutFor("guest", s), null);
-    assert.equal(readPendingCheckout(s), null);
+    assert.equal(pendingCheckoutFor("u2", s), null);
+    assert.equal(readPendingCheckout(s)?.orderRef, "ORD-1");
+  });
+  it("a guest's order is still theirs after signing in", () => {
+    const s = memory();
+    savePendingCheckout({ orderId: "o1", orderRef: "ORD-1", checkoutKey: "k1", total: 5, owner: "guest" }, s);
+    assert.equal(pendingCheckoutFor("u1", s)?.orderRef, "ORD-1");
   });
   it("owner from the signed-in user", () => {
     assert.equal(ownerOf({ id: 7 }), "7");

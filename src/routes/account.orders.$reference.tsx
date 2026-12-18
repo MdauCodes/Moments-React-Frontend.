@@ -40,7 +40,7 @@ function statusTone(status: string) {
 
 function OrderDetailPage() {
   const { reference } = useParams();
-  const { addItem } = useCart();
+  const { addItem, waitingOrder } = useCart();
   const navigate = useNavigate();
   const [order, setOrder] = useState<CustomerOrder | null | undefined>(undefined);
   const [refund, setRefund] = useState<RefundRequest | null>(null);
@@ -75,6 +75,12 @@ function OrderDetailPage() {
 
   async function handleReorder() {
     if (!order) return;
+    // The store adds re-ordered items straight to a cart: not while another order waits for payment (lib/checkoutResume).
+    if (waitingOrder) {
+      toast.error(`Order ${waitingOrder.orderRef} is waiting for payment. Pay for it, or cancel it, before re-ordering.`);
+      navigate("/checkout");
+      return;
+    }
     setReordering(true);
     const res = await orderStore.reorder(order.reference);
     if (res.ok) {

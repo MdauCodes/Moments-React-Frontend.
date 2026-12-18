@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
-import { ownerOf, pendingCheckoutFor, type PendingCheckout } from "@/lib/checkoutResume";
+import { ownerOf, pendingCheckoutFor, readPendingCheckout, type PendingCheckout } from "@/lib/checkoutResume";
 import { toast } from "sonner";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -374,7 +374,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (parsed.length > 0 || groups.length > 0) {
           setItems(parsed);
           applyCombos(data, parsed);
-        } else if (localItems.length > 0 && !pendingCheckoutFor(ownerOf(user))) {
+        } else if (localItems.length > 0 && !readPendingCheckout()) {
           // Not while an order is waiting for payment: its lines are held by the store with that order, and a
           // second cart built from this browser copy could be checked out again (and blocks reopening the first).
           // Counted as a change: a read meanwhile would see a half filled cart.
@@ -465,12 +465,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   /** While an order waits for payment its lines are held with it on the store; a new store cart now would block
    *  reopening it ("Another cart is active") and could lead to paying for the same goods twice. */
-  function blockedByWaitingOrder(): boolean {
+  function waitingOrderMessage(): string | null {
     const p = authChecked ? pendingCheckoutFor(ownerOf(user)) : null;
-    if (!p) return false;
-    toast.error(`Order ${p.orderRef} is waiting for payment. Pay for it, or cancel it to change your cart.`, {
-      action: { label: "Go to payment", onClick: () => window.location.assign("/checkout") },
-    });
+    return p ? `Order ${p.orderRef} is waiting for payment. Pay for it, or cancel it to change your cart.` : null;
+  }
+  function blockedByWaitingOrder(): boolean {
+    const message = waitingOrderMessage();
+    if (!message) return false;
+    toast.error(message, { action: { label: "Go to payment", onClick: () => window.location.assign("/checkout") } });
     return true;
   }
 
@@ -600,7 +602,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (data !== undefined) showReadCart(data);
   }
 
-  const addCombo: CartContextValue["addCombo"] = (slug, lines, opts) => blockedByWaitingOrder() ? Promise.resolve({ ok: false }) : changing(async () => {
+  const addCombo: CartContextValue["addCombo"] = (slug, lines, opts) => waitingOrderMessage() ? Promise.resolve({ ok: false, message: waitingOrderMessage() ?? undefined }) : changing(async () => {
     const before = new Set(combos.map((g) => g.id));
     // Meta's AddToCart for a combo: sent once, only when the combo is in the cart, from the server's own answer.
     const reportAdded = (data: unknown) => {
