@@ -11,13 +11,25 @@ vi.mock("@/contexts/AdminReturnAlertsContext", () => ({ useAdminReturnAlerts: ()
 vi.mock("@/contexts/AdminAuthContext", () => ({ useAuth: () => ({ user: null, hasPermission: (p: string) => perms.includes(p) }) }));
 vi.mock("@/lib/roles", () => ({ resolveStaffRole: () => "STAFF" }));
 vi.mock("@/services/adminResources", () => ({ adminResources: { notifications: { markRead: (...a: unknown[]) => markRead(...a) } } }));
+const flash = vi.fn((_t: string) => () => {});
+vi.mock("@/lib/titleFlash", () => ({ startTitleFlash: (t: string) => flash(t) }));
 vi.mock("@/lib/orderAlertSound", () => ({ startOrderAlertSound: vi.fn(), stopOrderAlertSound: vi.fn() }));
 
 import { NewReturnAlertModal } from "@/components/admin/NewReturnAlertModal";
 const show = () => render(<MemoryRouter><NewReturnAlertModal /></MemoryRouter>);
-afterEach(() => { cleanup(); markRead.mockClear(); acknowledgeReturns.mockClear(); });
+afterEach(() => { flash.mockClear(); cleanup(); markRead.mockClear(); acknowledgeReturns.mockClear(); });
 
 describe("NewReturnAlertModal", () => {
+  it("title flash says NEW REPLY! for replies and NEW RETURN! otherwise", () => {
+    alerts = [note("r", "CUSTOMER_REPLY")]; perms = [];
+    show();
+    expect(flash).toHaveBeenCalledWith("(1) NEW REPLY!");
+    cleanup(); flash.mockClear();
+    alerts = [note("r", "CUSTOMER_REPLY"), note("c", "ORDER_COMPLAINT")];
+    show();
+    expect(flash).toHaveBeenCalledWith("(2) NEW RETURN!");
+  });
+
   it("staff without permission only see Acknowledge, which marks nothing read", () => {
     alerts = [note("a", "REFUND_REQUESTED")]; perms = [];
     show();

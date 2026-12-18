@@ -14,6 +14,7 @@ import { useAdminAuth } from "@/contexts/AdminAuthContext";
 import { useVisibilityInterval } from "@/lib/useVisibilityInterval";
 import { primeOrderAlertSound } from "@/lib/orderAlertSound";
 import { serverNow } from "@/lib/serverTime";
+import { canSeeCustomerReplies } from "@/lib/replyAlertAccess";
 
 const ALERT_MAX_AGE_MS = 24 * 60 * 60_000;
 const POLL_INTERVAL_MS = 60_000;
@@ -48,8 +49,9 @@ interface AdminReturnAlertsContextValue {
 const AdminReturnAlertsContext = createContext<AdminReturnAlertsContextValue | undefined>(undefined);
 
 export function AdminReturnAlertsProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAdminAuth();
-  const [returnAlerts, setReturnAlerts] = useState<AdminNotificationDto[]>([]);
+  const { isAuthenticated, user, hasPermission } = useAdminAuth();
+  const canSeeReplies = canSeeCustomerReplies(user, hasPermission);
+  const [allAlerts, setReturnAlerts] = useState<AdminNotificationDto[]>([]);
   const seenRef = useRef<Set<string>>(new Set());
   const inflight = useRef<Promise<void> | null>(null);
 
@@ -122,13 +124,18 @@ export function AdminReturnAlertsProvider({ children }: { children: ReactNode })
     primeOrderAlertSound();
   }, []);
 
+  // Staff who can't manage orders never ring or pop up for customer replies (they carry the customer's email text).
+  const returnAlerts = useMemo(
+    () => (canSeeReplies ? allAlerts : allAlerts.filter((n) => n.type !== "CUSTOMER_REPLY")),
+    [allAlerts, canSeeReplies],
+  );
   const alertsRef = useRef(returnAlerts);
   alertsRef.current = returnAlerts;
 
   const acknowledgeReturns = useCallback(() => {
     const ids = alertsRef.current.map((n) => n.id);
     if (ids.length > 0) saveAcked([...loadAcked(), ...ids]);
-    setReturnAlerts([]);
+    setReturnAlerts((prev) => prev.filter((n) => !ids.includes(n.id)));
   }, []);
 
   const value = useMemo(() => ({ returnAlerts, acknowledgeReturns }), [returnAlerts, acknowledgeReturns]);

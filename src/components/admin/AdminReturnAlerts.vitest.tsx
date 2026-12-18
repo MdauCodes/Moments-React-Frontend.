@@ -7,7 +7,10 @@ let emit: () => void = () => {};
 vi.mock("@/services/commerceApi", () => ({
   subscribeToAdminOrderEvents: (cb: () => void) => { emit = cb; return () => {}; },
 }));
-vi.mock("@/contexts/AdminAuthContext", () => ({ useAdminAuth: () => ({ isAuthenticated: true }) }));
+let manager = true;
+vi.mock("@/contexts/AdminAuthContext", () => ({
+  useAdminAuth: () => ({ isAuthenticated: true, user: null, hasPermission: (p: string) => manager && p === "ORDER_MANAGE_ALL" }),
+}));
 vi.mock("@/lib/serverTime", () => ({ serverNow: () => Date.now() }));
 
 import { AdminReturnAlertsProvider, useAdminReturnAlerts } from "@/contexts/AdminReturnAlertsContext";
@@ -28,7 +31,7 @@ const refetch = async () => {
   vi.useRealTimers();
 };
 
-beforeEach(() => list.mockReset());
+beforeEach(() => { list.mockReset(); manager = true; });
 afterEach(cleanup);
 
 describe("AdminReturnAlertsProvider", () => {
@@ -51,6 +54,13 @@ describe("AdminReturnAlertsProvider", () => {
     list.mockResolvedValue({ content: [note("r", { type: "CUSTOMER_REPLY", title: "Customer replied: ORD-1" }), note("s", { type: "CUSTOMER_REPLY", read: true })] });
     await mount();
     expect(api.returnAlerts.map((n) => n.id)).toEqual(["r"]);
+  });
+
+  it("hides CUSTOMER_REPLY from staff without order management, keeping other alerts", async () => {
+    manager = false;
+    list.mockResolvedValue({ content: [note("r", { type: "CUSTOMER_REPLY" }), note("a")] });
+    await mount();
+    expect(api.returnAlerts.map((n) => n.id)).toEqual(["a"]);
   });
 
   it("does not alert twice for the same id", async () => {

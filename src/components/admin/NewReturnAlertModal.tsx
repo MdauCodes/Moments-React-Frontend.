@@ -41,8 +41,9 @@ export function NewReturnAlertModal() {
 
   useEffect(() => {
     if (!open) return;
-    return startTitleFlash(`(${returnAlerts.length}) NEW RETURN!`);
-  }, [open, returnAlerts.length]);
+    const replyOnly = returnAlerts.every((n) => isReply(n.type));
+    return startTitleFlash(`(${returnAlerts.length}) ${replyOnly ? "NEW REPLY!" : "NEW RETURN!"}`);
+  }, [open, returnAlerts]);
 
   if (!open) return null;
 

@@ -8,6 +8,7 @@ import { ArrowLeftRight, Bell, BellRing, Globe, HelpCircle, LogOut, Menu, PanelL
 
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
 import { RoleBadge } from "@/components/admin/RoleBadge";
+import { canSeeCustomerReplies } from "@/lib/replyAlertAccess";
 import { resolveStaffRole, STAFF_ROLE_DISPLAY } from "@/lib/roles";
 import { OnboardingTour } from "@/components/admin/OnboardingTour";
 import { TumaBodaStrategyGuide } from "@/components/admin/TumaBodaStrategyGuide";
@@ -298,7 +299,7 @@ export function AdminLayout(props: AdminLayoutProps) {
 }
 
 function FullAdminLayout({ title, actionLabel, onAction, onReload, hideHeaderSearch, children }: AdminLayoutProps) {
-  const { user, logout, permissions } = useAdminAuth();
+  const { user, logout, permissions, hasPermission } = useAdminAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const pathname = location.pathname;
@@ -815,8 +816,16 @@ function FullAdminLayout({ title, actionLabel, onAction, onReload, hideHeaderSea
                           cursor: "pointer",
                         }}
                       >
-                        <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 650 }}>{n.title}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--admin-muted)", marginTop: 2 }}>{n.message}</div>
+                        {n.type === "CUSTOMER_REPLY" && !canSeeCustomerReplies(user, hasPermission) ? (
+                          <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 650 }}>
+                            {`A customer replied about ${n.orderReference ?? "an order"}`}
+                          </div>
+                        ) : (
+                          <>
+                            <div style={{ fontSize: 12.5, fontWeight: n.read ? 500 : 650 }}>{n.title}</div>
+                            <div style={{ fontSize: 11.5, color: "var(--admin-muted)", marginTop: 2 }}>{n.message}</div>
+                          </>
+                        )}
                       </button>
                     ))
                   )}
