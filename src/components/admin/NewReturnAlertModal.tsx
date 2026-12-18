@@ -16,8 +16,12 @@ import { startTitleFlash } from "@/lib/titleFlash";
 import { useAuth } from "@/contexts/AdminAuthContext";
 import { PERM } from "@/lib/permissions";
 import { resolveStaffRole } from "@/lib/roles";
+import { CRM_URL } from "@/config/crm";
 
 const isComplaint = (type: string) => type === "ORDER_COMPLAINT";
+const isReply = (type: string) => type === "CUSTOMER_REPLY";
+const kindOf = (type: string): "replies" | "complaints" | "returns" =>
+  isReply(type) ? "replies" : isComplaint(type) ? "complaints" : "returns";
 
 /** Same loud, undismissable alert as a new order, for a customer's return/refund/cancellation request. */
 export function NewReturnAlertModal() {
@@ -42,24 +46,34 @@ export function NewReturnAlertModal() {
 
   if (!open) return null;
 
-  const complaints = returnAlerts.filter((n) => isComplaint(n.type)).length;
-  const allComplaints = complaints === returnAlerts.length;
-  const noComplaints = complaints === 0;
-  const single = returnAlerts.length === 1;
-  const title = allComplaints
-    ? single ? "New complaint" : `${returnAlerts.length} new complaints`
-    : noComplaints
-      ? single ? "New return request" : `${returnAlerts.length} new return requests`
-      : `${returnAlerts.length} customer requests need you`;
+  const count = (k: "replies" | "complaints" | "returns") => returnAlerts.filter((n) => kindOf(n.type) === k).length;
+  const complaints = count("complaints");
+  const replies = count("replies");
+  const returns = count("returns");
+  const total = returnAlerts.length;
+  const single = total === 1;
+  const title =
+    replies === total
+      ? single ? "A customer replied to an order email" : `${total} customer replies`
+      : complaints === total
+        ? single ? "New complaint" : `${total} new complaints`
+        : returns === total
+          ? single ? "New return request" : `${total} new return requests`
+          : `${total} customer requests need you`;
 
-  const hasReturns = !allComplaints;
+  const hasReturns = returns > 0;
   const hasComplaints = complaints > 0;
+  const hasReplies = replies > 0;
   // Only the click that opens the target page marks that kind read; Acknowledge never does.
-  const openRequests = (kind: "returns" | "complaints") => {
-    const ids = returnAlerts.filter((n) => isComplaint(n.type) === (kind === "complaints")).map((n) => n.id);
+  const openRequests = (kind: "returns" | "complaints" | "replies") => {
+    const ids = returnAlerts.filter((n) => kindOf(n.type) === kind).map((n) => n.id);
     acknowledgeReturns();
     for (const id of ids) {
       adminResources.notifications.markRead(id).catch((err) => console.warn("markRead failed", err));
+    }
+    if (kind === "replies") {
+      window.open(`${CRM_URL}/inbox`, "_blank", "noopener,noreferrer");
+      return;
     }
     navigate(kind === "complaints" ? "/admin/complaints" : "/admin/refund-requests");
   };
@@ -83,7 +97,7 @@ export function NewReturnAlertModal() {
               {returnAlerts.slice(0, 5).map((n) => (
                 <li key={n.id} className="rounded-md border bg-muted/50 p-3">
                   <div className="text-xs font-medium uppercase text-red-600">
-                    {isComplaint(n.type) ? "Complaint" : "Return request"}
+                    {isReply(n.type) ? "Customer reply" : isComplaint(n.type) ? "Complaint" : "Return request"}
                   </div>
                   <div className="font-semibold text-foreground">
                     {n.orderReference ? `${n.orderReference}: ` : ""}
@@ -107,6 +121,11 @@ export function NewReturnAlertModal() {
           {hasComplaints && canOpenComplaints && (
             <Button size="lg" className="w-full bg-red-600 text-white hover:bg-red-700" onClick={() => openRequests("complaints")}>
               Open complaints
+            </Button>
+          )}
+          {hasReplies && (
+            <Button size="lg" className="w-full bg-red-600 text-white hover:bg-red-700" onClick={() => openRequests("replies")}>
+              Open the reply in the CRM
             </Button>
           )}
           {blocked && (

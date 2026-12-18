@@ -17,7 +17,7 @@ import { serverNow } from "@/lib/serverTime";
 
 const ALERT_MAX_AGE_MS = 24 * 60 * 60_000;
 const POLL_INTERVAL_MS = 60_000;
-const ALERT_TYPES = new Set(["REFUND_REQUESTED", "ORDER_COMPLAINT"]);
+const ALERT_TYPES = new Set(["REFUND_REQUESTED", "ORDER_COMPLAINT", "CUSTOMER_REPLY"]);
 const ACK_KEY = "moments.returnAlerts.ack";
 const ACK_CAP = 200;
 

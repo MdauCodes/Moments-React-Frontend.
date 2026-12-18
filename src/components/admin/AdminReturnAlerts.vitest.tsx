@@ -47,6 +47,12 @@ describe("AdminReturnAlertsProvider", () => {
     expect(api.returnAlerts.map((n) => n.id)).toEqual(["x"]);
   });
 
+  it("alerts on unread CUSTOMER_REPLY too", async () => {
+    list.mockResolvedValue({ content: [note("r", { type: "CUSTOMER_REPLY", title: "Customer replied: ORD-1" }), note("s", { type: "CUSTOMER_REPLY", read: true })] });
+    await mount();
+    expect(api.returnAlerts.map((n) => n.id)).toEqual(["r"]);
+  });
+
   it("does not alert twice for the same id", async () => {
     list.mockResolvedValue({ content: [note("a")] });
     await mount();

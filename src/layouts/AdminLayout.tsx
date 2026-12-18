@@ -789,6 +789,9 @@ function FullAdminLayout({ title, actionLabel, onAction, onReload, hideHeaderSea
                           if (n.type === "REFUND_REQUESTED") {
                             navigate("/admin/refund-requests");
                             setNotifOpen(false);
+                          } else if (n.type === "CUSTOMER_REPLY") {
+                            window.open(`${CRM_URL}/inbox`, "_blank", "noopener,noreferrer");
+                            setNotifOpen(false);
                           } else if (n.type === "ORDER_COMPLAINT") {
                             navigate("/admin/complaints");
                             setNotifOpen(false);
