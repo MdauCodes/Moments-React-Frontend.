@@ -47,12 +47,19 @@ describe("resolve dialog", () => {
     expect(screen.getByText("CR-ABCD2345")).toBeTruthy();
     expect(screen.getByText("Download receipt")).toBeTruthy();
   });
-  it("explains a 409 in plain words", async () => {
-    const resolve = vi.fn().mockRejectedValue(Object.assign(new Error("conflict"), { status: 409 }));
+  it("shows the store's message for a 409 or a store credit refusal", async () => {
+    const resolve = vi.fn().mockRejectedValue(Object.assign(new Error("This order is unpaid, so store credit can't be given."), { status: 409 }));
     setup(resolve);
     fireEvent.click(screen.getByLabelText("Replacement for Cup"));
     fireEvent.click(screen.getByText("Resolve", { selector: "button" }));
-    await screen.findByText(/already resolved/);
+    await screen.findByText("This order is unpaid, so store credit can't be given.");
+  });
+  it("explains a 409 with no message in plain words", async () => {
+    const resolve = vi.fn().mockRejectedValue(Object.assign(new Error("Something went wrong, try again"), { status: 409 }));
+    setup(resolve);
+    fireEvent.click(screen.getByLabelText("Replacement for Cup"));
+    fireEvent.click(screen.getByText("Resolve", { selector: "button" }));
+    await screen.findByText(/already settled/);
   });
   it("shows a 400 message from the store", async () => {
     const resolve = vi.fn().mockRejectedValue(Object.assign(new Error("Credit is more than the customer paid."), { status: 400 }));

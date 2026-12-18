@@ -26,6 +26,8 @@ export type ResolutionReceiptSummary = {
   creditTotal: number;
   creditCode?: string | null;
   creditExpiresAt?: string | null;
+  /** What is left on the credit code now (it keeps a balance until used up or expired). */
+  creditBalance?: number | null;
 };
 
 export type IssuePick = { orderItemId: string; quantity: number };
@@ -113,5 +115,29 @@ export type AdminResolutionReceipt = {
   creditTotal: number;
   creditCode?: string | null;
   creditExpiresAt?: string | null;
+  /** What is left on the credit code now (it keeps a balance until used up or expired). */
+  creditBalance?: number | null;
   createdAt: string;
 };
+
+/** Shown when checkout finds the credit code holds less than the cart was priced with. */
+export const STORE_CREDIT_CHANGED = "Your store credit balance changed. Check the amount and try again.";
+
+export const kes = (n: number) => `KES ${Math.round(n).toLocaleString("en-KE")}`;
+
+/** The store's promo answer for a credit code carries creditBalance and/or creditLeftAfter.
+ *  Returns "Store credit: KES X used, KES Y left after this order", or null for an ordinary promo code. */
+export function storeCreditLine(answer: { discountAmount?: unknown; creditBalance?: unknown; creditLeftAfter?: unknown } | null | undefined): string | null {
+  if (!answer) return null;
+  const balance = answer.creditBalance == null ? NaN : Number(answer.creditBalance);
+  const leftRaw = answer.creditLeftAfter == null ? NaN : Number(answer.creditLeftAfter);
+  if (!Number.isFinite(balance) && !Number.isFinite(leftRaw)) return null;
+  const used = Math.max(0, Number(answer.discountAmount ?? 0) || 0);
+  const left = Number.isFinite(leftRaw) ? leftRaw : Math.max(0, balance - used);
+  return `Store credit: ${kes(used)} used, ${kes(Math.max(0, left))} left after this order`;
+}
+
+/** True when a checkout refusal is the store saying the credit balance moved since it was previewed. */
+export function isStoreCreditChanged(message: string | null | undefined): boolean {
+  return !!message && /store credit balance changed/i.test(message);
+}

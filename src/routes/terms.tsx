@@ -85,7 +85,7 @@ export function getTermsContent() {
     },
     {
       id: "returns",
-      title: "Returns, refunds & replacements",
+      title: "Returns and replacements",
       body: (
         <ul>
           <li>
@@ -94,8 +94,8 @@ export function getTermsContent() {
           </li>
           <li>
             If a product is defective, or differs materially from what you ordered, contact us
-            within 7 days of delivery. We will replace or refund at our discretion after reviewing
-            the issue. Full details are in our{" "}
+            within 14 days of delivery. We will replace it or give you store credit at our discretion
+            after reviewing the issue. Money paid is not refundable. Full details are in our{" "}
             <a href="/refunds">Refund &amp; Returns Policy</a>.
           </li>
           <li>

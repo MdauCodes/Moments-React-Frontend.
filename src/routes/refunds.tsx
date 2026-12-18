@@ -130,8 +130,10 @@ export function getRefundsContent() {
           <ul>
             <li>
               <strong>Store credit</strong> equal to what you paid for the affected units, as a
-              one-time code you can use on a future order before it expires, 180 days after it
-              is issued.
+              credit code you use at checkout. The code keeps a balance: if your order costs less
+              than the credit, the rest stays on the code for your next order. If an order that
+              used credit is cancelled or its payment fails, that credit goes back on the code.
+              Store credit is valid for <strong>12 months</strong> from the day it is issued.
             </li>
           </ul>
           <p>

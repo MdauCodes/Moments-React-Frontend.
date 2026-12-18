@@ -10,7 +10,7 @@ const GUARANTEES = [
   {
     Icon: ShieldCheck,
     title: "Quality guarantee",
-    desc: "Receive a defective or incorrect order? We'll work with you to resolve the issue, in line with our refund and replacement policy.",
+    desc: "Receive a defective or incorrect order? We'll work with you to resolve the issue, in line with our returns and replacement policy.",
   },
   {
     Icon: Truck,

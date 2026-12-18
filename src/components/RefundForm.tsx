@@ -78,6 +78,11 @@ export function RefundForm({
             </button>
           ))}
         </div>
+        {desiredAction === "STORE_CREDIT" && (
+          <p className="text-xs text-muted-foreground">
+            Store credit comes as a code that keeps a balance: whatever an order does not use stays on it. It is valid for 12 months.
+          </p>
+        )}
         {needsItems && (
           <IssueItemPicker items={orderItems ?? []} value={picks} onChange={setPicks} idPrefix="return-item" />
         )}

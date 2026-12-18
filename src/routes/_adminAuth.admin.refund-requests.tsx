@@ -4,6 +4,9 @@ import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { formatKes } from "@/components/admin/commerceUi";
 import { reportAdminError } from "@/lib/adminErrorToast";
+import { useAuth } from "@/contexts/AdminAuthContext";
+import { PERM } from "@/lib/permissions";
+import { resolveStaffRole } from "@/lib/roles";
 import {
   adminResources,
   type RefundRequestAdminDto,
@@ -70,6 +73,9 @@ function decisionHint(r: RefundRequestAdminDto, s: RefundRequestStatus): string 
  * (Order.refundRequestedAt) — the two aren't the same record and this page doesn't touch that one.
  */
 function AdminRefundRequestsPage() {
+  const { hasPermission, user } = useAuth();
+  // Resolve can issue store credit, so it needs the refund permission.
+  const canResolve = resolveStaffRole(user) === "SUPER_ADMIN" || hasPermission(PERM.PAYMENT_REFUND);
   const [rows, setRows] = useState<RefundRequestAdminDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<RefundRequestStatus | "">("");
@@ -223,7 +229,7 @@ function AdminRefundRequestsPage() {
                       </td>
                       <td>{new Date(r.createdAt).toLocaleString("en-KE")}</td>
                       <td style={{ whiteSpace: "nowrap" }}>
-                        {!cancellation && (r.items?.length ?? 0) > 0 && !r.resolutionReceipt && (
+                        {canResolve && !cancellation && (r.items?.length ?? 0) > 0 && !r.resolutionReceipt && (
                           <button className="admin-btn admin-btn-primary" onClick={() => setItemResolveId(r.id)}>
                             Resolve
                           </button>
@@ -242,7 +248,7 @@ function AdminRefundRequestsPage() {
           </table>
         </div>
 
-        {itemResolveId && (() => {
+        {canResolve && itemResolveId && (() => {
           const row = rows.find((r) => r.id === itemResolveId);
           if (!row?.items?.length) return null;
           return (

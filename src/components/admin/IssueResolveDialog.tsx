@@ -18,8 +18,9 @@ const OUTCOMES: IssueOutcome[] = ["REPLACE", "STORE_CREDIT", "NO_ACTION"];
 /** Plain words for what went wrong when the store turns a resolve down. */
 export function resolveErrorMessage(err: unknown): string {
   const e = err as { status?: number; message?: string } | null;
-  if (e?.status === 409) return "This was already resolved, so nothing was changed. Close this and reload the page to see the receipt.";
-  if (e?.message) return e.message;
+  // The store explains its own refusals (already settled, unpaid order, order fully paid by credit). Show that.
+  if (e?.message && e.message !== "Something went wrong, try again") return e.message;
+  if (e?.status === 409) return "This was already settled, so nothing was changed. Close this and reload the page to see the receipt.";
   return "Couldn't resolve this right now. Please try again.";
 }
 

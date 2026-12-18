@@ -46,6 +46,7 @@ import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
 import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
 import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
 import { carryRiderPhone, isValidKenyanPhone, normalizePhone } from "@/lib/kenyanPhone";
+import { isStoreCreditChanged, STORE_CREDIT_CHANGED, storeCreditLine } from "@/lib/issueItems";
 import { focusFirstError } from "@/lib/formFocus";
 
 const tumaBodaPartner = getDeliveryPartner("tumaboda");
@@ -385,7 +386,7 @@ function CheckoutModal() {
   // Promo code
   const [promoCode, setPromoCode] = useState("");
   const [promoChecking, setPromoChecking] = useState(false);
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount: number } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount: number; creditLine?: string | null } | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
   // A guest who proved they own their email (code sent to it) can use that account's coupons/points.
   const [couponPass, setCouponPass] = useState<UnlockedCoupons | null>(null);
@@ -482,7 +483,7 @@ function CheckoutModal() {
       });
       const data = await res.json();
       if (data.valid) {
-        setAppliedPromo({ code: data.code ?? code.toUpperCase(), discount: data.discountAmount ?? 0 });
+        setAppliedPromo({ code: data.code ?? code.toUpperCase(), discount: data.discountAmount ?? 0, creditLine: storeCreditLine(data) });
         if (!opts.silent) toast.success("Promo code applied");
         return true;
       }
@@ -1275,6 +1276,12 @@ function CheckoutModal() {
         return;
       }
       setPayState("failed");
+      if (err instanceof Error && isStoreCreditChanged(err.message)) {
+        // The credit code holds less than when it was applied: say so plainly and re-read what it covers now.
+        setErrorMsg(STORE_CREDIT_CHANGED);
+        if (appliedPromo?.code) void tryApplyPromoCode(appliedPromo.code, { silent: true });
+        return;
+      }
       setErrorMsg(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     }
   }
@@ -2761,7 +2768,11 @@ function CheckoutModal() {
                             Use a different code
                           </button>
                         </div>
-                      ) : appliedRedemption ? (
+                      ) : null}
+                      {appliedPromo?.creditLine && (
+                        <p className="mt-1 px-3 text-[11px] text-muted-foreground" data-testid="store-credit-line">{appliedPromo.creditLine}</p>
+                      )}
+                      {appliedPromo ? null : appliedRedemption ? (
                         <p className="rounded-lg bg-secondary/60 px-3 py-2 text-[11px] text-muted-foreground">
                           A promo code can't be combined with Reward Coupons — remove your redeemed coupons above to use one instead.
                         </p>

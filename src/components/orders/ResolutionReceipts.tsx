@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { FileDown } from "lucide-react";
 import { toast } from "sonner";
-import type { ResolutionReceiptSummary } from "@/lib/issueItems";
+import { kes, type ResolutionReceiptSummary } from "@/lib/issueItems";
 
 const fmt = (n: number) =>
   new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 0 }).format(n);
@@ -55,7 +55,13 @@ export function ResolutionReceipts({
               {r.creditCode && (
                 <p className="text-muted-foreground">
                   Credit code <span className="font-mono font-semibold text-foreground">{r.creditCode}</span>
-                  {r.creditExpiresAt ? `, use before ${new Date(r.creditExpiresAt).toLocaleDateString("en-KE")}` : ""}
+                  {r.creditExpiresAt ? `, valid until ${new Date(r.creditExpiresAt).toLocaleDateString("en-KE")}` : ""}
+                </p>
+              )}
+              {r.creditCode && typeof r.creditBalance === "number" && (
+                <p className="text-muted-foreground">
+                  Balance <span className="font-semibold text-foreground">{kes(r.creditBalance)}</span>
+                  {r.creditBalance > 0 ? ". Leftover stays on the code for your next order." : ""}
                 </p>
               )}
             </div>
