@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { SiteLayout } from "@/components/SiteLayout";
 import { ComboListCard } from "@/components/combos/ComboListCard";
 import { useComboList } from "@/hooks/useComboList";
@@ -13,6 +13,7 @@ function CombosIndexPage() {
   const [searchParams] = useSearchParams();
   const kindApplied = useRef(false);
   const [size, setSize] = useState<ComboSize | "ALL">("ALL");
+  const goneCombo = (useLocation().state as { goneCombo?: "ENDED" | "MISSING" } | null)?.goneCombo;
 
   useEffect(() => { document.title = "Combos · Moments Packaging"; }, []);
 
@@ -32,6 +33,11 @@ function CombosIndexPage() {
         <div className="mx-auto max-w-7xl px-5 py-10 sm:py-14 lg:px-8">
           <h1 className="font-display text-3xl font-semibold text-[#174d33] sm:text-4xl">Combos for your business</h1>
           <p className="mt-2 max-w-xl text-[#3b4a40]">Ready-made packaging sets for your kind of business, at a saving.</p>
+          {goneCombo && (
+            <p role="status" data-testid="gone-combo-note" className="mt-4 max-w-xl rounded-xl border border-[#cfe0d5] bg-white px-4 py-3 text-sm text-[#174d33]">
+              {goneCombo === "ENDED" ? "The combo you opened has ended." : "The combo you opened is not available."} Here are the combos you can order today.
+            </p>
+          )}
         </div>
       </section>
       <section className="mx-auto max-w-7xl px-5 py-8 lg:px-8">

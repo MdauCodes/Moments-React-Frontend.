@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/contexts/AdminAuthContext", () => ({ useAuth: () => ({ isAdmin: true, user: null }) }));
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), message: vi.fn() }));
 vi.mock("sonner", () => ({ toast: toastMock }));
@@ -43,6 +43,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 const card = (over: Partial<ComboCard> = {}): ComboCard => ({ id: "c1", slug: "cafe", name: "Cafe starter", kind: null, size: "SMALL", pictureUrl: null, price: 900, saving: 100, percent: 10, version: 1, inStock: true, ...over });
 
+function AllCombosStub() { const l = useLocation(); return <p data-testid="all-combos">{l.pathname}|{(l.state as { goneCombo?: string } | null)?.goneCombo ?? ""}</p>; }
 describe("item 1: the page header does not add the combo as it started", () => {
   it("a card has Add the box, the header variant has none", () => {
     const items = [{ name: "Cup", packName: null, quantity: 1, replacementCount: 0 }, { name: "Lid", packName: null, quantity: 1, replacementCount: 0 }];
@@ -215,7 +216,7 @@ describe("item 11: greyed Add to cart for stock", () => {
 });
 
 describe("item 12: combo page errors", () => {
-  const open = () => render(<MemoryRouter initialEntries={["/combos/cafe"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
+  const open = () => render(<MemoryRouter initialEntries={["/combos/cafe"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /><Route path="/combos" element={<AllCombosStub />} /></Routes></MemoryRouter>);
   it("a store error (500) says Try again, not 'not available', and retries", async () => {
     api.detail.mockRejectedValueOnce(new ComboApiError(500, "boom")).mockRejectedValue(new ComboApiError(500, "boom"));
     open();
@@ -232,7 +233,7 @@ describe("item 12: combo page errors", () => {
   it("404 and 410 still mean gone", async () => {
     api.detail.mockRejectedValue(new ComboApiError(404, "Combo not found: cafe"));
     open();
-    expect(await screen.findByText("This combo is not available")).toBeTruthy();
+    expect((await screen.findByTestId("all-combos")).textContent).toBe("/combos|MISSING");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });
