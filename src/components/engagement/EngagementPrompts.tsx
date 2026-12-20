@@ -174,7 +174,7 @@ export function EngagementPrompts() {
       // While the welcome offer is still waiting its turn, nothing else steps in ahead of it.
       if (!isAuthenticated && isWelcomeOfferEligible()) {
         if (welcomeReady) next = "welcome";
-      }      else if (emailCaptureEnabled && isEmailPromptEligible()) next = "email";
+      } else if (emailCaptureEnabled && isEmailPromptEligible()) next = "email";
     }
     if (!next) return;
     if (!routeAllows(location.pathname, reason)) return;
