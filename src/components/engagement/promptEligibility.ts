@@ -82,6 +82,28 @@ export function markWelcomeOfferSnoozed(): void {
   }
 }
 
+/**
+ * Calm first visit: may the full-screen welcome offer open right now, given how the session has gone?
+ * - never on the first page view of a session;
+ * - never on /checkout;
+ * - a visitor who came from an ad (gclid, gbraid, wbraid, fbclid, utm_medium cpc/paid/ppc) only after
+ *   their first add to cart;
+ * - anyone else once they have opened a second page (or added something to the cart, which on a
+ *   later page is the same thing).
+ * Pure on purpose, so it is unit-tested without a browser.
+ */
+export function welcomeOfferAllowedNow(s: {
+  pageViews: number;
+  addedToCart: boolean;
+  adSession: boolean;
+  pathname: string;
+}): boolean {
+  if (s.pathname === "/checkout" || s.pathname.startsWith("/checkout/")) return false;
+  if (s.pageViews < 2) return false;
+  if (s.adSession) return s.addedToCart;
+  return true;
+}
+
 // ── Post-order account prompt ───────────────────────────────────────────────
 // Once per session, full stop. Someone who has just paid and said no is not going to be talked
 // round by being asked again on the same visit.

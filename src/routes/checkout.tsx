@@ -41,6 +41,7 @@ import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
 import { buildReceiptPdfBlob } from "@/lib/pdf";
 import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
+import { googleBeginCheckout } from "@/lib/googleEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
 import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
 import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
@@ -956,6 +957,13 @@ function CheckoutModal() {
     initiatedCheckoutRef.current = true;
     metaInitiateCheckout(
       items.map((i) => ({ productId: i.productId, quantity: i.totalUnits ?? i.quantity })),
+      cartTotal,
+    );
+    googleBeginCheckout(
+      items.map((i) => {
+        const units = i.totalUnits ?? i.quantity;
+        return { productId: i.productId, name: i.productName, price: units > 0 ? i.lineTotal / units : 0, quantity: units };
+      }),
       cartTotal,
     );
   }, [items, cartTotal]);

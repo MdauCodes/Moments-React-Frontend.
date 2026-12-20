@@ -21,6 +21,7 @@ import type { CartItem } from "@/contexts/CartContext";
 import { ComboPriceChangedError, parseComboPriceConflict } from "@/lib/combos";
 import { getCheckoutAttribution } from "@/lib/marketingAttribution";
 import { metaPurchase } from "@/lib/metaEvents";
+import { googlePurchase } from "@/lib/googleEvents";
 import type { RefundRequest, RefundDesiredAction } from "@/services/refundStore";
 
 // Mirrors the backend's OrderStatus enum exactly (order/entity/OrderStatus.java) — these are
@@ -545,6 +546,19 @@ export const orderStore = {
             reference: paid.reference,
             value: (paid.total ?? 0) - (paid.shippingFee ?? 0),
             lines: (paid.items ?? []).map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          });
+          // Same moment and value for Google (dataLayer). Enhanced-conversion data is added only with consent.
+          googlePurchase({
+            reference: paid.reference,
+            value: (paid.total ?? 0) - (paid.shippingFee ?? 0),
+            lines: (paid.items ?? []).map((i) => ({
+              productId: i.productId,
+              name: i.productName,
+              price: i.quantity > 0 ? i.lineTotal / i.quantity : i.unitPrice,
+              quantity: i.quantity,
+            })),
+            email: paid.customerEmail,
+            phone: paid.customerPhone,
           });
         }
       }

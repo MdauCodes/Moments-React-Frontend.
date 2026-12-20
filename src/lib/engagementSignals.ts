@@ -132,6 +132,36 @@ export function orderPlacedRecently(): boolean {
   return at > 0 && Date.now() - at < POST_ORDER_WINDOW_MS;
 }
 
+// ── First-visit signals (the welcome offer waits for these) ─────────────────
+// Pages opened and "added something to the cart", both per session (sessionStorage).
+
+const PAGE_VIEWS_KEY = "mpk_page_views";
+const ADDED_TO_CART_KEY = "mpk_added_to_cart";
+
+/** Counts one more page opened in this session (the coordinator calls it on each route change). */
+export function recordPageView(): number {
+  if (typeof window === "undefined") return 0;
+  const n = readNumber(PAGE_VIEWS_KEY, window.sessionStorage) + 1;
+  write(PAGE_VIEWS_KEY, n, window.sessionStorage);
+  return n;
+}
+
+export function getPageViews(): number {
+  if (typeof window === "undefined") return 0;
+  return readNumber(PAGE_VIEWS_KEY, window.sessionStorage);
+}
+
+/** The visitor put something in the cart this session (CartContext calls it). */
+export function recordAddedToCart(): void {
+  if (typeof window === "undefined") return;
+  write(ADDED_TO_CART_KEY, 1, window.sessionStorage);
+}
+
+export function hasAddedToCart(): boolean {
+  if (typeof window === "undefined") return false;
+  return readNumber(ADDED_TO_CART_KEY, window.sessionStorage) > 0;
+}
+
 // ── One-prompt-at-a-time spacing ────────────────────────────────────────────
 
 export function recordPromptShown(): void {
