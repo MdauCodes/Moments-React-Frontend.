@@ -122,6 +122,10 @@ function ComboDetailPage() {
       if (!ended && !missing) { setError(TRY_AGAIN_TEXT); setGone(false); return; }
       setError(ended ? ENDED_TEXT : NOT_AVAILABLE_TEXT);
       setGone(true);
+      // An old link (an ad, an email, a bookmark) must never leave the customer on a dead end: send them to all
+      // combos, with a short note there. The ad tags are not carried over: the first landing already recorded
+      // them, and carrying them would count the visit twice.
+      navigate("/combos", { replace: true, state: { goneCombo: ended ? "ENDED" : "MISSING" } });
     });
     return () => { cancelled = true; };
   }, [slug, tries]);
