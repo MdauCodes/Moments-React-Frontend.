@@ -11,6 +11,7 @@
 //   customer paid for the products, excluding delivery (same figure as the Meta Purchase).
 // - `{ ecommerce: null }` is pushed before each event so one event's items never leak into the next.
 import { hasAcceptedCookies } from "@/lib/cookieConsent";
+import { googleConversion } from "@/lib/googleConversions";
 import { startGoogleTag } from "@/lib/googleTag";
 import { isValidKenyanPhone, normalizePhone } from "@/lib/kenyanPhone";
 
@@ -74,6 +75,7 @@ export function googleAddToCart(line: { productId: string; name: string; units: 
       { productId: line.productId, name: line.name, price: line.value / units, quantity: units },
     ]),
   });
+  googleConversion("addToCart", line.value);
 }
 
 /** A whole combo went into the cart. value = the combo price the customer pays. One event per combo. */
@@ -81,6 +83,7 @@ export function googleAddComboToCart(combo: { name: string; lines: GoogleLine[];
   const items = toItems(combo.lines);
   if (items.length === 0) return;
   push("add_to_cart", { value: safe(combo.value), items });
+  googleConversion("addToCart", combo.value);
 }
 
 /** The checkout page opened with items in the cart. */
@@ -88,6 +91,7 @@ export function googleBeginCheckout(lines: GoogleLine[], value: number) {
   const items = toItems(lines);
   if (items.length === 0) return;
   push("begin_checkout", { value: safe(value), items });
+  googleConversion("beginCheckout", value);
 }
 
 /** Enhanced Conversions data: lower-case email and the phone in E.164 (+2547...). Empty when there is none. */
@@ -131,4 +135,5 @@ export function googlePurchase(order: {
     },
     Object.keys(data).length > 0 ? { user_data: data } : undefined,
   );
+  googleConversion("purchase", order.value, order.reference);
 }

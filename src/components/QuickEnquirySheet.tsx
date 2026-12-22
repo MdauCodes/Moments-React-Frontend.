@@ -25,6 +25,7 @@ import {
   type ReplyVia,
 } from "@/lib/enquiryMessage";
 import { PRIVACY_POLICY_VERSION } from "@/lib/policyVersion";
+import { googleConversion } from "@/lib/googleConversions";
 import { metaContact, metaLead } from "@/lib/metaEvents";
 import { api } from "@/services/api";
 
@@ -180,6 +181,7 @@ function EnquiryForm({ onDone }: { onDone: () => void }) {
       });
       setFormState("success");
       metaLead("quick-enquiry");
+      googleConversion("enquiry");
     } catch (err) {
       console.error("Quick enquiry failed:", err);
       setErrorText(submitErrorMessage(err));

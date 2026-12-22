@@ -28,7 +28,7 @@ declare global {
 
 let active = false;
 
-function isTrackedPath(pathname: string): boolean {
+export function isTrackedPath(pathname: string): boolean {
   return !UNTRACKED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 

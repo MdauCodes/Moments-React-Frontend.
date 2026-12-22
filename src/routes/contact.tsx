@@ -31,6 +31,7 @@ import {
   type ReplyVia,
 } from "@/lib/enquiryMessage";
 import { PRIVACY_POLICY_VERSION } from "@/lib/policyVersion";
+import { googleConversion } from "@/lib/googleConversions";
 import { metaLead } from "@/lib/metaEvents";
 import { WEBSITE_CHAT_ENABLED } from "@/lib/siteFeatures";
 import { api } from "@/services/api";
@@ -220,6 +221,7 @@ function ContactPage() {
       });
       setFormState("success");
       metaLead("contact");
+      googleConversion("enquiry");
       clearCart();
     } catch (err) {
       console.error("Enquiry submission failed:", err);

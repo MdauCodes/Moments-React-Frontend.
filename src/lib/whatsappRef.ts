@@ -3,6 +3,7 @@
 // visitor's session id. Staff type the code into the order window and the order keeps its channel.
 // Opening the chat always comes first: nothing here may delay or block it.
 import { apiFetch } from "@/config/api";
+import { googleConversion } from "@/lib/googleConversions";
 
 /** No 0, 1, I, L, O or U: they are easy to misread aloud or retype. */
 export const REF_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -71,6 +72,7 @@ export function trackedWhatsAppHref(href: string): string {
     const tracked = addRef(href, code);
     if (!tracked) return href;
     postContactClick(code, pathname);
+    googleConversion("whatsapp");
     return tracked;
   } catch {
     return href;
