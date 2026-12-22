@@ -59,6 +59,7 @@ import {
   whatsappCustomUrl,
 } from "../src/seo/guidePages.js";
 import { countUnits } from "../src/lib/uomWords.js";
+import { loadCombos, comboPage, comboListHtml, llmsComboSection } from "../src/seo/comboSeo.js";
 
 const API_BASE = "https://store-api.momentspackaging.com";
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
@@ -127,6 +128,7 @@ function availabilitySchema(p) {
 
 const NAV_LINKS = [
   ["/products", "All products"],
+  ["/combos", "Combos"],
   ["/industries", "Industries"],
   ["/contact", "Contact & visit"],
   ["/faq", "FAQ"],
@@ -707,8 +709,14 @@ async function main() {
     );
   }
 
+  // Combos have their own catch (inside loadCombos): a failure leaves them out, nothing else.
+  const combos = await loadCombos(fetchJson, API_BASE);
+  if (!combos) console.warn("[prerender-seo] Combo fetch failed — no combo pages this build.");
+
   const groups = groupByCategory(products);
   const pages = [];
+  for (const combo of combos ?? []) pages.push(comboPage(combo));
+  pages.push(staticPage("/combos", comboListHtml(combos) + howToBuy()));
 
   // Products — each links up to 12 siblings in its category, so crawlers can walk the catalogue.
   for (const [, list] of groups) {
@@ -752,7 +760,7 @@ async function main() {
   await writeFile(path.join(DIST, GUIDE_DATA_PATH.replace(/^\//, "")), JSON.stringify(guideData), "utf8");
   const llmsFile = path.join(DIST, "llms.txt");
   const llms = await readFile(llmsFile, "utf8").catch(() => null);
-  if (llms != null) await writeFile(llmsFile, llms.trimEnd() + "\n" + llmsPriceSection(guideData), "utf8");
+  if (llms != null) await writeFile(llmsFile, llms.trimEnd() + "\n" + llmsPriceSection(guideData) + llmsComboSection(combos), "utf8");
   const guides = `<section><h2>Guides</h2><ul>${GUIDE_PAGES.map(
     (g) => `<li><a href="${g.path}">${esc(g.h1)}</a></li>`,
   ).join("")}</ul></section>`;

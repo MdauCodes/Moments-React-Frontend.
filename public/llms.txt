@@ -21,6 +21,7 @@
 
 - [Home](/): Order quality paper packaging online with same-day Nairobi delivery.
 - [Products](/products): Browse and configure custom packaging — bags, cups, boxes, mailers, labels, gifting.
+- [Combos](/combos): Sets of packaging sold together at one price, with what is inside and what you save.
 - [Industries](/industries): Packaging for Food & Beverage, Agriculture, Textile, E-commerce, Gifting, Beauty, Pharma and Industrial.
 - [Company Profile](/company-profile): Our story, capacity and craftsmanship.
 - [Sustainability](/sustainability): Our sustainability commitments and materials.

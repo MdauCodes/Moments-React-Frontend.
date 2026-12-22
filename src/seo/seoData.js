@@ -132,6 +132,13 @@ export const STATIC_PAGES = {
     h1: "The Moments blog",
     intro: ["Guides on choosing packaging, materials, and stories from Kenyan brands."],
   },
+  "/combos": {
+    title: "Packaging Combos in Kenya | Moments Packaging",
+    description:
+      "Sets of packaging sold together at one price, cheaper than buying each item alone. Order online with M-Pesa, delivery in Nairobi and countrywide.",
+    h1: "Packaging combos",
+    intro: ["Sets of packaging sold together at one price. Each combo lists what is inside and what you save."],
+  },
   "/faq": {
     title: "Packaging Orders, Payment & Delivery FAQ | Moments Packaging",
     description:
@@ -392,6 +399,7 @@ export const NOINDEX_PATH_PREFIXES = [
   "/manage-my-data",
   "/style-guide",
   "/launch",
+  "/confirm",
 ];
 
 export function isNoindexPath(pathname) {
