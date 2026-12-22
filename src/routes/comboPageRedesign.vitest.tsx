@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({ detail: vi.fn(), price: vi.fn(), list: vi.fn(), 
 vi.mock("@/services/comboApi", () => ({ comboApi: api, ComboApiError: class extends Error {} }));
 
 import ComboDetailPage from "./combos.$slug";
+import { endsText } from "@/lib/combos";
 
 vi.setConfig({ testTimeout: 20000 });
 
@@ -23,8 +24,8 @@ const card = (over: Record<string, unknown> = {}) => ({
   startingNormalTotal: 4000, percent: 10, saving: 400, version: 1, inStock: true, ...over,
 });
 /** 1,000 a piece, 10% off; under `lowest` there is no discount and no buying. */
-function setup({ editable = false, lowest = 0, first = {} as Record<string, unknown>, out = [] as string[] } = {}) {
-  const c = card(editable ? { editable: true, lowestValue: lowest } : {});
+function setup({ editable = false, lowest = 0, first = {} as Record<string, unknown>, out = [] as string[], over = {} as Record<string, unknown>, noOffer = null as string | null } = {}) {
+  const c = card({ ...(editable ? { editable: true, lowestValue: lowest } : {}), ...over });
   api.detail.mockResolvedValue({ combo: c, description: "For a juice bar.", startsAt: null, endsAt: null, rules: [], items: [item("a", first), item("b")] });
   api.price.mockImplementation(async (_s: string, lines: Array<{ productId: string; packQuantity: number; quantity: number }>) => {
     const normal = lines.reduce((n, l) => n + l.quantity * 1000, 0);
@@ -33,7 +34,7 @@ function setup({ editable = false, lowest = 0, first = {} as Record<string, unkn
     return {
       comboVersion: 1, belowLowest: below, amountToAdd: below ? lowest - normal : 0, canBuy: !below,
       result: { normalTotal: normal, percent: below ? 0 : 10, discount: normal - total, saving: normal - total, totalToPay: total, sellable: out.length === 0, unavailableProducts: out,
-        lines: lines.map((l) => ({ ...l, lineTotal: l.quantity * 1000, share: 0 })) },
+        lines: lines.map((l) => ({ ...l, lineTotal: l.quantity * 1000, share: 0, noDiscountReason: l.productId === "p-a" ? noOffer : null })) },
     };
   });
 }
@@ -100,6 +101,31 @@ for (const editable of [false, true]) {
       fireEvent.click(bar);
       expect((await screen.findByTestId("bar-view-cart")).textContent).toBe("View cart");
       expect(screen.queryByTestId("add-to-cart-bar")).toBeNull();
+      expect(screen.getByTestId("view-cart").textContent).toBe("View cart");
+      // a second identical combo can be added, from the bar or the price card
+      const add = cart.value.addCombo as ReturnType<typeof vi.fn>;
+      fireEvent.click(screen.getByTestId("add-to-cart-bar-again"));
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect((screen.getByTestId("add-to-cart-again") as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(screen.getByTestId("add-to-cart-again"));
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(3));
+    });
+
+    it("shows when the offer ends, only when it has an end date", async () => {
+      setup({ editable, over: { endsAt: "2099-01-05T12:00:00Z" } });
+      open();
+      expect((await screen.findByTestId("offer-ends")).textContent).toBe(endsText("2099-01-05T12:00:00Z"));
+      cleanup();
+      setup({ editable });
+      open();
+      await screen.findByTestId("price-now");
+      expect(screen.queryByTestId("offer-ends")).toBeNull();
+    });
+
+    it("says in the compact list when a product gets no combo discount", async () => {
+      setup({ editable, noOffer: "NEVER_DISCOUNTED" });
+      open();
+      await waitFor(() => expect(screen.getByTestId("inside-note").textContent).toContain("No combo discount"), { timeout: 5000 });
     });
   });
 }
@@ -133,6 +159,18 @@ describe("stock warnings", () => {
     await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(false), { timeout: 5000 });
     fireEvent.click(await toggle());
     expect(screen.queryByTestId("inside-note")).toBeNull();
+  });
+});
+
+describe("a changeable combo with no card price", () => {
+  it("shows no price until the first quote, never KSh 0", async () => {
+    setup({ editable: true, over: { price: null, startingNormalTotal: null } });
+    open();
+    await screen.findByTestId("add-to-cart-bar");
+    expect(screen.queryByTestId("price-now")).toBeNull();
+    expect(screen.getByTestId("add-to-cart-bar").textContent).toBe("Add to cart");
+    expect(screen.getByTestId("editable-combo").textContent).not.toContain("KSh 0");
+    expect((await screen.findByTestId("price-now", {}, { timeout: 5000 })).textContent).toBe("KSh 3,600");
   });
 });
 

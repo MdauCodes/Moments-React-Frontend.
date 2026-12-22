@@ -15,7 +15,7 @@ import { lowestQuantity } from "@/lib/comboSwapRules";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi } from "@/services/comboApi";
 import { isRefusal,
-  addMoreText, addableChoices, amountText, choicesOf, fmtPercent, leftOutText, lineKey, mergeLines, quickAddChips, swappedNote, toLineInputs,
+  addMoreText, addableChoices, amountText, choicesOf, fmtPercent, leftOutText, lineKey, mergeLines, noDiscountText, quickAddChips, swappedNote, toLineInputs,
   type ComboChoice, type ComboDetail, type ComboPriceResponse, type EditLine, type ItemChoice,
 } from "@/lib/combos";
 
@@ -240,6 +240,8 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
     : belowLowest ? addMoreText(gap)
     : stockStuck ? (answer?.reason?.trim() || STOCK_FALLBACK) : null;
 
+  // Nothing to go on until the first quote: show no amounts rather than KSh 0.
+  const noValue = !result && c.startingNormalTotal == null;
   // The price the customer sees follows every edit. Before the first answer the combo's own card figures stand in.
   const price: ComboPagePrice | null = noMoney ? null
     : result ? {
@@ -248,16 +250,17 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
       percent: belowLowest ? null : result.percent ?? pct,
       saving: belowLowest ? null : result.saving ?? null,
     }
-    : cartId ? null
+    : cartId || (c.price == null && c.startingNormalTotal == null) ? null
     : { total: c.price ?? value, old: c.price != null ? value : null, percent: c.price != null ? c.percent ?? null : null, saving: c.price != null ? c.saving ?? null : null };
 
   const inside: InsideRow[] = lines.map((l) => {
     const { warn, stands } = problemsOf(l);
     const amount = amountText(l.quantity, l.packName, l.packQuantity, l.unit);
+    const noOffer = result?.lines.find((x) => lineKey(x) === lineKey(l))?.noDiscountReason;
     return {
       key: lineKey(l), name: l.name, imageUrl: l.imageUrl, lineTotal: noMoney ? null : totalFor(l),
       amount: amount.inside ? `${amount.main}, ${amount.inside}` : amount.main,
-      notes: [...(warn ? [{ text: warn, warn: true }] : []), ...(stands ? [{ text: stands }] : [])],
+      notes: [...(warn ? [{ text: warn, warn: true }] : []), ...(stands ? [{ text: stands }] : []), ...(noOffer ? [{ text: `No combo discount: ${noDiscountText(noOffer)}` }] : [])],
     };
   });
   // Open the editing controls by themselves when something needs the customer.
@@ -266,7 +269,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const controls = (
     <>
       <p className="text-sm text-muted-foreground">Use the plus and minus buttons, remove a product, or add another from this combo's list.</p>
-      {!noMoney && <div className={`mt-3 rounded-2xl border-2 p-4 ${belowLowest || tooFew ? "border-amber-400 bg-amber-50" : "border-emerald-600/40 bg-emerald-50"}`} data-testid="value-panel" aria-live="polite">
+      {!noMoney && !noValue && <div className={`mt-3 rounded-2xl border-2 p-4 ${belowLowest || tooFew ? "border-amber-400 bg-amber-50" : "border-emerald-600/40 bg-emerald-50"}`} data-testid="value-panel" aria-live="polite">
         <p className="text-sm">Combo value <span className="font-bold">{ksh(value)}</span> <span className="text-muted-foreground">/ lowest {ksh(lowest)}</span></p>
         <ValueBar value={value} lowest={lowest} ok={!belowLowest} />
         {belowLowest ? (
@@ -311,7 +314,7 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
         + Add a product
       </button>
 
-      {!noMoney && <dl className="mt-4 space-y-1.5 rounded-2xl border border-forest/20 bg-card p-4 text-sm" data-testid="edit-summary">
+      {!noMoney && !noValue && <dl className="mt-4 space-y-1.5 rounded-2xl border border-forest/20 bg-card p-4 text-sm" data-testid="edit-summary">
         <div className="flex justify-between"><dt className="text-muted-foreground">Combo value</dt><dd>{ksh(value)}</dd></div>
         <div className="flex justify-between">
           <dt className="text-muted-foreground">Combo discount {fmtPercent(pct)}</dt>

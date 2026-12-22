@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
 import { useEnquiry } from "@/contexts/EnquiryContext";
 import { imageForSegment } from "@/lib/segmentImages";
+import { responsiveSegmentImage } from "@/lib/segmentImagesSmall";
 
 /** The same dark green the home page header uses, so the header and the hero read as one block. */
 export const HOME_GREEN = "color-mix(in oklab, var(--forest) 94%, black)";
 
-const PHOTO = imageForSegment("food packaging", 0);
+const PHOTO = responsiveSegmentImage(imageForSegment("food packaging", 0));
 
 // Two masks on two boxes (not mask-composite, which browsers spell differently): the wrapper melts the
 // photo's left edge into the green, the picture itself melts its bottom edge.
@@ -26,7 +27,9 @@ export function HomeHero() {
         style={{ maskImage: FADE_LEFT, WebkitMaskImage: FADE_LEFT }}
       >
         <img
-          src={PHOTO}
+          {...PHOTO}
+          // A soft background: phones are told 200px so they take the 640px copy.
+          sizes="(min-width: 768px) 55vw, 200px"
           alt=""
           width={1536}
           height={1024}

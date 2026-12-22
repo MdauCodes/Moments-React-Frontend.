@@ -15,6 +15,7 @@ describe("home hero", () => {
     expect(screen.getByRole("heading", { name: "All your packaging, one shop in Nairobi" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Shop packaging" }).getAttribute("href")).toBe("/products");
     expect(screen.getByRole("link", { name: "Browse combos" }).getAttribute("href")).toBe("/combos");
+    expect(screen.getByTestId("home-hero").querySelector("img")?.getAttribute("srcset")).toContain("640w");
     fireEvent.click(screen.getByRole("button", { name: "Enquire from us" }));
     expect(openEnquiry).toHaveBeenCalledTimes(1);
   });

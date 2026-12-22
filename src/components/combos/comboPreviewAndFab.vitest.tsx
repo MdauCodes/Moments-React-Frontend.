@@ -66,6 +66,8 @@ describe("phone Add to cart bar", () => {
     rerender(bar(true));
     expect(screen.getByTestId("v").getAttribute("href")).toBe("/cart");
     expect(screen.queryByTestId("b")).toBeNull();
+    expect(screen.getByTestId("b-again").textContent).toBe("Add another");
+    expect(screen.getByTestId("sticky-bar").className).toContain("lg:hidden");
     unmount();
     expect(document.documentElement.dataset.comboBar).toBeUndefined();
   });

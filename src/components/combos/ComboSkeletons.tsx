@@ -139,15 +139,20 @@ function RowShapes({ n }: { n: number }) {
 /** One combo's page: banner, its products, the total card. */
 export function ComboPageSkeleton() {
   return (
-    <Loading words="Loading this combo…" className="mx-auto max-w-6xl px-5 py-8 sm:py-12 lg:px-8">
-      <Bar className="h-4 w-20" />
-      <div className="mt-3"><BannerShapes /></div>
-      <div className="mt-8 grid gap-6 lg:grid-cols-5 lg:gap-8">
-        <div className="order-2 lg:order-1 lg:col-span-3"><Bar className="mb-3 h-5 w-48" /><RowShapes n={4} /></div>
-        <div className="order-1 rounded-2xl border border-forest/20 bg-card p-5 lg:order-2 lg:col-span-2 lg:self-start">
-          <div className="space-y-3"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-7 w-full" /></div>
-          <Bar className="mt-5 h-12 w-full !rounded-full" />
+    <Loading words="Loading this combo…" className="mx-auto max-w-6xl px-5 pb-10 pt-4 lg:px-8">
+      <div className="flex min-h-[44px] items-center"><Bar className="h-4 w-20" /></div>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-5 lg:grid-rows-[auto_1fr]">
+        <div className="lg:col-span-3 lg:col-start-1 lg:row-start-1"><div className="shimmer aspect-[3/2] w-full rounded-2xl" /></div>
+        <div className="lg:col-span-2 lg:col-start-4 lg:row-span-2 lg:row-start-1">
+          <div className="space-y-2 lg:rounded-2xl lg:border lg:border-forest/20 lg:bg-card lg:p-5">
+            <Bar className="h-8 w-4/5" />
+            <Bar className="h-4 w-full" />
+            <Bar className="h-9 w-1/2" />
+            <Bar className="h-10 w-full !rounded-xl" />
+            <Bar className="hidden h-[52px] w-full !rounded-full lg:block" />
+          </div>
         </div>
+        <div className="lg:col-span-3 lg:col-start-1 lg:row-start-2"><Bar className="mb-2 h-6 w-36" /><RowShapes n={4} /></div>
       </div>
     </Loading>
   );

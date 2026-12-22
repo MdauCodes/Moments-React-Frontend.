@@ -264,7 +264,7 @@ function ComboDetailPage() {
     return {
       key: s.comboItemId, name: s.name, imageUrl: s.imageUrl, lineTotal: s.lineTotal,
       amount: amount.inside ? `${amount.main}, ${amount.inside}` : amount.main,
-      notes: [...(warn ? [{ text: warn, warn: true }] : []), ...(stands ? [{ text: stands }] : [])],
+      notes: [...(warn ? [{ text: warn, warn: true }] : []), ...(stands ? [{ text: stands }] : []), ...(s.noOffer ? [{ text: `No combo discount: ${noDiscountText(s.noOffer)}` }] : [])],
     };
   });
   const needs = cartParam(search) != null || !sellable || (priceError != null && priceRefused) || slots.some((s) => !s.inStock || !s.packSold || s.needsSwap);

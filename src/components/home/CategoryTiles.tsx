@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Segment } from "@/services/api";
 import { altForSegment, imageForSegment } from "@/lib/segmentImages";
+import { responsiveSegmentImage } from "@/lib/segmentImagesSmall";
 
 /** How many tiles show before "See all". */
 const FIRST = 6;
@@ -28,11 +29,12 @@ function Tile({ seg, index, moving, big }: { seg: Segment; index: number; moving
       className={`relative block h-full overflow-hidden rounded-2xl bg-[#1b3427] ${big ? "aspect-[3/2] lg:aspect-auto" : "aspect-[3/2]"}`}
     >
       <img
-        src={imageForSegment(seg.name, index)}
+        {...responsiveSegmentImage(imageForSegment(seg.name, index))}
+        sizes="(min-width: 1024px) 400px, (min-width: 768px) 33vw, 45vw"
         alt={altForSegment(seg.name)}
         width={400}
         height={267}
-        loading={index < FIRST ? "eager" : "lazy"}
+        loading={index < 2 ? "eager" : "lazy"}
         decoding="async"
         className={`absolute inset-0 h-full w-full object-cover ${moving ? "mpk-cat-photo" : ""}`}
         style={moving ? { animationDelay: `${index * 1.5}s` } : undefined}
@@ -76,7 +78,7 @@ export function CategoryTiles() {
   return (
     <nav aria-label="Shop by category" className="mx-auto max-w-7xl px-4 pt-4 lg:px-8">
       <style>{TILE_CSS}</style>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-h-[44px] items-center justify-between gap-3">
         <h2 className="font-display text-xl font-bold text-foreground sm:text-2xl">Shop by category</h2>
         {rest.length > 0 && (
           <button

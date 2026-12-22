@@ -96,6 +96,8 @@ const searchSchema = z.object({
 });
 
 const PAGE_SIZE = 20;
+// The search window shows a few; its "See all products" button opens this page, which shows them.
+const SEARCH_PAGE_LIMIT = 60;
 const ALL_PRICE_MAX = 500;
 // Below this many results, the primary filtered grid feels like a dead end on its own — the
 // "you might also like" section switches from "suppressed" to "shown, but scoped to the same
@@ -154,6 +156,8 @@ function ProductsPage() {
   const [searchedFor, setSearchedFor] = useState("");
   const searchSeqRef = useRef(0);
   const searchInFlightRef = useRef(false);
+  // Set from the start of a search until paging is back at the first page.
+  const pagingStaleRef = useRef(false);
   const [comboCards, setComboCards] = useState<ComboCard[] | null>(null);
   const [allCombosFor, setAllCombosFor] = useState<string | null>(null);
   const searchMode = useSearchMode();
@@ -316,7 +320,7 @@ function ProductsPage() {
   // second fetch stacking behind the first.
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || isLoadingMore || morePhase !== "idle" || searchResults) return;
+    if (!el || !hasMore || isLoading || isLoadingMore || morePhase !== "idle" || searchResults) return;
     const observer = new IntersectionObserver(
       (entries) => {
         // Real race found live: setPage doesn't make isLoadingMore/morePhase true until a LATER
@@ -343,7 +347,7 @@ function ProductsPage() {
     // never tried again. The observer was silently never created at all; scrolling to the bottom
     // did nothing, permanently, for that session. revealedCount catching up is exactly the signal
     // this effect needs to retry once the sentinel actually exists.
-  }, [hasMore, isLoadingMore, morePhase, searchResults, revealedCount]);
+  }, [hasMore, isLoading, isLoadingMore, morePhase, searchResults, revealedCount]);
 
   const selectedIndustry = useMemo(
     () => industries.find((i) => i.slug === industrySlug) ?? null,
@@ -628,24 +632,33 @@ function ProductsPage() {
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      setSearchParams((prev) => { if (query) prev.set("q", query); else prev.delete("q"); return prev; });
+      // Back and Forward already have the right address: writing it again would wipe Forward.
+      if ((q ?? "") !== query) setSearchParams((prev) => { if (query) prev.set("q", query); else prev.delete("q"); return prev; });
       const term = query.trim();
       const seq = ++searchSeqRef.current; // an older answer that comes late is dropped
       if (term.length < 2) {
         if (searchInFlightRef.current) { searchInFlightRef.current = false; setIsLoading(false); }
+        // a search dropped before it answered: paging still starts again, or a later page is added twice
+        if (pagingStaleRef.current) { pagingStaleRef.current = false; setPage(0); setIsLoadingMore(false); }
         setSearchResults(null);
         return;
       }
       setIsLoading(true);
       searchInFlightRef.current = true;
+      pagingStaleRef.current = true;
       const done = (data: Product[]) => {
         if (seq !== searchSeqRef.current) return;
         searchInFlightRef.current = false;
+        pagingStaleRef.current = false;
+        // Back to the first page in the same render as the results, so nothing is fetched for it now
+        // and clearing the search loads page 1 in place of the old list.
+        setPage(0);
+        setIsLoadingMore(false);
         setSearchedFor(term);
         setSearchResults(data);
         setIsLoading(false);
       };
-      void api.searchProducts(term, 12).then(done, () => done([]));
+      void api.searchProducts(term, SEARCH_PAGE_LIMIT).then(done, () => done([]));
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

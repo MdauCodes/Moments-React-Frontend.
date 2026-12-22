@@ -989,9 +989,9 @@ html { font-size: 16px; }
 }
 
 
-/* Combo pages, phones: room at the very end of the page for the Add to cart bar (ComboPageBar sets the flag),
+/* Combo pages, phones and tablets: room at the very end of the page for the Add to cart bar (ComboPageBar sets the flag),
    so it never covers the last content or the footer. */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   html[data-combo-bar="on"] body {
     padding-bottom: 5rem;
   }

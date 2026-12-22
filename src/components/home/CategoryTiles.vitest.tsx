@@ -16,6 +16,9 @@ describe("category tiles", () => {
     expect(link.getAttribute("href")).toBe("/products?segmentId=s0");
     expect(within(screen.getByTestId("home-category-tiles")).getAllByRole("link")).toHaveLength(6);
     expect(screen.queryByRole("link", { name: /Pharmacy$/ })).toBeNull();
+    const photos = [...screen.getByTestId("home-category-tiles").querySelectorAll("img")];
+    expect(photos.map((p) => p.getAttribute("loading"))).toEqual(["eager", "eager", "lazy", "lazy", "lazy", "lazy"]);
+    expect(photos.every((p) => p.getAttribute("srcset")?.includes("640w") && p.getAttribute("sizes"))).toBe(true);
     const more = screen.getByRole("button", { name: "See all categories" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(more);

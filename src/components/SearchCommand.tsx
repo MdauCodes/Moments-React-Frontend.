@@ -186,6 +186,11 @@ function SearchDialog({ onClose, initialQuery = "" }: SearchCommandProps) {
   const heading = (text: string) => (
     <h3 className="px-4 pb-1 pt-4 text-sm font-semibold text-muted-foreground md:px-5">{text}</h3>
   );
+  // the focus goes back to the box, so the arrows and Enter work straight after
+  const show = (next: SearchMode) => {
+    writeSearchMode(next);
+    inputRef.current?.focus();
+  };
   const comboList = (list: Row[]) => (
     <ul className="divide-y divide-border">
       {list.map((r) =>
@@ -258,7 +263,7 @@ function SearchDialog({ onClose, initialQuery = "" }: SearchCommandProps) {
                 key={m.id}
                 type="button"
                 aria-pressed={mode === m.id}
-                onClick={() => writeSearchMode(m.id)}
+                onClick={() => show(m.id)}
                 className={`min-h-11 whitespace-nowrap rounded-full border px-4 text-sm font-medium ${
                   mode === m.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:bg-secondary"
                 }`}
@@ -391,7 +396,7 @@ function SearchDialog({ onClose, initialQuery = "" }: SearchCommandProps) {
           {view === "combos" && !showIdle && combos && combos.total === 0 && (
             <div className="px-5 py-12 text-center">
               <p className="text-base text-foreground">No combos match &lsquo;{term}&rsquo;</p>
-              <button type="button" onClick={() => writeSearchMode("all")} className="mt-4 min-h-11 text-sm font-medium text-accent underline underline-offset-4">
+              <button type="button" onClick={() => show("all")} className="mt-4 min-h-11 text-sm font-medium text-accent underline underline-offset-4">
                 Show all results
               </button>
             </div>
@@ -487,7 +492,7 @@ function SearchDialog({ onClose, initialQuery = "" }: SearchCommandProps) {
           )}
 
           {inAll && inAll.total > bestRows.length + otherRows.length && (
-            <button type="button" onClick={() => writeSearchMode("combos")} className="min-h-11 px-4 text-sm font-semibold text-accent hover:underline md:px-5">
+            <button type="button" onClick={() => show("combos")} className="min-h-11 px-4 text-sm font-semibold text-accent hover:underline md:px-5">
               See all {inAll.total} combos
             </button>
           )}

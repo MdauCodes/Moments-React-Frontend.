@@ -68,6 +68,7 @@ describe("search box with combos", () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "See all 3 combos" }));
     expect(tab("Combos only").getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByPlaceholderText("Search products and combos"));
     expect(links()).toEqual(["/combos/combo-1", "/combos/combo-2", "/combos/combo-3"]);
     fireEvent.click(tab("Products only"));
     expect(links()).toHaveLength(8);

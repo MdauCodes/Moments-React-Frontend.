@@ -7,7 +7,7 @@ import { ComboWhatsAppButton, FREE_DELIVERY_FROM, FreeDeliveryNote, freeDelivery
 import { ComboPageInside, type InsideRow } from "@/components/combos/ComboPageInside";
 import { ComboPageSizes } from "@/components/combos/ComboPageSizes";
 import { ComboPageBar, ComboPageButton, type ComboPageAction } from "@/components/combos/ComboPageBar";
-import { fmtPercent, type ComboCard, type ComboItemPreview } from "@/lib/combos";
+import { endsText, fmtPercent, type ComboCard, type ComboItemPreview } from "@/lib/combos";
 import { ksh } from "@/lib/comboSaving";
 
 /** What the customer pays now. null: no money can be shown (it could not be worked out). */
@@ -51,6 +51,7 @@ interface Props {
  *  price card, staying in view, on the right. */
 export function ComboPageLayout({ card, description, items, price, showDelivery = true, status, action, inside, leftOut, needs, controls, rules = [], testId }: Props) {
   const saving = price?.saving ?? 0;
+  const ends = endsText(card.endsAt);
   return (
     <section className="mx-auto max-w-6xl px-5 pb-10 pt-4 lg:px-8" data-testid={testId}>
       <Link to="/combos" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-accent-ink hover:underline">All combos</Link>
@@ -66,7 +67,7 @@ export function ComboPageLayout({ card, description, items, price, showDelivery 
         <div className="min-w-0 lg:col-span-2 lg:col-start-4 lg:row-span-2 lg:row-start-1">
           <div className="lg:sticky lg:top-24 lg:rounded-2xl lg:border lg:border-forest/20 lg:bg-card lg:p-5" data-testid="price-card" aria-live="polite">
             <h1 className="break-words font-display text-2xl font-semibold">{card.name}</h1>
-            {description && <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{description}</p>}
+            {description && <p className="mt-1 break-words text-sm text-muted-foreground">{description}</p>}
             {price && (
               <>
                 <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="combo-price">
@@ -77,8 +78,9 @@ export function ComboPageLayout({ card, description, items, price, showDelivery 
                 {showDelivery && <Delivery total={price.total} />}
               </>
             )}
+            {ends && <p className="mt-2 text-sm font-semibold text-[#9b3a22]" data-testid="offer-ends">{ends}</p>}
             {status}
-            <ComboPageButton action={action} price={price?.total ?? null} testId="add-to-cart" viewTestId="view-cart" className="mt-4 hidden md:inline-flex" />
+            <ComboPageButton action={action} price={price?.total ?? null} testId="add-to-cart" viewTestId="view-cart" className="mt-4 hidden lg:flex" />
           </div>
         </div>
 
@@ -94,7 +96,7 @@ export function ComboPageLayout({ card, description, items, price, showDelivery 
         </div>
       </div>
       <ComboPageBar>
-        <ComboPageButton action={action} price={price?.total ?? null} testId="add-to-cart-bar" viewTestId="bar-view-cart" className="inline-flex" />
+        <ComboPageButton action={action} price={price?.total ?? null} testId="add-to-cart-bar" viewTestId="bar-view-cart" className="flex" />
       </ComboPageBar>
     </section>
   );
