@@ -1,3 +1,4 @@
+import { smallLetters } from "@/lib/smallLetters";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { InlineProgress } from "@/components/InlineProgress";
@@ -271,10 +272,11 @@ export function RegistrationDetailsWizard({
             <label className={labelCls}>Email</label>
             <input
               type="email"
+              autoCapitalize="none"
               required
               className={`${inputCls} ${emailError ? "border-destructive focus:ring-destructive/50" : ""}`}
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setEmailError(null); }}
+              onChange={(e) => { setEmail(smallLetters(e.target.value)); setEmailError(null); }}
             />
             {emailError && <p className="mt-1 text-xs text-destructive">{emailError}</p>}
           </div>
