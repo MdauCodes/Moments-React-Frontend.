@@ -130,7 +130,7 @@ export function HomeCombos() {
             <h2 id="home-combos-title" className="font-display text-2xl font-bold sm:text-3xl">Combo deals for your shop</h2>
             <p className="mt-1 text-sm text-muted-foreground">One set, everything you need, cheaper together.</p>
           </div>
-          <Link to="/combos" className="shrink-0 text-sm font-semibold text-[#9b3a22] hover:underline">All combos →</Link>
+          <Link to="/combos" className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#e8c878] px-5 text-sm font-bold text-[#1d1712] shadow-sm hover:brightness-105 sm:min-h-[48px] sm:px-7 sm:text-base">All combos <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" /></Link>
         </div>
 
         {waiting ? <HomeCombosSkeleton /> : (<>
