@@ -233,6 +233,10 @@ export interface CreateOrderParams {
   customerId?: string; // attach to an existing customer's account instead of a guest order
   /** "How did this customer find us?" — a channel code (META_PAID, WHATSAPP, DIRECT ...). Lets phone/walk-in orders that came from an ad count towards that ad in the Marketing report. */
   acquisitionChannel?: string;
+  /** How the customer reached us, the code from their WhatsApp message, and the link they confirmed. */
+  contactVia?: "WHATSAPP" | "PHONE" | "WALK_IN" | "OTHER";
+  whatsappCode?: string;
+  confirmLinkId?: string;
   contactName: string;
   email: string;
   phone: string;
