@@ -953,20 +953,23 @@ function CheckoutModal() {
   // render after mount, so this can't be folded into the mount-only effect above).
   const initiatedCheckoutRef = useRef(false);
   useEffect(() => {
-    if (initiatedCheckoutRef.current || items.length === 0) return;
+    if (initiatedCheckoutRef.current || (items.length === 0 && combos.length === 0)) return;
     initiatedCheckoutRef.current = true;
-    metaInitiateCheckout(
-      items.map((i) => ({ productId: i.productId, quantity: i.totalUnits ?? i.quantity })),
-      cartTotal,
-    );
+    // A cart can hold only combos, so their products count too.
+    const lines = [
+      ...items.map((i) => ({ productId: i.productId, name: i.productName, total: i.lineTotal, quantity: i.totalUnits ?? i.quantity })),
+      ...combos.flatMap((c) =>
+        c.lines.map((l) => ({
+          productId: l.productId, name: l.productName, total: l.lineTotal, quantity: l.quantity * (l.packQuantity || 1),
+        })),
+      ),
+    ];
+    metaInitiateCheckout(lines.map(({ productId, quantity }) => ({ productId, quantity })), cartTotal);
     googleBeginCheckout(
-      items.map((i) => {
-        const units = i.totalUnits ?? i.quantity;
-        return { productId: i.productId, name: i.productName, price: units > 0 ? i.lineTotal / units : 0, quantity: units };
-      }),
+      lines.map((l) => ({ productId: l.productId, name: l.name, price: l.quantity > 0 ? l.total / l.quantity : 0, quantity: l.quantity })),
       cartTotal,
     );
-  }, [items, cartTotal]);
+  }, [items, combos, cartTotal]);
 
   function clearAllTimers() {
     const t = timersRef.current;

@@ -46,4 +46,22 @@ describe("reloading checkout with only a combo in the cart", () => {
     open();
     expect(screen.getByText("cart page")).toBeTruthy();
   });
+
+  it("counts the checkout for ads, with the combo's products and total", () => {
+    window.dataLayer = [];
+    cart.value.combos = [{
+      id: "g1", name: "Coffee Combo", lines: [
+        { id: "l1", productId: "p1", productName: "Cup", quantity: 2, packQuantity: 50, lineTotal: 500 },
+        { id: "l2", productId: "p2", productName: "Straw", quantity: 3, packQuantity: 1, lineTotal: 30 },
+      ],
+    }];
+    cart.value.cartTotal = 480;
+    open();
+    const sent = (window.dataLayer as { event?: string; ecommerce?: unknown }[]).filter((e) => e.event === "begin_checkout");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].ecommerce).toMatchObject({
+      value: 480,
+      items: [{ item_id: "p1", price: 5, quantity: 100 }, { item_id: "p2", price: 10, quantity: 3 }],
+    });
+  });
 });

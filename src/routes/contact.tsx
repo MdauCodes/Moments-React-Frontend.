@@ -65,7 +65,7 @@ const HEARD_FROM = [
 
 function ContactPage() {
   const { persona } = usePersona();
-  const { items, clearCart } = useCart();
+  const { items } = useCart();
   const isCorp = persona === "corporate";
 
   const location = useLocation();
@@ -222,7 +222,7 @@ function ContactPage() {
       setFormState("success");
       metaLead("contact");
       googleConversion("enquiry");
-      clearCart();
+      // The cart stays: a customer who asks a question must still be able to buy what they chose.
     } catch (err) {
       console.error("Enquiry submission failed:", err);
       setErrorText(submitErrorMessage(err));
