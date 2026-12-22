@@ -13,6 +13,9 @@ import {
 const money = (n: number | null) =>
   n == null ? "Not available" : `KSh ${Math.round(n).toLocaleString("en-US")}`;
 
+const each = (n: number) =>
+  `KSh ${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+
 const BIG = "inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full px-6 text-lg font-semibold disabled:opacity-60";
 
 type Load = "loading" | "ready" | "gone" | "error";
@@ -39,10 +42,13 @@ function ConfirmOrderPage() {
 
   const fetchView = useCallback(async () => {
     try {
-      setView(await getConfirmView(token));
+      const next = await getConfirmView(token);
+      setView(next);
       setLoad("ready");
+      return next;
     } catch (err) {
       setLoad(err instanceof ConfirmError && err.status === 404 ? "gone" : "error");
+      return null;
     }
   }, [token]);
 
@@ -61,8 +67,11 @@ function ConfirmOrderPage() {
     } catch (err) {
       const status = err instanceof ConfirmError ? err.status : 0;
       if (status === 404) setLoad("gone");
-      else if (status >= 400 && status < 500 && status !== 429) await fetchView(); // already answered
-      else setProblem("Your answer was not sent. Check your internet and press the button again.");
+      else if (status >= 400 && status < 500 && status !== 429) {
+        // Usually already answered. If it still waits for an answer, say that ours did not get through.
+        const next = await fetchView();
+        if (next?.status === "PENDING") setProblem("Your answer was not accepted. Try again, or message us on WhatsApp.");
+      } else setProblem("Your answer was not sent. Check your internet and press the button again.");
     } finally {
       setSending(false);
     }
@@ -186,7 +195,7 @@ function ConfirmOrderPage() {
                       {line.pieces != null && (
                         <p className="text-muted-foreground">Pieces: {line.pieces.toLocaleString("en-US")}</p>
                       )}
-                      {line.price != null && <p className="text-muted-foreground">Price: {money(line.price)}</p>}
+                      {line.price != null && <p className="text-muted-foreground">Price per piece: {each(line.price)}</p>}
                       <p className="mt-1 font-semibold">{money(line.lineTotal)}</p>
                     </div>
                   </li>
@@ -195,7 +204,7 @@ function ConfirmOrderPage() {
               <dl className="mt-3 space-y-1 text-base">
                 <div className="flex justify-between gap-3">
                   <dt>Delivery</dt>
-                  <dd>{view.deliveryFee == null ? "Not included yet" : view.deliveryFee === 0 ? "Free" : money(view.deliveryFee)}</dd>
+                  <dd>{view.deliveryFee ? money(view.deliveryFee) : "No charge added"}</dd>
                 </div>
                 <div className="flex justify-between gap-3 text-xl font-bold">
                   <dt>Total</dt>
@@ -210,6 +219,7 @@ function ConfirmOrderPage() {
                       {problem}
                     </p>
                   )}
+                  {problem && help("Hi Moments Packaging, I could not send my answer about my order.")}
                   {!writing ? (
                     <>
                       <button

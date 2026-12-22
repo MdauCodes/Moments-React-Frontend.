@@ -150,6 +150,9 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
   const busyRef = useRef(false);
   const linkBusyRef = useRef(false);
   const itemsVersion = useRef(0);
+  const resendRef = useRef(false);
+  // What the customer wrote stays on screen while staff change the items to suit.
+  const [lastNote, setLastNote] = useState<string | null>(null);
   const locked = link?.status === "CONFIRMED";
 
   const estimatedTotal = useMemo(
@@ -194,6 +197,7 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
   function dropLink() {
     itemsVersion.current += 1;
     if (!link) return;
+    if (link.note) setLastNote(link.note);
     setLink(null);
     toast.info("Items changed: send the customer a new confirmation link.");
   }
@@ -214,12 +218,16 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     try {
       const created = await createConfirmLink({
         customerName: contactName.trim(),
-        phone: phone.trim(),
+        // The store wants 07... or +2547... with no spaces.
+        phone: normalizePhone(phone),
         items: toOrderItems(items),
         ...(deliveryFee !== undefined ? { deliveryFeeKes: deliveryFee } : {}),
       });
       if (version !== itemsVersion.current) toast.info("Items changed while the link was being made. Send again.");
-      else setLink({ ...created, status: "PENDING", note: null, sentFee: deliveryFee });
+      else {
+        setLastNote(null);
+        setLink({ ...created, status: "PENDING", note: null, sentFee: deliveryFee });
+      }
     } catch (err) {
       reportAdminError(err, "Could not create the confirmation link");
     } finally {
@@ -270,6 +278,7 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     setContactVia("");
     setWhatsappCode("");
     setLink(null);
+    setLastNote(null);
     itemsVersion.current += 1;
   }
 
@@ -462,6 +471,19 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
       return;
     }
     startStkPolling(orderId);
+  }
+
+  /** Send the prompt again for an order that already exists. One at a time. */
+  async function resendStk(orderId: string) {
+    if (resendRef.current) return;
+    resendRef.current = true;
+    try {
+      await sendStk(orderId);
+    } catch (err) {
+      reportAdminError(err, "Could not send the prompt");
+    } finally {
+      resendRef.current = false;
+    }
   }
 
   async function handleCreateAndPay() {
@@ -814,8 +836,14 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
                 customerName={contactName}
                 deliveryFee={deliveryFee}
                 onSend={sendForConfirmation}
-                onRemove={() => setLink(null)}
+                onRemove={() => {
+                  if (link?.note) setLastNote(link.note);
+                  setLink(null);
+                }}
               />
+              {!link && lastNote && (
+                <p className="mt-2 rounded-md border bg-muted p-2 text-sm">The customer wrote: {lastNote}</p>
+              )}
               {link && link.status !== "CONFIRMED" && (
                 <p className="mt-2 text-xs text-amber-600">
                   Not confirmed: if you create the order now, it is made without the link.
@@ -897,7 +925,7 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
               <button
                 type="button"
                 className="mt-3 text-sm font-medium text-primary underline"
-                onClick={() => sendStk(createdOrder.id).catch((err) => reportAdminError(err, "Could not resend the prompt"))}
+                onClick={() => resendStk(createdOrder.id)}
               >
                 Resend prompt
               </button>
@@ -934,7 +962,7 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
-              <Button type="button" onClick={() => sendStk(createdOrder.id)}>Send STK</Button>
+              <Button type="button" onClick={() => resendStk(createdOrder.id)}>Send STK</Button>
             </div>
             <button type="button" className="mt-2 text-xs text-muted-foreground underline" onClick={() => handleOpenChange(false)}>
               Close — I'll finish this from the order later

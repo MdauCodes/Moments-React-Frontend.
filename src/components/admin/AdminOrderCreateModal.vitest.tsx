@@ -36,7 +36,7 @@ beforeEach(() => {
   adminFetch.mockReset().mockImplementation(async (path: string) => {
     if (path === "/api/v1/admin/order-confirm-links")
       return reply({ id: "L1", url: "https://momentspackaging.com/confirm/abc", expiresAt: null });
-    if (path.startsWith("/api/v1/admin/order-confirm-links/")) return reply({ status: linkStatus });
+    if (path.startsWith("/api/v1/admin/order-confirm-links/")) return reply({ status: linkStatus, note: "staff note", answerNote: linkStatus === "CHANGES" ? "bigger cups" : null });
     return reply({ found: true, channel: "GOOGLE_ADS", campaign: "cups", clickedAt: null });
   });
 });
@@ -78,7 +78,7 @@ describe("staff order window", () => {
     });
     expect(linkPosts()).toHaveLength(1);
     const sent = JSON.parse(linkPosts()[0][1].body);
-    expect(sent).toMatchObject({ customerName: "Amina Wanjiru", phone: "0712345678", deliveryFeeKes: 0 });
+    expect(sent).toMatchObject({ customerName: "Amina Wanjiru", phone: "+254712345678", deliveryFeeKes: 0 });
     expect(screen.getByText("Open WhatsApp to customer").getAttribute("href")).toContain("wa.me/254712345678?text=");
 
     linkStatus = "CONFIRMED";
@@ -100,6 +100,19 @@ describe("staff order window", () => {
     fireEvent.change(screen.getByDisplayValue("1"), { target: { value: "3" } });
     expect(screen.queryByText("Waiting for the customer to answer.")).toBeNull();
     screen.getByText("Send for confirmation");
+  });
+
+  it("keeps what the customer wrote after staff change the items", async () => {
+    await fill();
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(screen.getByText("Send for confirmation"));
+    });
+    linkStatus = "CHANGES";
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    screen.getByText("bigger cups");
+    fireEvent.change(screen.getByDisplayValue("1"), { target: { value: "3" } });
+    screen.getByText("The customer wrote: bigger cups");
   });
 
   it("makes one order on a double click", async () => {

@@ -87,6 +87,9 @@ export function comboPage({ card, detail }) {
     .slice(0, 300);
   const image = card.pictureUrl || items.find((i) => i.imageUrl)?.imageUrl || undefined;
   const url = `${SITE_ORIGIN}${canonicalPath}`;
+  // Say "in stock" only when the store says so: a reason it cannot be bought, or no price, is not stock.
+  const stock =
+    card.inStock === false ? "out" : card.inStock === true && !card.unavailableReason && price != null ? "in" : null;
 
   const body = `<nav aria-label="Breadcrumb" class="mpk-pr-crumbs"><a href="/">Home</a> / <a href="/combos">Combos</a> / <span>${esc(card.name)}</span></nav>
 <article>
@@ -94,7 +97,7 @@ export function comboPage({ card, detail }) {
 ${image ? `<img src="${esc(image)}" alt="${esc(card.name)}" loading="lazy" />` : ""}
 ${price != null ? `<p class="mpk-pr-price">${esc(formatKes(price))}</p>` : ""}
 ${saving ? `<p><strong>${esc(saving)}</strong> compared with buying these one by one.</p>` : ""}
-<p>${card.inStock === false ? "Out of stock — ask us about restock dates" : "In stock"}</p>
+${stock === "out" ? "<p>Out of stock — ask us about restock dates</p>" : stock === "in" ? "<p>In stock</p>" : "<p>Ask us whether this combo is available</p>"}
 ${about ? `<p>${esc(about)}</p>` : ""}
 ${lines.length ? `<h2>What is in this combo</h2><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
 <p>Order online and pay with M-Pesa, or call or WhatsApp <a href="tel:${BUSINESS.phoneIntl}">${esc(BUSINESS.phoneDisplay)}</a>.</p>
@@ -115,7 +118,7 @@ ${lines.length ? `<h2>What is in this combo</h2><ul>${lines.map((l) => `<li>${es
             url,
             priceCurrency: "KES",
             price,
-            availability: `https://schema.org/${card.inStock === false ? "OutOfStock" : "InStock"}`,
+            ...(stock ? { availability: `https://schema.org/${stock === "in" ? "InStock" : "OutOfStock"}` } : {}),
             itemCondition: "https://schema.org/NewCondition",
             seller: { "@type": "Organization", name: BUSINESS.legalName },
           },

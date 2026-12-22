@@ -40,6 +40,8 @@ export function MetaPixel() {
       return;
     }
     if (isMetaPixelActive()) trackMetaPageView(pathname);
+    // Not started on a confirm page: start now that they have left it (start sends the PageView).
+    else if (hasAcceptedCookies()) startMetaPixel();
   }, [pathname]);
 
   return null;

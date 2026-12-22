@@ -30,6 +30,12 @@ describe("combo pages for search", () => {
     expect(page.title).not.toContain("KES");
   });
 
+  it("does not claim stock for a combo that cannot be bought", () => {
+    const page = comboPage({ card: { ...card, unavailableReason: "PACK_NO_LONGER_SOLD" }, detail: null });
+    expect(page.body).not.toContain("In stock");
+    expect(page.jsonLd[0].offers.availability).toBeUndefined();
+  });
+
   it("returns null, not an error, when the list cannot be read", async () => {
     await expect(loadCombos(vi.fn().mockRejectedValue(new Error("down")), "x")).resolves.toBeNull();
     await expect(loadCombos(vi.fn().mockResolvedValue({ error: 1 }), "x")).resolves.toBeNull();

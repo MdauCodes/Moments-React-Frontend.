@@ -27,7 +27,9 @@ export function newRefCode(): string {
 
 /** What staff typed or pasted ("(Ref: ab12cd)") as a clean code, or null when it is not one. */
 export function parseRefCode(input: string): string | null {
-  const code = input.toUpperCase().replace(/REF\s*:?/, "").replace(/[\s()]/g, "");
+  const upper = input.toUpperCase();
+  // A pasted message or "(Ref: ...)" first; otherwise the whole input is the code (which may itself contain "REF").
+  const code = /REF:\s*([A-Z0-9]{6})(?![A-Z0-9])/.exec(upper)?.[1] ?? upper.replace(/[\s()]/g, "");
   return code.length === REF_LENGTH && [...code].every((c) => REF_ALPHABET.includes(c)) ? code : null;
 }
 

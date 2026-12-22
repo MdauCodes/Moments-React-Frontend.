@@ -1,6 +1,5 @@
 // "Confirm your order" links: staff create one, the customer opens it and says yes or what is wrong.
-// Contract: docs/handover/27, S5. The contract gives the paths and what each answer holds but not
-// every JSON field name, so the readers below accept the likely spellings in one place.
+// Contract: docs/handover/27, S5. Field names follow the store's ConfirmLinkDtos.
 import { apiFetch } from "@/config/api";
 import { adminFetch } from "@/services/adminApi";
 import type { CreateOrderItem } from "@/services/commerceApi";
@@ -57,16 +56,16 @@ export function readConfirmView(raw: any): ConfirmView {
   return {
     firstName: text(raw?.firstName),
     lines: (raw?.lines ?? []).map((l: any) => ({
-      imageUrl: text(l.imageUrl ?? l.pictureUrl ?? l.picture),
-      name: String(l.name ?? l.productName ?? "Item"),
+      imageUrl: text(l.picture),
+      name: String(l.name ?? "Item"),
       size: text(l.size),
-      pack: text(l.pack ?? l.packName),
+      pack: text(l.pack),
       pieces: num(l.pieces),
-      price: num(l.price ?? l.unitPrice ?? l.priceKes),
-      lineTotal: num(l.lineTotal ?? l.lineTotalKes),
+      price: num(l.price),
+      lineTotal: num(l.lineTotal),
     })),
-    deliveryFee: num(raw?.deliveryFeeKes ?? raw?.deliveryFee ?? raw?.delivery),
-    total: num(raw?.totalKes ?? raw?.total),
+    deliveryFee: num(raw?.delivery),
+    total: num(raw?.total),
     status: statusOf(raw?.status),
   };
 }
@@ -115,9 +114,12 @@ export async function getConfirmLink(id: string): Promise<ConfirmLinkState> {
   const res = await adminFetch(`/api/v1/admin/order-confirm-links/${encodeURIComponent(id)}`);
   if (!res.ok) throw new ConfirmError(res.status);
   const data = await res.json();
+  const status = statusOf(data.status);
   return {
-    status: statusOf(data.status),
-    note: text(data.note ?? data.answerNote ?? data.customerNote),
+    // The store has no "expired" status: an unanswered link past its time can no longer be answered.
+    status: status === "PENDING" && Date.parse(data.expiresAt) < Date.now() ? "EXPIRED" : status,
+    // answerNote is what the customer wrote; "note" is the staff's own.
+    note: text(data.answerNote),
   };
 }
 

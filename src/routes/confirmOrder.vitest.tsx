@@ -12,8 +12,8 @@ import ConfirmOrderPage from "./confirm.$token";
 
 const order = {
   firstName: "Amina",
-  lines: [{ pictureUrl: null, name: "Paper cup", size: "8oz", pack: "Packet of 50", pieces: 100, price: 250, lineTotal: 500 }],
-  deliveryFeeKes: null,
+  lines: [{ picture: null, name: "Paper cup", size: "8oz", pack: "Packet of 50", pieces: 100, price: 2.5, lineTotal: 500 }],
+  delivery: 0,
   total: 500,
   status: "PENDING",
 };
@@ -38,7 +38,8 @@ describe("confirm your order", () => {
     show();
     await screen.findByText("Amina, please check your order");
     expect(screen.getByText("Paper cup")).toBeTruthy();
-    expect(screen.getByText("Not included yet")).toBeTruthy();
+    expect(screen.getByText("No charge added")).toBeTruthy();
+    expect(screen.getByText("Price per piece: KSh 2.50")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(apiFetch.mock.calls[0][0]).toBe("/api/v1/public/order-confirm/tok123");
     expect(posts()).toHaveLength(0);
@@ -85,6 +86,16 @@ describe("confirm your order", () => {
     show();
     fireEvent.click(await screen.findByText("Try again"));
     await screen.findByText("Amina, please check your order");
+  });
+
+  it("says so when a refused answer is still waiting", async () => {
+    apiFetch
+      .mockResolvedValueOnce(reply(order))
+      .mockResolvedValueOnce(reply({}, 400))
+      .mockResolvedValueOnce(reply(order));
+    show();
+    fireEvent.click(await screen.findByText("Yes, this is my order"));
+    await screen.findByText(/Your answer was not accepted/);
   });
 
   it("keeps the buttons when sending fails, and shows the real state when already answered", async () => {

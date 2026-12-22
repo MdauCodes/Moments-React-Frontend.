@@ -37,7 +37,7 @@ export function ConfirmLinkPanel({ link, busy, phone, customerName, deliveryFee,
         </Button>
         <p className="text-xs text-muted-foreground">
           {deliveryFee === undefined
-            ? "The delivery fee is not known, so the customer's page will say it is not included."
+            ? "The delivery fee is not known, so the customer's total will not include any delivery charge."
             : "The customer checks the items on their phone before paying."}
         </p>
       </div>

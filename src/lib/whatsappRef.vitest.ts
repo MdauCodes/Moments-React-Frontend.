@@ -42,6 +42,9 @@ describe("reference codes", () => {
   it("reads what staff paste", () => {
     expect(parseRefCode("(Ref: ab23cd)")).toBe("AB23CD");
     expect(parseRefCode("  ab23cd ")).toBe("AB23CD");
+    expect(parseRefCode("REF234")).toBe("REF234");
+    expect(parseRefCode("aref23")).toBe("AREF23");
+    expect(parseRefCode("Hi, I want cups (Ref: ab23cd)")).toBe("AB23CD");
     expect(parseRefCode("ab01cd")).toBeNull();
     expect(parseRefCode("ab23")).toBeNull();
   });
