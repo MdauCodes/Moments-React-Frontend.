@@ -4,6 +4,9 @@ import { SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
 import { WhatsAppFloat } from "./WhatsAppFloat";
 import { SignUpFab } from "./SignUpFab";
+import { EnquireFab } from "./EnquireFab";
+import { useRevealAfterActiveMs } from "@/hooks/useEngagementClock";
+import { SIGNUP_FAB_REVEAL_MS } from "@/lib/engagementSignals";
 import { PageProgressBar } from "./PageProgressBar";
 import { AppSplash } from "./AppSplash";
 import { BottomNav } from "./BottomNav";
@@ -33,9 +36,9 @@ function FirstVisitSplash() {
 }
 
 function LayoutShell({ children }: { children: ReactNode }) {
-  // There is deliberately no floating "Enquire" button here: it was added on 2026-09-21 and taken
-  // out again on 2026-10-13 at the owner's request, who wanted the earlier way of enquiring back
-  // (WhatsApp button and the Contact page form).
+  // The Enquire button is back (owner, 22 Dec 2026). It opens the Contact page form, not the old
+  // slide-up panel. It stacks above SignUpFab once that has appeared, else takes its place.
+  const signUpFabPresent = useRevealAfterActiveMs(SIGNUP_FAB_REVEAL_MS);
   return (
     <>
       <FirstVisitSplash />
@@ -49,6 +52,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
         <SiteFooter />
         <WhatsAppFloat />
         <SignUpFab />
+        <EnquireFab withSignUpFab={signUpFabPresent} />
         <CookieConsent />
         <BottomNav />
       </div>

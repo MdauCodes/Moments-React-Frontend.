@@ -22,6 +22,7 @@ import { ChristmasHero, ChristmasHeroFade } from "@/components/home/ChristmasHer
 import { useChristmas } from "@/hooks/useChristmas";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
+import { EnquireFab } from "@/components/EnquireFab";
 import { PageProgressBar } from "@/components/PageProgressBar";
 import { CookieConsent } from "@/components/CookieConsent";
 import { AppSplash } from "@/components/AppSplash";
@@ -1025,6 +1026,8 @@ function MarketHomePage() {
         </main>
         <SiteFooter />
         <WhatsAppFloat />
+        {/* This page has its own layout without SignUpFab, so Enquire takes the lower slot. */}
+        <EnquireFab withSignUpFab={false} />
         <BottomNav />
       </div>
       <ConfiguratorModal product={configuring} onClose={() => setConfiguring(null)} />
