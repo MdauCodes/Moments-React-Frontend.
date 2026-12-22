@@ -6,7 +6,16 @@ const adminFetch = vi.fn();
 const startMpesaStk = vi.fn();
 
 vi.mock("@/services/commerceApi", () => ({ createOrder: (p: unknown) => createOrder(p), listCustomers: vi.fn() }));
-vi.mock("@/services/adminApi", () => ({ adminFetch: (...a: unknown[]) => adminFetch(...a) }));
+const { ApiError, toastError } = vi.hoisted(() => ({
+  ApiError: class extends Error {
+    constructor(public status: number, message: string) {
+      super(message);
+    }
+  },
+  toastError: vi.fn(),
+}));
+vi.mock("@/services/adminApi", () => ({ adminFetch: (...a: unknown[]) => adminFetch(...a), ApiError, serverNow: () => 0 }));
+vi.mock("sonner", () => ({ toast: { error: toastError, info: vi.fn(), success: vi.fn() } }));
 vi.mock("@/services/orderStore", () => ({
   orderStore: {
     startMpesaStk: (...a: unknown[]) => startMpesaStk(...a),
@@ -18,10 +27,18 @@ vi.mock("@/services/adminResources", () => ({
     products: { list: vi.fn().mockResolvedValue({ rows: [{ id: "p1", name: "Paper cup", basePrice: 10, sizes: ["8oz"] }] }) },
   },
 }));
-vi.mock("@/contexts/SiteConfigContext", () => ({
-  useSiteConfig: () => ({ cbdHandDeliveryFeeKes: 100, cbdFreeDeliveryThresholdKes: 5000 }),
+const { siteConfig } = vi.hoisted(() => ({
+  siteConfig: { cbdHandDeliveryFeeKes: 100, cbdFreeDeliveryThresholdKes: 5000 },
 }));
-vi.mock("@/lib/adminErrorToast", () => ({ reportAdminError: vi.fn() }));
+vi.mock("@/contexts/SiteConfigContext", () => ({ useSiteConfig: () => siteConfig }));
+vi.mock("@/lib/nairobiCbd", () => ({ isWithinNairobiCbd: () => true }));
+vi.mock("@/components/AddressAutocompleteInput", () => ({
+  AddressAutocompleteInput: ({ onSelect }: { onSelect: (a: unknown) => void }) => (
+    <button type="button" onClick={() => onSelect({ description: "CBD", latitude: -1.28, longitude: 36.82, county: null })}>
+      Pick address
+    </button>
+  ),
+}));
 
 import { AdminOrderCreateModal } from "./AdminOrderCreateModal";
 
@@ -45,14 +62,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const noop = () => {};
+
 async function fill() {
-  render(<AdminOrderCreateModal open onClose={() => {}} />);
+  const view = render(<AdminOrderCreateModal open onClose={noop} />);
   fireEvent.change(screen.getByPlaceholderText("Contact name"), { target: { value: "Amina Wanjiru" } });
   fireEvent.change(screen.getByPlaceholderText("Phone (STK goes here)"), { target: { value: "0712345678" } });
   fireEvent.change(screen.getByPlaceholderText("Email"), { target: { value: "a@example.com" } });
   fireEvent.click(screen.getByText("Pickup"));
   fireEvent.change(screen.getByPlaceholderText("Search products…"), { target: { value: "cup" } });
   fireEvent.click(await screen.findByText("Paper cup"));
+  return view;
 }
 
 describe("staff order window", () => {
@@ -113,6 +133,34 @@ describe("staff order window", () => {
     screen.getByText("bigger cups");
     fireEvent.change(screen.getByDisplayValue("1"), { target: { value: "3" } });
     screen.getByText("The customer wrote: bigger cups");
+  });
+
+  it("shows the store's refusal word for word", async () => {
+    createOrder.mockRejectedValue(new ApiError(409, "Prices have changed since the customer confirmed. Send a new link."));
+    await fill();
+    fireEvent.click(screen.getByText("Create & send STK"));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        "Prices have changed since the customer confirmed. Send a new link.",
+        expect.anything(),
+      ),
+    );
+  });
+
+  it.each([
+    [100, 300, true],
+    [300, 100, false],
+  ])("asks for a new link only when the delivery fee went up (%s to %s)", async (before, after, warned) => {
+    siteConfig.cbdHandDeliveryFeeKes = before;
+    const view = await fill();
+    fireEvent.click(screen.getByText("Courier (TumaBoda)"));
+    fireEvent.click(screen.getByText("Pick address"));
+    fireEvent.click(await screen.findByText("Hand delivery — our own team"));
+    fireEvent.click(screen.getByText("Send for confirmation"));
+    await screen.findByText("Waiting for the customer to answer.");
+    siteConfig.cbdHandDeliveryFeeKes = after;
+    view.rerender(<AdminOrderCreateModal open onClose={noop} />);
+    expect(screen.queryByText(/fee is now higher than the customer confirmed/) !== null).toBe(warned);
   });
 
   it("makes one order on a double click", async () => {

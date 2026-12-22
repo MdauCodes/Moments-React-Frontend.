@@ -37,7 +37,7 @@ export function ConfirmLinkPanel({ link, busy, phone, customerName, deliveryFee,
         </Button>
         <p className="text-xs text-muted-foreground">
           {deliveryFee === undefined
-            ? "The delivery fee is not known, so the customer's total will not include any delivery charge."
+            ? "The delivery fee is not known, so the customer's page will say it is not included yet."
             : "The customer checks the items on their phone before paying."}
         </p>
       </div>
@@ -59,9 +59,10 @@ export function ConfirmLinkPanel({ link, busy, phone, customerName, deliveryFee,
         {STATE_TEXT[link.status]}
       </p>
       {link.note && <p className="rounded-md border bg-muted p-2 text-sm">{link.note}</p>}
-      {link.sentFee !== deliveryFee && (
+      {/* The store refuses the order only when the fee went up from what the customer was shown. */}
+      {link.sentFee !== undefined && deliveryFee !== undefined && deliveryFee > link.sentFee && (
         <p className="text-xs text-amber-600">
-          Delivery has changed since this link was made. Remove it and send a new one if the total matters.
+          The delivery fee is now higher than the customer confirmed. A new link is needed: remove this one and send another.
         </p>
       )}
       <p className="select-all break-all text-xs text-muted-foreground">{link.url}</p>

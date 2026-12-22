@@ -38,11 +38,23 @@ describe("confirm your order", () => {
     show();
     await screen.findByText("Amina, please check your order");
     expect(screen.getByText("Paper cup")).toBeTruthy();
-    expect(screen.getByText("No charge added")).toBeTruthy();
+    expect(screen.getByText("Free")).toBeTruthy();
     expect(screen.getByText("Price per piece: KSh 2.50")).toBeTruthy();
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(apiFetch.mock.calls[0][0]).toBe("/api/v1/public/order-confirm/tok123");
     expect(posts()).toHaveLength(0);
+  });
+
+  it.each([
+    [null, "Not included yet, we will tell you", "Total before delivery"],
+    [0, "Free", "Total"],
+    [250, "KSh 250", "Total"],
+  ])("words a delivery fee of %s", async (delivery, shown, label) => {
+    apiFetch.mockResolvedValue(reply({ ...order, delivery, total: 750 }));
+    show();
+    await screen.findByText("Amina, please check your order");
+    expect(screen.getByText("Delivery").nextSibling?.textContent).toBe(shown);
+    expect(screen.getByText(label).nextSibling?.textContent).toBe("KSh 750");
   });
 
   it("confirms", async () => {

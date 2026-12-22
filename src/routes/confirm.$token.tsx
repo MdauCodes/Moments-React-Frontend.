@@ -204,10 +204,10 @@ function ConfirmOrderPage() {
               <dl className="mt-3 space-y-1 text-base">
                 <div className="flex justify-between gap-3">
                   <dt>Delivery</dt>
-                  <dd>{view.deliveryFee ? money(view.deliveryFee) : "No charge added"}</dd>
+                  <dd>{view.deliveryFee == null ? "Not included yet, we will tell you" : view.deliveryFee === 0 ? "Free" : money(view.deliveryFee)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 text-xl font-bold">
-                  <dt>Total</dt>
+                  <dt>{view.deliveryFee == null ? "Total before delivery" : "Total"}</dt>
                   <dd>{money(view.total)}</dd>
                 </div>
               </dl>
