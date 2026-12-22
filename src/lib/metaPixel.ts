@@ -10,7 +10,7 @@ export const PIXEL_ID = "28872239562427084";
 const TRACKED_HOSTS = new Set(["momentspackaging.com", "www.momentspackaging.com"]);
 
 /** Staff-only areas are never tracked. */
-const UNTRACKED_PREFIXES = ["/admin", "/staff", "/style-guide"];
+const UNTRACKED_PREFIXES = ["/admin", "/staff", "/style-guide", "/confirm"];
 
 /** Events fired before the visitor answers the cookie banner are held for THIS page only and
  *  sent if they accept within this window. Nothing is sent, and nothing leaves the device,
@@ -104,6 +104,8 @@ export function isMetaPixelActive(): boolean {
  *  when the visitor has accepted cookies. */
 export function startMetaPixel(): void {
   if (active || typeof window === "undefined" || !hostAllowed()) return;
+  // A confirm page address holds a private key: Meta's script is not loaded there at all.
+  if (window.location.pathname.startsWith("/confirm/")) return;
   active = true;
   loadPixel();
   const path = window.location.pathname;

@@ -17,7 +17,7 @@ import { hasAcceptedCookies } from "@/lib/cookieConsent";
 export const GTM_ID = "GTM-PTPN94NN";
 
 const TRACKED_HOSTS = new Set(["momentspackaging.com", "www.momentspackaging.com"]);
-const UNTRACKED_PREFIXES = ["/admin", "/staff", "/style-guide"];
+const UNTRACKED_PREFIXES = ["/admin", "/staff", "/style-guide", "/confirm"];
 
 declare global {
   interface Window {

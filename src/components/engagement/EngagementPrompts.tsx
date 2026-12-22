@@ -78,6 +78,7 @@ const NEVER_PROMPT_PREFIXES = [
   "/admin",
   "/combos-test",
   "/launch",
+  "/confirm",
   "/orders/track",
   "/account/login",
   "/account/register",
