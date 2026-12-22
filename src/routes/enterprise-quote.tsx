@@ -147,6 +147,8 @@ function EnterpriseQuotePage() {
       const data = parsed.data;
       const res = await apiFetch("/api/v1/public/enterprise-quote", {
         method: "POST",
+        // Ties the enquiry to how the visitor found us.
+        session: true,
         json: {
           contactName: data.contactName,
           email: data.email,
