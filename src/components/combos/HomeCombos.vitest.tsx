@@ -44,6 +44,14 @@ describe("home combos", () => {
     expect(screen.queryByTestId("home-combo-list")?.querySelectorAll("li").length).toBe(0);
   });
 
+  it("puts a small trade picture in the chips it has one for", async () => {
+    list.mockResolvedValue([...CARDS, card("salon", "Salon set", "Salons", 200)]);
+    show();
+    await screen.findByTestId("home-featured");
+    expect(screen.getByRole("button", { name: "Bakeries · 1" }).querySelector("img")?.getAttribute("width")).toBe("28");
+    expect(screen.getByRole("button", { name: "Salons · 1" }).querySelector("img")).toBeNull();
+  });
+
   it("search finds by kind and by a synonym", async () => {
     show();
     await screen.findByTestId("home-featured");
@@ -66,33 +74,36 @@ describe("home combos", () => {
     expect(screen.getByTestId("home-featured").textContent).toContain("Coffee Shop Small Combo");
   });
 
-  it("shows only the first few products, then the button to open the combo, and adds it to the cart", async () => {
-    list.mockResolvedValue([{ ...CARDS[0], itemsPreview: ["Cup", "Lid", "Sleeve", "Straw", "Bag"].map((name) => ({ name, packName: null, quantity: 1, replacementCount: 0, imageUrl: null })) }, ...CARDS.slice(1)]);
+  it("shows the combo's own picture, not its products, with the two ways on, and adds it to the cart", async () => {
+    list.mockResolvedValue([{ ...CARDS[0], pictureUrl: "https://example.test/coffee.jpg", itemsPreview: ["Cup", "Lid", "Sleeve", "Straw", "Bag"].map((name) => ({ name, packName: null, quantity: 1, replacementCount: 0, imageUrl: null })) }, ...CARDS.slice(1)]);
     show();
     const f = await screen.findByTestId("home-featured");
-    expect(within(f).getByTestId("combo-names").textContent).toBe("Cup, Lid, Sleeve, …");
+    expect(within(f).getByRole("img", { name: "Coffee Shop Small Combo" }).getAttribute("data-picture")).toBe("own");
+    expect(within(f).queryByTestId("home-combo-thumbs")).toBeNull();
+    expect(within(f).queryByTestId("combo-names")).toBeNull();
     expect(f.textContent).not.toContain("Straw");
-    expect(within(f).getByRole("link", { name: "See this combo: Coffee Shop Small Combo" }).getAttribute("href")).toBe("/combos/coffee");
-    fireEvent.click(screen.getByRole("button", { name: "Add the combo" }));
+    expect(within(f).getByRole("link", { name: "See what is inside Coffee Shop Small Combo" }).getAttribute("href")).toBe("/combos/coffee");
+    expect(within(f).getByTestId("home-whatsapp").textContent).toBe("Ask");
+    fireEvent.click(screen.getByRole("button", { name: "Add this combo to cart" }));
     await waitFor(() => expect(addCombo).toHaveBeenCalledWith("coffee"));
   });
 
-  it("shows 5 combos in the list, fades the bottom out and offers See more combos", async () => {
+  it("shows 5 combos in the list, fades the bottom out and offers Browse more combos", async () => {
     list.mockResolvedValue(Array.from({ length: 9 }, (_, i) => card(`c${i}`, `Combo ${i}`, "Cafes", 100 + i)));
     show();
     await screen.findByTestId("home-featured");
     expect(within(screen.getByTestId("home-combo-list")).getAllByRole("button")).toHaveLength(5);
     expect(screen.getByTestId("home-combo-fade")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "See more combos" }).getAttribute("href")).toBe("/combos");
+    expect(screen.getByRole("link", { name: "Browse more combos" }).getAttribute("href")).toBe("/combos");
     fireEvent.click(screen.getByRole("button", { name: "Cafes · 9" }));
-    expect(screen.getByRole("link", { name: "See more combos" }).getAttribute("href")).toBe("/combos?kind=Cafes");
+    expect(screen.getByRole("link", { name: "Browse more combos" }).getAttribute("href")).toBe("/combos?kind=Cafes");
   });
 
-  it("has no fade and no See more button when the list is short", async () => {
+  it("has no fade and no Browse more button when the list is short", async () => {
     show();
     await screen.findByTestId("home-featured");
     expect(screen.queryByTestId("home-combo-fade")).toBeNull();
-    expect(screen.queryByRole("link", { name: "See more combos" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Browse more combos" })).toBeNull();
   });
 
   it("says so when nothing matches, and hides when there are no combos", async () => {

@@ -16,6 +16,8 @@ import {
   Percent,
   HelpCircle,
   Phone,
+  Package,
+  Type,
 } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { useCartBump } from "@/hooks/useCartBump";
@@ -34,10 +36,8 @@ const BOTTOM_NAV_HEIGHT_VAR = "--bottom-nav-height";
  * hamburger menu so mobile navigation feels like a native shopping app
  * instead of a stack of separate floating buttons.
  *
- * "More" bundles the lower-frequency destinations (account, wishlist, live
- * chat) into one sheet so "Track Order" — a real, frequent need for a
- * B2B-ish delivery business — can get its own primary tab instead of being
- * buried in the header.
+ * "More" bundles the lower-frequency destinations (track order, account, wishlist,
+ * live chat, text size) into one sheet, so Combos can have its own primary tab.
  */
 export function BottomNav() {
   const location = useLocation();
@@ -48,6 +48,8 @@ export function BottomNav() {
   const { whatsappNumber } = useSiteConfig();
   const [moreOpen, setMoreOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  // "Text size" opens its own panel: ask for it only after the sheet has gone and let go of focus.
+  const textSizeAsked = useRef(false);
 
   useLayoutEffect(() => {
     const el = navRef.current;
@@ -67,7 +69,8 @@ export function BottomNav() {
   const isActive = (path: string) =>
     path === "/" ? location.pathname === "/" : location.pathname.startsWith(path);
 
-  const moreIsActive = isActive("/account") && !isActive("/account/orders");
+  const moreIsActive = isActive("/orders/track") || (isActive("/account") && !isActive("/account/orders"));
+  const combosActive = location.pathname === "/combos" || location.pathname.startsWith("/combos/");
 
   const chatHref = whatsappNumber
     ? `https://wa.me/${whatsappNumber.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
@@ -113,13 +116,14 @@ export function BottomNav() {
         </Link>
 
         <Link
-          to="/orders/track"
+          to="/combos"
+          aria-current={combosActive ? "page" : undefined}
           className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium ${
-            isActive("/orders/track") ? "text-[var(--forest-bright)]" : "text-muted-foreground"
+            combosActive ? "text-[var(--forest-bright)]" : "text-muted-foreground"
           }`}
         >
-          <Truck className="h-5 w-5" strokeWidth={isActive("/orders/track") ? 2.25 : 1.75} />
-          Track
+          <Package className="h-5 w-5" strokeWidth={combosActive ? 2.25 : 1.75} />
+          Combos
         </Link>
 
         <Link
@@ -158,12 +162,26 @@ export function BottomNav() {
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
         <SheetContent
           side="bottom"
-          className="rounded-t-2xl bg-background p-0 md:hidden"
+          className="max-h-[90vh] overflow-y-auto rounded-t-2xl bg-background p-0 md:hidden"
+          onCloseAutoFocus={(e) => {
+            if (!textSizeAsked.current) return;
+            textSizeAsked.current = false;
+            e.preventDefault();
+            window.dispatchEvent(new Event("mpk:open-text-size"));
+          }}
         >
           <div className="border-b border-border px-5 py-4">
             <h2 className="font-display text-lg text-foreground">More</h2>
           </div>
           <div className="flex flex-col divide-y divide-border">
+            <Link
+              to="/orders/track"
+              onClick={() => setMoreOpen(false)}
+              className="flex items-center gap-3 px-5 py-4 text-left text-sm font-medium text-foreground"
+            >
+              <Truck className="h-5 w-5 text-muted-foreground" />
+              Track order
+            </Link>
             <button
               type="button"
               onClick={goToAccount}
@@ -195,6 +213,17 @@ export function BottomNav() {
                 Live chat
               </a>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                textSizeAsked.current = true;
+                setMoreOpen(false);
+              }}
+              className="flex items-center gap-3 px-5 py-4 text-left text-sm font-medium text-foreground"
+            >
+              <Type className="h-5 w-5 text-muted-foreground" />
+              Text size
+            </button>
           </div>
           {/* Same company/legal links the desktop header shows inline — mobile only ever had
               account/wishlist/chat here, so About Us, Privacy Policy, etc. were unreachable

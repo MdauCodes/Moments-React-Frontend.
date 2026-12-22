@@ -26,14 +26,20 @@ import ComboDetailPage from "./combos.$slug";
 afterEach(() => { cleanup(); vi.mocked(toast).mockClear(); });
 const open = () => render(<MemoryRouter initialEntries={["/combos/eco"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
 
+/** The editing controls are closed until asked for. */
+const openControls = async () => {
+  const b = await screen.findByTestId("change-items");
+  if (b.getAttribute("aria-expanded") !== "true") fireEvent.click(b);
+};
+
 describe("Swap this shows on every row; a friendly toast when there is nothing to swap for", () => {
   it("a take-it-as-it-is combo with no other choices still shows Swap this, and says so kindly", async () => {
     detail.mockResolvedValueOnce(detailWith([0, 0]));
     swaps.mockResolvedValue([]);
     open();
-    await waitFor(() => screen.getByTestId("combo-inside"));
+    await openControls();
     expect(screen.getAllByTestId("swap-this")).toHaveLength(2);
-    expect(document.getElementById("your-combo")?.textContent).toBe("What's in your combo");
+    expect(document.getElementById("your-combo")?.textContent).toBe("What's inside");
     fireEvent.click(screen.getAllByTestId("swap-this")[0]);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to swap for this one yet. It is our best pick."));
     expect(screen.queryByTestId("swap-option")).toBeNull();
@@ -43,7 +49,7 @@ describe("Swap this shows on every row; a friendly toast when there is nothing t
     detail.mockResolvedValueOnce(detailWith([2, 0]));
     swaps.mockResolvedValue([{ productId: "alt", productName: "Alt item", packQuantity: 1, packName: null, imageUrl: null, unitPrice: 800, inStock: true, getsDiscount: true }]);
     open();
-    await waitFor(() => screen.getByTestId("combo-inside"));
+    await openControls();
     expect(screen.getAllByTestId("swap-this")).toHaveLength(2);
     fireEvent.click(screen.getAllByTestId("swap-this")[0]);
     await waitFor(() => expect(screen.getAllByTestId("swap-option")).toHaveLength(1));

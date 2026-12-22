@@ -9,6 +9,9 @@ import { ProductCardSkeleton } from "@/components/ProductCardSkeleton";
 import { ProductCard } from "@/components/ProductCard";
 import { ConfiguratorModal } from "@/components/ConfiguratorModal";
 import { SearchCommand } from "@/components/SearchCommand";
+import { ComboFeed, ComboSearchRow, useSearchMode } from "@/components/combos/ComboSearchRow";
+import { searchCombos, writeSearchMode } from "@/lib/comboSearch";
+import type { ComboCard } from "@/lib/combos";
 
 import { api, type Segment, type Category as TaxCategory, type Subcategory, type Tag } from "@/services/api";
 import { WHATSAPP_NUMBER, filterVisibleIndustries } from "@/data/products";
@@ -93,6 +96,8 @@ const searchSchema = z.object({
 });
 
 const PAGE_SIZE = 20;
+// The search window shows a few; its "See all products" button opens this page, which shows them.
+const SEARCH_PAGE_LIMIT = 60;
 const ALL_PRICE_MAX = 500;
 // Below this many results, the primary filtered grid feels like a dead end on its own — the
 // "you might also like" section switches from "suppressed" to "shown, but scoped to the same
@@ -147,6 +152,20 @@ function ProductsPage() {
   const [moreProducts, setMoreProducts] = useState<Product[] | null>(null);
   const [moreProductsReason, setMoreProductsReason] = useState<"search" | "same-category" | "diversified" | null>(null);
   const [query, setQuery] = useState(q ?? "");
+  // The words searchResults answer, so combos are never ranked against newer words than the products shown.
+  const [searchedFor, setSearchedFor] = useState("");
+  const searchSeqRef = useRef(0);
+  const searchInFlightRef = useRef(false);
+  // Set from the start of a search until paging is back at the first page.
+  const pagingStaleRef = useRef(false);
+  const [comboCards, setComboCards] = useState<ComboCard[] | null>(null);
+  const [allCombosFor, setAllCombosFor] = useState<string | null>(null);
+  const searchMode = useSearchMode();
+  // A link to /products?q=... followed while already on this page (the search box's "See all products").
+  useEffect(() => {
+    if ((q ?? "") !== query) setQuery(q ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Typing (and browsing results) itself now happens in the SAME overlay used on Home/desktop
   // nav (SearchCommand) — it already shows live PRODUCT results first, which this page's own
@@ -301,7 +320,7 @@ function ProductsPage() {
   // second fetch stacking behind the first.
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || isLoadingMore || morePhase !== "idle" || searchResults) return;
+    if (!el || !hasMore || isLoading || isLoadingMore || morePhase !== "idle" || searchResults) return;
     const observer = new IntersectionObserver(
       (entries) => {
         // Real race found live: setPage doesn't make isLoadingMore/morePhase true until a LATER
@@ -328,7 +347,7 @@ function ProductsPage() {
     // never tried again. The observer was silently never created at all; scrolling to the bottom
     // did nothing, permanently, for that session. revealedCount catching up is exactly the signal
     // this effect needs to retry once the sentinel actually exists.
-  }, [hasMore, isLoadingMore, morePhase, searchResults, revealedCount]);
+  }, [hasMore, isLoading, isLoadingMore, morePhase, searchResults, revealedCount]);
 
   const selectedIndustry = useMemo(
     () => industries.find((i) => i.slug === industrySlug) ?? null,
@@ -613,14 +632,33 @@ function ProductsPage() {
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      setSearchParams((prev) => { if (query) prev.set("q", query); else prev.delete("q"); return prev; });
-      if (query.trim().length < 2) { setSearchResults(null); return; }
+      // Back and Forward already have the right address: writing it again would wipe Forward.
+      if ((q ?? "") !== query) setSearchParams((prev) => { if (query) prev.set("q", query); else prev.delete("q"); return prev; });
+      const term = query.trim();
+      const seq = ++searchSeqRef.current; // an older answer that comes late is dropped
+      if (term.length < 2) {
+        if (searchInFlightRef.current) { searchInFlightRef.current = false; setIsLoading(false); }
+        // a search dropped before it answered: paging still starts again, or a later page is added twice
+        if (pagingStaleRef.current) { pagingStaleRef.current = false; setPage(0); setIsLoadingMore(false); }
+        setSearchResults(null);
+        return;
+      }
       setIsLoading(true);
-      void api
-        .searchProducts(query.trim(), 12)
-        .then((data) => setSearchResults(data))
-        .catch(() => setSearchResults([]))
-        .finally(() => setIsLoading(false));
+      searchInFlightRef.current = true;
+      pagingStaleRef.current = true;
+      const done = (data: Product[]) => {
+        if (seq !== searchSeqRef.current) return;
+        searchInFlightRef.current = false;
+        pagingStaleRef.current = false;
+        // Back to the first page in the same render as the results, so nothing is fetched for it now
+        // and clearing the search loads page 1 in place of the old list.
+        setPage(0);
+        setIsLoadingMore(false);
+        setSearchedFor(term);
+        setSearchResults(data);
+        setIsLoading(false);
+      };
+      void api.searchProducts(term, SEARCH_PAGE_LIMIT).then(done, () => done([]));
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -633,6 +671,8 @@ function ProductsPage() {
   // first, so minPrice never actually stuck.
   useEffect(() => {
     if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
+    // Nothing typed: writing the same address again adds a history entry (Back then needs two presses) and wipes Forward.
+    if (minPriceInput === (search.minPrice ?? "") && maxPriceInput === (search.maxPrice ?? "")) return;
     priceDebounceRef.current = setTimeout(() => {
       setSearchParams((prev) => {
         if (minPriceInput) prev.set("minPrice", minPriceInput); else prev.delete("minPrice");
@@ -853,6 +893,54 @@ function ProductsPage() {
       })),
     };
   }, [grid]);
+
+  // Combos for a text search: one best match above the products, at most two in all, the rest on request.
+  const combos = useMemo(
+    () => (searchResults && comboCards ? searchCombos(comboCards, searchedFor) : null),
+    [searchResults, comboCards, searchedFor],
+  );
+  const showCombos = searchMode !== "products";
+  const bestCombo = showCombos ? (combos?.best ?? null) : null;
+  const restCombos = !combos || !showCombos
+    ? []
+    : allCombosFor === searchedFor
+      ? combos.all.filter((h) => h.card.id !== combos.best?.card.id)
+      : combos.others;
+  const bestComboBlock = bestCombo && (
+    <div className="mt-4">
+      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Best match</p>
+      <div className="mt-2 border-y border-border">
+        <ComboSearchRow hit={bestCombo} />
+      </div>
+    </div>
+  );
+  const comboBlock = combos && combos.total > 0 && (
+    !showCombos ? (
+      <button type="button" onClick={() => writeSearchMode("all")} className="mt-6 min-h-11 rounded-full border border-foreground/20 px-5 text-sm font-medium text-foreground hover:border-foreground/40">
+        Show combos
+      </button>
+    ) : (
+      <div className="mt-8">
+        {restCombos.length > 0 && (
+          <>
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              {grid.length === 0 ? "Combos" : bestCombo ? "Other combos" : "Also found in combos"}
+            </p>
+            <ul className="mt-2 divide-y divide-border border-y border-border">
+              {restCombos.map((h) => (
+                <li key={h.card.id}><ComboSearchRow hit={h} /></li>
+              ))}
+            </ul>
+          </>
+        )}
+        {combos.total > restCombos.length + (bestCombo ? 1 : 0) && allCombosFor !== searchedFor && (
+          <button type="button" onClick={() => setAllCombosFor(searchedFor)} className="min-h-11 text-sm font-semibold text-accent hover:underline">
+            See all {combos.total} combos
+          </button>
+        )}
+      </div>
+    )
+  );
 
   // Active filter chips
   const chips: Array<{ label: string; clear: () => void }> = [];
@@ -1347,6 +1435,8 @@ function ProductsPage() {
           </div>
         )}
 
+        {searchResults && <ComboFeed onCards={setComboCards} />}
+
         {/* Grid */}
         <div id="results-anchor" className="scroll-mt-20" />
         {isLoading && grid.length === 0 ? (
@@ -1396,6 +1486,7 @@ function ProductsPage() {
             </Link>
           </div>
         ) : grid.length === 0 ? (
+          <>
           <div className="mt-16 rounded-2xl border border-dashed border-border p-12 text-center">
             <h3 className="font-display text-2xl text-foreground">
               {selectedIndustry
@@ -1425,6 +1516,9 @@ function ProductsPage() {
               </a>
             </div>
           </div>
+          {bestComboBlock}
+          {comboBlock}
+          </>
         ) : (
           <>
             {/* Result count */}
@@ -1443,6 +1537,7 @@ function ProductsPage() {
                 )}
               </p>
             )}
+            {bestComboBlock}
             {/* isLoading here means a filter/sort/search change is refetching while these are
                 still last period's results — dim them instead of blanking to skeletons, so
                 refining a filter doesn't feel like the whole page reloading. */}
@@ -1497,6 +1592,8 @@ function ProductsPage() {
                 <div ref={sentinelRef} className="h-1 w-full" />
               </div>
             )}
+
+            {comboBlock}
 
             {/* Keep browsing / You might also like — search results are capped
                 with no pagination, so without this a customer who used

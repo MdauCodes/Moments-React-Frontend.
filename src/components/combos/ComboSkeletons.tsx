@@ -56,19 +56,18 @@ export function HomeCombosSkeleton() {
   return (
     <Loading words="Loading combos…" className="mt-4">
       <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_3fr] lg:items-start"><Bar className="h-12 w-full !rounded-full" />
-        <div className="flex min-h-[320px] flex-wrap content-start gap-2 lg:min-h-[116px]">{["w-16", "w-60", "w-44", "w-56", "w-40", "w-64", "w-48", "w-56", "w-28"].map((w, i) => <Bar key={i} className={`h-9 !rounded-full ${w}`} />)}</div>
+        <div className="flex gap-2 overflow-hidden md:flex-wrap lg:min-h-[96px] lg:content-start">{["w-16", "w-60", "w-44", "w-56", "w-40"].map((w, i) => <Bar key={i} className={`h-11 shrink-0 !rounded-full ${w}`} />)}</div>
       </div>
       <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="min-h-[637px] rounded-3xl bg-gradient-to-br from-[#f4e6c8] to-[#e3c991] p-5 sm:p-6 lg:min-h-[477px] [&_.shimmer]:bg-white/50">
-          <Bar className="h-6 w-28 !rounded-full" />
-          <Bar className="mt-3 h-9 w-4/5" />
-          <Bar className="mt-3 h-4 w-3/5" />
-          <div className="mt-4 flex gap-2">{times(3).map((i) => <Bar key={i} className="h-10 w-20 !rounded-full" />)}</div>
-          <div className="mt-4 flex gap-2">{times(3).map((i) => <Bar key={i} className="h-20 w-20 !rounded-xl sm:h-28 sm:w-28" />)}</div>
-          <Bar className="mt-4 h-4 w-full" />
-          <Bar className="mt-2 h-4 w-4/5" />
-          <Bar className="mt-4 h-9 w-40" />
-          <div className="mt-4 flex gap-3"><Bar className="h-11 w-36 !rounded-full" /><Bar className="h-11 w-36 !rounded-full" /></div>
+        <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#f4e6c8] to-[#e3c991] md:grid md:grid-cols-2 [&_.shimmer]:bg-white/50">
+          <Bar className="aspect-[5/3] w-full !rounded-3xl md:aspect-auto md:min-h-[408px]" />
+          <div className="flex flex-col justify-center p-4 sm:p-6">
+            <Bar className="h-7 w-4/5" />
+            <Bar className="mt-3 h-4 w-3/5" />
+            <Bar className="mt-4 h-9 w-40" />
+            <Bar className="mt-4 h-12 w-full !rounded-full" />
+            <Bar className="mx-auto mt-3 h-4 w-32" />
+          </div>
         </div>
         <div className="space-y-2">
           <Bar className="mb-2 h-4 w-40" />
@@ -140,15 +139,20 @@ function RowShapes({ n }: { n: number }) {
 /** One combo's page: banner, its products, the total card. */
 export function ComboPageSkeleton() {
   return (
-    <Loading words="Loading this combo…" className="mx-auto max-w-6xl px-5 py-8 sm:py-12 lg:px-8">
-      <Bar className="h-4 w-20" />
-      <div className="mt-3"><BannerShapes /></div>
-      <div className="mt-8 grid gap-6 lg:grid-cols-5 lg:gap-8">
-        <div className="order-2 lg:order-1 lg:col-span-3"><Bar className="mb-3 h-5 w-48" /><RowShapes n={4} /></div>
-        <div className="order-1 rounded-2xl border border-forest/20 bg-card p-5 lg:order-2 lg:col-span-2 lg:self-start">
-          <div className="space-y-3"><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-4 w-full" /><Bar className="h-7 w-full" /></div>
-          <Bar className="mt-5 h-12 w-full !rounded-full" />
+    <Loading words="Loading this combo…" className="mx-auto max-w-6xl px-5 pb-10 pt-4 lg:px-8">
+      <div className="flex min-h-[44px] items-center"><Bar className="h-4 w-20" /></div>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-5 lg:grid-rows-[auto_1fr]">
+        <div className="lg:col-span-3 lg:col-start-1 lg:row-start-1"><div className="shimmer aspect-[3/2] w-full rounded-2xl" /></div>
+        <div className="lg:col-span-2 lg:col-start-4 lg:row-span-2 lg:row-start-1">
+          <div className="space-y-2 lg:rounded-2xl lg:border lg:border-forest/20 lg:bg-card lg:p-5">
+            <Bar className="h-8 w-4/5" />
+            <Bar className="h-4 w-full" />
+            <Bar className="h-9 w-1/2" />
+            <Bar className="h-10 w-full !rounded-xl" />
+            <Bar className="hidden h-[52px] w-full !rounded-full lg:block" />
+          </div>
         </div>
+        <div className="lg:col-span-3 lg:col-start-1 lg:row-start-2"><Bar className="mb-2 h-6 w-36" /><RowShapes n={4} /></div>
       </div>
     </Loading>
   );
