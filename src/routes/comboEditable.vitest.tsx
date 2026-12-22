@@ -73,8 +73,14 @@ vi.setConfig({ testTimeout: 20000 });
 function open(path = "/combos/feast") {
   return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /><Route path="/cart" element={<p>cart page</p>} /></Routes></MemoryRouter>);
 }
+/** The editing controls are closed until asked for. */
+const openControls = async () => {
+  const b = await screen.findByTestId("change-items");
+  if (b.getAttribute("aria-expanded") !== "true") fireEvent.click(b);
+};
+
 const lineNamed = (name: string) => screen.getAllByTestId("combo-row").find((li) => within(li).queryByText(name))!;
-const ready = async () => { await screen.findByTestId("editable-combo"); await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled || screen.getByTestId("value-bar")).toBeTruthy()); };
+const ready = async () => { await screen.findByTestId("editable-combo"); await openControls(); await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled || screen.getByTestId("value-bar")).toBeTruthy()); };
 
 beforeEach(() => {
   cartState.value.addCombo.mockClear();
@@ -174,7 +180,7 @@ describe("editable combo page", () => {
     await ready();
     expect((within(lineNamed("Containers")).getByTestId("qty") as HTMLInputElement).value).toBe("70");
     await waitFor(() => expect((screen.getByTestId("add-to-cart") as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.getByTestId("add-to-cart").textContent).toBe("Save changes");
+    expect(screen.getByTestId("add-to-cart").textContent).toContain("Save changes");
     expect(screen.getByTestId("add-to-cart-bar").textContent).toContain("Save changes");
     fireEvent.click(screen.getByTestId("add-to-cart"));
     await waitFor(() => expect(cartState.value.replaceComboLines).toHaveBeenCalledTimes(1));
@@ -207,7 +213,7 @@ describe("?cart= on a reload", () => {
     cartState.value.storeCartSynced = true;
     rerender(page());
     await waitFor(() => expect((within(lineNamed("Containers")).getByTestId("qty") as HTMLInputElement).value).toBe("70"));
-    expect(screen.getByTestId("add-to-cart").textContent).toBe("Save changes");
+    expect(screen.getByTestId("add-to-cart").textContent).toContain("Save changes");
   });
 
   it("says so in plain words when that combo is not in the cart (or is a different combo)", async () => {
@@ -264,6 +270,8 @@ describe("price problems and the Add to cart button", () => {
     price.mockRejectedValue(new Error("Request failed (500)"));
     open();
     expect((await screen.findByTestId("edit-message", {}, { timeout: 8000 })).textContent).toBe("We could not work out the price. Please try again.");
+    await openControls();
+    expect(screen.queryByTestId("price-now")).toBeNull();
     expect(screen.queryByTestId("edit-total")).toBeNull();
     expect(screen.queryByTestId("value-panel")).toBeNull();
     expect(screen.queryByTestId("add-to-cart-bar")?.textContent ?? "").not.toMatch(/KSh/);

@@ -18,7 +18,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { HomeCombos } from "@/components/combos/HomeCombos";
-import { ChristmasHero, ChristmasHeroFade } from "@/components/home/ChristmasHero";
+import { CategoryTiles } from "@/components/home/CategoryTiles";
+import { HOME_GREEN, HomeHero } from "@/components/home/HomeHero";
 import { useChristmas } from "@/hooks/useChristmas";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
@@ -36,12 +37,11 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useEnquiry } from "@/contexts/EnquiryContext";
 import { useCart } from "@/contexts/CartContext";
 import { useCartBump } from "@/hooks/useCartBump";
-import { api, type Segment, type Subcategory } from "@/services/api";
+import { api, type Subcategory } from "@/services/api";
 import type { Product } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { getQuickAddOptions, trackProductClick, type QuickAddOption } from "@/lib/quickAdd";
 import { getStockInfo } from "@/lib/stock";
-import { imageForSegment, altForSegment } from "@/lib/segmentImages";
 import logoUrl from "@/assets/moments_logo_without_background.png";
 
 /*
@@ -162,10 +162,10 @@ function MarketHeader() {
       type="button"
       onClick={() => setSearchOpen(true)}
       className="flex h-11 w-full min-w-0 items-center gap-2 rounded-full bg-white pl-4 pr-1.5 text-left text-sm text-muted-foreground shadow-sm ring-2 ring-transparent transition focus-visible:ring-[#e8c878]"
-      aria-label="Search packaging products"
+      aria-label="Search products and combos"
     >
       <Search className="h-4 w-4 shrink-0 text-forest" />
-      <span className="min-w-0 flex-1 truncate">Search bags, boxes, cups, containers…</span>
+      <span className="min-w-0 flex-1 truncate">Search products and combos</span>
       <span
         className="hidden shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold text-forest sm:inline"
         style={{ background: GOLD }}
@@ -178,7 +178,7 @@ function MarketHeader() {
   return (
     <header
       className="sticky top-0 z-40 border-b border-white/10"
-      style={{ background: "color-mix(in oklab, var(--forest) 94%, black)" }}
+      style={{ background: HOME_GREEN }}
     >
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5 lg:gap-6 lg:px-8">
         <Link
@@ -292,54 +292,6 @@ function CampaignStrip({ deals }: { deals: Product[] | null }) {
       <span className="truncate">1,000 reward coupons free when you sign up</span>
       <ArrowRight className="h-4 w-4 shrink-0" />
     </button>
-  );
-}
-
-// ── Category circles ──
-
-function CategoryCircles() {
-  const [segments, setSegments] = useState<Segment[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getSegments()
-      .then((data) => !cancelled && setSegments(data))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const circle =
-    "grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full ring-2 ring-white shadow-sm sm:h-20 sm:w-20";
-  const label =
-    "line-clamp-2 w-[76px] text-center text-[11px] font-medium leading-tight text-foreground sm:w-[88px] sm:text-xs";
-
-  return (
-    <nav aria-label="Shop by category" className="mx-auto max-w-7xl px-4 pt-4 lg:px-8">
-      <ul className="scrollbar-hide -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:gap-4 lg:mx-0 lg:gap-5 lg:px-0">
-        {segments.map((seg, i) => (
-          <li key={seg.id}>
-            <Link
-              to={`/products?segmentId=${seg.id}`}
-              className="flex flex-col items-center gap-1.5"
-            >
-              <span className={circle}>
-                <img
-                  src={imageForSegment(seg.name, i)}
-                  alt={altForSegment(seg.name)}
-                  width={80}
-                  height={80}
-                  loading={i < 6 ? "eager" : "lazy"}
-                  className="h-full w-full object-cover"
-                />
-              </span>
-              <span className={label}>{seg.name}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }
 
@@ -975,14 +927,9 @@ function MarketHomePage() {
           <h1 className="sr-only">
             Packaging supplies and custom packaging in Nairobi — Moments Packaging Kenya
           </h1>
-          {xmas && (
-            <>
-              <ChristmasHero />
-              <ChristmasHeroFade />
-            </>
-          )}
-          <CategoryCircles />
-          {/* One banner at a time: the Christmas band replaces the everyday offer banner in season. */}
+          <HomeHero />
+          <CategoryTiles />
+          {/* The everyday offer banner stays away in the Christmas season, as before. */}
           {!xmas && (
             <div className="mx-auto mt-3 grid max-w-7xl gap-3 px-4 lg:grid-cols-[1fr_320px] lg:px-8">
               <BannerCarousel deals={deals} />

@@ -56,19 +56,18 @@ export function HomeCombosSkeleton() {
   return (
     <Loading words="Loading combos…" className="mt-4">
       <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_3fr] lg:items-start"><Bar className="h-12 w-full !rounded-full" />
-        <div className="flex min-h-[320px] flex-wrap content-start gap-2 lg:min-h-[116px]">{["w-16", "w-60", "w-44", "w-56", "w-40", "w-64", "w-48", "w-56", "w-28"].map((w, i) => <Bar key={i} className={`h-9 !rounded-full ${w}`} />)}</div>
+        <div className="flex gap-2 overflow-hidden md:flex-wrap lg:min-h-[96px] lg:content-start">{["w-16", "w-60", "w-44", "w-56", "w-40"].map((w, i) => <Bar key={i} className={`h-11 shrink-0 !rounded-full ${w}`} />)}</div>
       </div>
       <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="min-h-[637px] rounded-3xl bg-gradient-to-br from-[#f4e6c8] to-[#e3c991] p-5 sm:p-6 lg:min-h-[477px] [&_.shimmer]:bg-white/50">
-          <Bar className="h-6 w-28 !rounded-full" />
-          <Bar className="mt-3 h-9 w-4/5" />
-          <Bar className="mt-3 h-4 w-3/5" />
-          <div className="mt-4 flex gap-2">{times(3).map((i) => <Bar key={i} className="h-10 w-20 !rounded-full" />)}</div>
-          <div className="mt-4 flex gap-2">{times(3).map((i) => <Bar key={i} className="h-20 w-20 !rounded-xl sm:h-28 sm:w-28" />)}</div>
-          <Bar className="mt-4 h-4 w-full" />
-          <Bar className="mt-2 h-4 w-4/5" />
-          <Bar className="mt-4 h-9 w-40" />
-          <div className="mt-4 flex gap-3"><Bar className="h-11 w-36 !rounded-full" /><Bar className="h-11 w-36 !rounded-full" /></div>
+        <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#f4e6c8] to-[#e3c991] md:grid md:grid-cols-2 [&_.shimmer]:bg-white/50">
+          <Bar className="aspect-[5/3] w-full !rounded-3xl md:aspect-auto md:min-h-[408px]" />
+          <div className="flex flex-col justify-center p-4 sm:p-6">
+            <Bar className="h-7 w-4/5" />
+            <Bar className="mt-3 h-4 w-3/5" />
+            <Bar className="mt-4 h-9 w-40" />
+            <Bar className="mt-4 h-12 w-full !rounded-full" />
+            <Bar className="mx-auto mt-3 h-4 w-32" />
+          </div>
         </div>
         <div className="space-y-2">
           <Bar className="mb-2 h-4 w-40" />

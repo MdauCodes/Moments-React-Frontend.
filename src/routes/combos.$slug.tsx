@@ -3,25 +3,22 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { SiteLayout } from "@/components/SiteLayout";
 import { ComboProductsTable, type ProductRow, type SwapPicked } from "@/components/combos/ComboProductsTable";
-import { ComboBanner } from "@/components/combos/ComboBanner";
+import { ComboPageLayout } from "@/components/combos/ComboPageLayout";
+import type { InsideRow } from "@/components/combos/ComboPageInside";
 import { EditableCombo } from "@/components/combos/EditableCombo";
-import { ComboShareButton } from "@/components/combos/ComboShare";
 import { MoreCombos } from "@/components/combos/MoreCombos";
 import { ComboPageSkeleton } from "@/components/combos/ComboSkeletons";
 import { RelatedCombos } from "@/components/combos/RelatedCombos";
 import { RelatedProducts } from "@/components/combos/RelatedProducts";
-import { ComboKindExtras, ComboWhatsAppButton, FreeDeliveryNote } from "@/components/combos/ComboExtras";
-import { ComboFab, ComboFabRoom, FabMain, FabSmall, useOnScreen } from "@/components/combos/ComboFab";
-import { ArrowLeftRight, ShoppingCart } from "lucide-react";
-import { lookParts, resolveLook } from "@/lib/comboLook";
+import { ComboKindExtras } from "@/components/combos/ComboExtras";
+import { ArrowLeftRight } from "lucide-react";
 import { shouldAutoAdd } from "@/lib/comboAddLink";
 import { useCart } from "@/contexts/CartContext";
 import { comboApi, ComboApiError } from "@/services/comboApi";
 import { isRefusal,
-  cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, fmtPercent, noDiscountText, wantsAutoAdd,
+  amountText, cardUnavailableText, cartParam, leftOutText, pickableCount, swappedNote, figuresFromCard, figuresFromResult, noDiscountText, wantsAutoAdd,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
-import { savingText, ksh } from "@/lib/comboSaving";
 import { swapHeadline } from "@/lib/comboSwapRules";
 
 const ENDED_TEXT = "This combo has ended";
@@ -82,9 +79,6 @@ function ComboDetailPage() {
   const [blockReason, setBlockReason] = useState<string | null>(null);
   const autoRan = useRef(false);
   const firstSig = useRef<string | null>(null);
-  // The floating buttons step aside while the summary's own Add to cart button is on screen.
-  const { ref: summaryButtonRef, onScreen: summaryButtonOnScreen } = useOnScreen<HTMLButtonElement>();
-  const { ref: summaryCardRef, onScreen: summaryCardOnScreen } = useOnScreen<HTMLDivElement>();
 
   useEffect(() => {
     let cancelled = false;
@@ -244,15 +238,7 @@ function ComboDetailPage() {
     return <SiteLayout><ComboPageSkeleton /></SiteLayout>;
   }
   const c = detail.combo;
-  const insideItems = slots.map((s) => ({
-    name: s.name, packName: s.packName, unit: s.unit, packQuantity: s.packQuantity, quantity: s.quantity, replacementCount: s.replacementCount,
-    productId: s.productId, imageUrl: s.imageUrl, unitPrice: s.unitPrice, lineTotal: s.lineTotal, inStock: s.inStock, autoSwappedFrom: s.autoSwappedFrom,
-  }));
   const leftOut = leftOutText(detail.leftOut ?? c.leftOut);
-  const insideParts = lookParts(resolveLook(c));
-  // Swap only where a swap really exists: a product with other choices, one already swapped (to go back), or one that is out.
-  const canSwap = (s: Slot, i: number) => s.replacementCount > 0 || !s.inStock || s.productId !== detail.items[i]?.productId;
-  const anySwap = slots.some(canSwap);
   const swapWords = swapHeadline(c.swapBrands, c.swapSlots ?? slots.filter((s) => s.replacementCount > 0).length);
   const flexLine = [swapWords, "Take more of anything"].filter(Boolean).join(" · ");
   const rows: ProductRow[] = slots.map((s, i) => {
@@ -271,107 +257,59 @@ function ComboDetailPage() {
     };
   });
 
+  const inside: InsideRow[] = slots.map((s) => {
+    const amount = amountText(s.quantity, s.packName, s.packQuantity, s.unit);
+    const warn = !s.packSold ? "This pack is no longer sold. Swap it to add the combo." : !s.inStock ? "Out of stock. Swap it to add the combo." : null;
+    const stands = swappedNote(s.autoSwappedFrom);
+    return {
+      key: s.comboItemId, name: s.name, imageUrl: s.imageUrl, lineTotal: s.lineTotal,
+      amount: amount.inside ? `${amount.main}, ${amount.inside}` : amount.main,
+      notes: [...(warn ? [{ text: warn, warn: true }] : []), ...(stands ? [{ text: stands }] : [])],
+    };
+  });
+  const needs = cartParam(search) != null || !sellable || (priceError != null && priceRefused) || slots.some((s) => !s.inStock || !s.packSold || s.needsSwap);
+
   return (
     <SiteLayout>
-      <section className="mx-auto max-w-6xl px-5 py-8 sm:py-12 lg:px-8">
-        <Link to="/deals#combos" className="text-sm text-accent-ink hover:underline">← All deals</Link>
-        <div className="relative mt-3">
-          <ComboBanner card={figures && !c.editable ? { ...c, price: figures.total, saving: figures.saving, percent: figures.percent, startingNormalTotal: figures.normalTotal } : c} items={insideItems} variant="header" hidePhoneBox={!c.editable} />
-          <div className="absolute right-4 top-4 z-10"><ComboShareButton card={c} items={insideItems} /></div>
-        </div>
-      </section>
       {c.editable ? (
-        <section className="mx-auto max-w-6xl px-5 pb-12 lg:px-8">
-          {detail.description && <p className="mb-3 text-sm text-muted-foreground">{detail.description}</p>}
-          <EditableCombo key={`${slug}:${cartParam(search) ?? ""}`} detail={detail} slug={slug} cartId={cartParam(search)} />
-        </section>
+        <EditableCombo key={`${slug}:${cartParam(search) ?? ""}`} detail={detail} slug={slug} cartId={cartParam(search)} />
       ) : (
-      <section className="mx-auto grid max-w-6xl gap-6 px-5 pb-48 lg:pb-10 lg:grid-cols-5 lg:gap-8 lg:px-8">
-        <div className="order-2 min-w-0 lg:order-1 lg:col-span-3">
-          {detail.description && <p className="text-sm text-muted-foreground">{detail.description}</p>}
-          {leftOut && <p className="mt-2 text-sm text-amber-900" data-testid="left-out">{leftOut}</p>}
-
-          {flexLine && (
-            <p className="mt-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full bg-[#e8c878]/30 px-3.5 py-1.5 text-sm font-semibold text-[#174d33]" data-testid="swap-headline">
-              <ArrowLeftRight className="h-4 w-4 shrink-0" aria-hidden="true" />{flexLine}
-            </p>
-          )}
-
-          <div id="inside" className="scroll-mt-24" data-testid="combo-inside">
-            <h2 id="your-combo" className="mt-5 scroll-mt-24 font-display text-lg">What's in your combo</h2>
-            <p className="mb-2 text-sm text-muted-foreground">Change an amount or swap a brand. The total updates as you go.</p>
-            <ComboProductsTable slug={slug} rows={rows} disabled={adding} onQuantity={onQuantity} onSwap={onSwap} />
-          </div>
-        </div>
-
-        <div className="order-1 min-w-0 lg:order-2 lg:col-span-2">
-          <div ref={summaryCardRef} className="rounded-2xl border border-forest/20 bg-card p-5 lg:sticky lg:top-24" aria-live="polite">
-            {figures && priceError ? (
-              <div role="alert" data-testid="combo-price-error">
-                <p className="text-sm font-semibold text-destructive">{priceError}</p>
-                {!priceRefused && <button type="button" onClick={() => setPriceRetry((n) => n + 1)} className="mt-2 rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>}
-              </div>
-            ) : figures ? (
-              <dl className="space-y-1.5 text-sm">
-              <div className="flex justify-between"><dt className="text-muted-foreground">Normal total</dt><dd className="line-through">{ksh(figures.normalTotal)}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted-foreground">Offer</dt><dd>{fmtPercent(figures.percent)} off</dd></div>
-              <div className="flex justify-between"><dt className="text-muted-foreground">You save</dt><dd className="font-semibold text-accent">{ksh(figures.saving)}</dd></div>
-              <div className="flex justify-between gap-3 border-t border-border pt-2 font-display text-lg"><dt>Total</dt><dd>{ksh(figures.total)}</dd></div>
-              </dl>
-            ) : (
-              <p className="text-sm font-semibold text-destructive" data-testid="combo-unavailable">{unavailable ?? "This combo cannot be bought right now."}</p>
-            )}
-            {figures && !priceError && <FreeDeliveryNote price={figures.total} />}
-            {blocked && !priceError && figures != null && (
-              <p className="mt-3 text-xs font-semibold text-destructive">
-                {blockedText}
-              </p>
-            )}
-            <button
-              ref={summaryButtonRef}
-              type="button"
-              disabled={cannotAdd || adding || pricing}
-              onClick={() => add()}
-              className="mt-4 inline-flex w-full items-center justify-center rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {adding ? "Adding…" : "Add to cart"}
-            </button>
-            <ComboWhatsAppButton name={c.name} slug={slug} />
-            {added && <Link to="/cart" className="mt-3 block text-center text-sm text-accent underline">View cart</Link>}
-          </div>
-
-          {detail.rules.length > 0 && (
-            <ul className="mt-5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-              {detail.rules.map((r) => <li key={r}>{r}</li>)}
-            </ul>
-          )}
-        </div>
-      </section>
-      )}
-      {!c.editable && (
-        <ComboFab hide={summaryButtonOnScreen} hideOnLg={summaryCardOnScreen}>
-          {anySwap && (
-            <FabSmall icon={<ArrowLeftRight className="h-4 w-4" aria-hidden="true" />} testId="fab-swap" tabbable={!summaryButtonOnScreen}
-              onClick={() => document.getElementById("your-combo")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
-              Swap products
-            </FabSmall>
-          )}
-          {added ? (
-            <Link to="/cart" className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground shadow-xl shadow-black/25" data-testid="fab-view-cart">
-              <ShoppingCart className="h-5 w-5" aria-hidden="true" />View cart
-            </Link>
-          ) : (
-            <FabMain icon={<ShoppingCart className="h-5 w-5" aria-hidden="true" />} onClick={() => add()} disabled={cannotAdd || adding || pricing || !figures}
-              price={figures && !priceError ? ksh(figures.total) : null} testId="fab-add-to-cart" tabbable={!summaryButtonOnScreen}>
-              {adding ? "Adding…" : "Add to cart"}
-            </FabMain>
-          )}
-        </ComboFab>
+        <ComboPageLayout card={c} description={detail.description} items={inside} inside={inside} rules={detail.rules}
+          leftOut={leftOut} needs={needs}
+          price={figures && !priceError ? { total: figures.total, old: figures.normalTotal, percent: figures.percent, saving: figures.saving } : null}
+          status={
+            <>
+              {priceError && figures ? (
+                <div role="alert" className="mt-3" data-testid="combo-price-error">
+                  <p className="text-sm font-semibold text-destructive">{priceError}</p>
+                  {!priceRefused && <button type="button" onClick={() => setPriceRetry((n) => n + 1)} className="mt-2 min-h-[44px] rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry">Try again</button>}
+                </div>
+              ) : !figures ? (
+                <p className="mt-3 text-sm font-semibold text-destructive" data-testid="combo-unavailable">{unavailable ?? "This combo cannot be bought right now."}</p>
+              ) : blocked ? (
+                <p className="mt-3 text-sm font-semibold text-destructive">{blockedText}</p>
+              ) : null}
+            </>
+          }
+          action={{ verb: "Add to cart", busyLabel: adding ? "Adding…" : null, disabled: cannotAdd || adding || pricing || !figures, onClick: () => void add(), added }}
+          controls={
+            <>
+              {flexLine && (
+                <p className="mb-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full bg-[#e8c878]/30 px-3.5 py-1.5 text-sm font-semibold text-[#174d33]" data-testid="swap-headline">
+                  <ArrowLeftRight className="h-4 w-4 shrink-0" aria-hidden="true" />{flexLine}
+                </p>
+              )}
+              <p className="mb-2 text-sm text-muted-foreground">Change an amount or swap a brand. The total updates as you go.</p>
+              <ComboProductsTable slug={slug} rows={rows} disabled={adding} onQuantity={onQuantity} onSwap={onSwap} />
+              {/* said again here: on a phone the price card with these words is off screen while editing */}
+              {(priceError || (figures && blocked)) && <p className="mt-3 text-sm font-semibold text-destructive" data-testid="message-near">{priceError ?? blockedText}</p>}
+              {priceError && !priceRefused && <button type="button" onClick={() => setPriceRetry((n) => n + 1)} className="mt-2 min-h-[44px] rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-secondary" data-testid="price-retry-near">Try again</button>}
+            </>
+          } />
       )}
       <ComboKindExtras whoFor={detail.kind?.whoFor} faqs={detail.kind?.faqs} />
       <RelatedCombos current={c} />
       <RelatedProducts items={c.itemsPreview ?? []} />
-      <ComboFabRoom />
     </SiteLayout>
   );
 }

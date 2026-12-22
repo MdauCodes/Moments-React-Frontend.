@@ -14,7 +14,6 @@ import {
   recordPageView,
   recordPromptShown,
 } from "@/lib/engagementSignals";
-import { isAdSession } from "@/lib/marketingAttribution";
 import {
   isEmailPromptEligible,
   isPostOrderPromptEligible,
@@ -44,8 +43,8 @@ import {
  *     • at least NAV_SETTLE_MS has passed since the last navigation;
  *     • no other overlay, dialog, sheet, splash or consent banner is currently on screen;
  *     • no prompt is already open, and BETWEEN_PROMPTS_MS has passed since the last one;
- *     • for the welcome offer: not the first page of the session, and for visitors who came from an
- *       ad, not before their first add to cart (welcomeOfferAllowedNow in promptEligibility.ts);
+ *     • for the welcome offer: not the first page of the session, and not before the visitor has
+ *       added something to the cart (welcomeOfferAllowedNow in promptEligibility.ts);
  *     • the prompt's own long-standing throttles still allow it (see promptEligibility.ts).
  *
  *   PRIORITY: the welcome offer outranks the email ask — it is the bigger, once-per-visitor
@@ -168,7 +167,6 @@ export function EngagementPrompts() {
       const welcomeReady = welcomeOfferAllowedNow({
         pageViews: getPageViews(),
         addedToCart: hasAddedToCart(),
-        adSession: isAdSession(),
         pathname: location.pathname,
       });
       // While the welcome offer is still waiting its turn, nothing else steps in ahead of it.

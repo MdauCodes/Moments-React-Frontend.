@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ComboListCard } from "./ComboListCard";
-import { ComboFab, FabMain } from "./ComboFab";
+import { ComboPageBar, ComboPageButton } from "./ComboPageBar";
 import { BannerLivePreview, DESKTOP_SCROLLBAR_PX, pageBox } from "@/components/admin/combos/BannerLivePreview";
 import type { ComboCard, ComboItemPreview } from "@/lib/combos";
 import { resolveLook } from "@/lib/comboLook";
@@ -54,13 +54,19 @@ describe("staff live preview", () => {
   });
 });
 
-describe("floating buttons", () => {
-  it("step aside when told, and show the price on the main button", () => {
-    const { rerender } = render(<ComboFab hide={false}><FabMain icon={null} onClick={() => {}} price="Ksh 900">Add to cart</FabMain></ComboFab>);
-    expect(screen.getByTestId("fab-price").textContent).toBe("Ksh 900");
-    expect(screen.getByTestId("combo-fab").className).not.toContain("opacity-0");
-    rerender(<ComboFab hide><FabMain icon={null} onClick={() => {}}>Add to cart</FabMain></ComboFab>);
-    expect(screen.getByTestId("combo-fab").className).toContain("opacity-0");
-    expect(screen.getByTestId("combo-fab").getAttribute("aria-hidden")).toBe("true");
+describe("phone Add to cart bar", () => {
+  const action = { verb: "Add to cart", busyLabel: null, disabled: false, onClick: () => {}, added: false };
+  const bar = (added: boolean) => <MemoryRouter><ComboPageBar><ComboPageButton action={{ ...action, added }} price={900} testId="b" viewTestId="v" /></ComboPageBar></MemoryRouter>;
+
+  it("shows the price on the button, becomes View cart, and makes room at the page end only while there", () => {
+    const { rerender, unmount } = render(bar(false));
+    expect(screen.getByTestId("b").textContent).toBe("Add to cart, KSh 900");
+    expect(screen.getByTestId("sticky-bar").getAttribute("style")).toContain("var(--bottom-nav-height");
+    expect(document.documentElement.dataset.comboBar).toBe("on");
+    rerender(bar(true));
+    expect(screen.getByTestId("v").getAttribute("href")).toBe("/cart");
+    expect(screen.queryByTestId("b")).toBeNull();
+    unmount();
+    expect(document.documentElement.dataset.comboBar).toBeUndefined();
   });
 });

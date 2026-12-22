@@ -109,6 +109,8 @@ describe("customer combo page", () => {
   it("says what stands in for what, names what is left out, and shows no stock numbers", async () => {
     render(<MemoryRouter initialEntries={["/combos/cafe"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
     await screen.findByTestId("combo-inside");
+    expect(screen.getByTestId("inside-note").textContent).toContain("In place of Kraft cup");
+    fireEvent.click(screen.getByTestId("change-items"));
     expect(screen.getByTestId("row-note").textContent).toContain("In place of Kraft cup");
     expect(screen.getByTestId("left-out").textContent).toBe("Left out for now: Lid. The price already takes it off.");
     expect(document.body.textContent).not.toMatch(/\d+ (left|in stock|units)|in stock:|sets? in stock|only \d+/i);
