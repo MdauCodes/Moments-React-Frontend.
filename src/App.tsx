@@ -24,6 +24,7 @@ import { GoogleTag } from "@/components/GoogleTag";
 import { MarketingAttributionCapture } from "@/components/MarketingAttributionCapture";
 import { RouteSeo } from "@/components/RouteSeo";
 import { PageViewTracker } from "@/components/PageViewTracker";
+import { WhatsAppRefCapture } from "@/components/WhatsAppRefCapture";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { EngagementPrompts } from "@/components/engagement/EngagementPrompts";
 import { QrVisitDialog } from "@/components/QrVisitDialog";
@@ -259,6 +260,7 @@ export default function App() {
       <MarketingAttributionCapture />
       <RouteSeo />
       <PageViewTracker />
+      <WhatsAppRefCapture />
       <ReferralCapture />
       <SiteConfigProvider>
         <AccessibilityProvider>
