@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Search, X, ArrowRight, Clock, Sparkles, Mic, MicOff } from "lucide-react";
 import { toast } from "sonner";
@@ -64,7 +65,8 @@ interface SearchCommandProps {
 
 export function SearchCommand(props: SearchCommandProps) {
   // Mounted on every page: nothing (the combo list included) is loaded until the search is opened.
-  return props.open ? <SearchDialog {...props} /> : null;
+  // Drawn on the page itself, not inside the sticky header: there the phone's bottom menu would cover the last results.
+  return props.open ? createPortal(<SearchDialog {...props} />, document.body) : null;
 }
 
 function SearchDialog({ onClose, initialQuery = "" }: SearchCommandProps) {

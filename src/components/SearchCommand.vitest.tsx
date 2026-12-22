@@ -58,7 +58,7 @@ describe("search box with combos", () => {
     await screen.findByText("Cup 1");
     expect(links()).toEqual([1, 2, 3, 4, 5, 6].map((i) => `/products/cup-${i}/`).concat("/combos/combo-1", "/combos/combo-2"));
     expect(screen.getByRole("link", { name: 'See all products for "cup"' }).getAttribute("href")).toBe("/products?q=cup");
-    expect(screen.getByRole("dialog", { name: "Search products and combos" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Search products and combos" }).parentElement).toBe(document.body); // above the bottom menu
     expect(screen.getByPlaceholderText("Search products and combos")).toBeTruthy();
     expect(screen.getAllByText("Combo, has Clear cup")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "See all 3 combos" })).toBeTruthy();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, configure, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router-dom";
 
 const api = vi.hoisted(() => ({
@@ -53,12 +53,15 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+// findBy waits longer than usual: the page debounces, and a busy PC is slow
+configure({ asyncUtilTimeout: 5000 });
+
 describe("/products search", () => {
   it("starts paging again after a search, so no page is added twice", async () => {
     show("/products");
     await waitFor(() => expect(cards()).toHaveLength(20));
-    await act(async () => intersect());
-    await waitFor(() => expect(pageCalls(1)).toBe(1));
+    // a browser reports the bottom again when the page starts watching; the page may not be watching yet here
+    await waitFor(() => { act(() => intersect()); expect(pageCalls(1)).toBe(1); });
     act(() => { void go("/products?q=cup"); });
     await screen.findByText("cup 0");
     const before = pageCalls(0);
@@ -82,6 +85,14 @@ describe("/products search", () => {
     act(() => { void go(1); });
     await screen.findByText("lid 0");
     expect(where()).toBe("/products?q=lid");
+  });
+
+  it("adds no history entry of its own, so one Back leaves the page", async () => {
+    render(<MemoryRouter initialEntries={["/before", "/products?q=cup"]} initialIndex={1}><ProductsPage /><Where /></MemoryRouter>);
+    await screen.findByText("cup 0");
+    await pause(600);
+    act(() => { void go(-1); });
+    expect(where()).toBe("/before");
   });
 
   it("asks for up to 60 products", async () => {

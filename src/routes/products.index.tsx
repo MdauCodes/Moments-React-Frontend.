@@ -671,6 +671,8 @@ function ProductsPage() {
   // first, so minPrice never actually stuck.
   useEffect(() => {
     if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
+    // Nothing typed: writing the same address again adds a history entry (Back then needs two presses) and wipes Forward.
+    if (minPriceInput === (search.minPrice ?? "") && maxPriceInput === (search.maxPrice ?? "")) return;
     priceDebounceRef.current = setTimeout(() => {
       setSearchParams((prev) => {
         if (minPriceInput) prev.set("minPrice", minPriceInput); else prev.delete("minPrice");
