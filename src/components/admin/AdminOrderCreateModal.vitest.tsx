@@ -41,6 +41,7 @@ vi.mock("@/components/AddressAutocompleteInput", () => ({
 }));
 
 import { AdminOrderCreateModal } from "./AdminOrderCreateModal";
+import { adminResources } from "@/services/adminResources";
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body });
 let linkStatus = "PENDING";
@@ -76,6 +77,53 @@ async function fill() {
 }
 
 describe("staff order window", () => {
+  it("asks for the single unit or a pack, and sends the same choice in the link and the order", async () => {
+    vi.mocked(adminResources.products.list).mockResolvedValueOnce({
+      rows: [{
+        id: "p2", name: "Paper cup", basePrice: 10, individualSalesEnabled: true,
+        pricingTiers: [
+          { id: "t50", collectionName: "Packet of 50", collectionPrice: 400, enabled: true },
+          { id: "off", collectionName: "Old pack", collectionPrice: 90, enabled: false },
+        ],
+      }],
+    } as never);
+    await fill();
+    const pick = screen.getByLabelText("Pack for Paper cup") as HTMLSelectElement;
+    expect(pick.value).toBe("");
+    expect(screen.queryByText(/Old pack/)).toBeNull();
+    fireEvent.click(screen.getByText("Send for confirmation"));
+    fireEvent.click(screen.getByText("Create & send STK"));
+    expect(toastError).toHaveBeenCalledWith("Choose the single unit or a pack for Paper cup");
+    expect(linkPosts()).toHaveLength(0);
+    expect(createOrder).not.toHaveBeenCalled();
+
+    fireEvent.change(pick, { target: { value: "t50" } });
+    screen.getByText(/Est\. subtotal .*400/);
+    fireEvent.click(screen.getByText("Send for confirmation"));
+    await screen.findByText("Waiting for the customer to answer.");
+    const sent = JSON.parse(linkPosts()[0][1].body);
+    expect(sent.items[0]).toMatchObject({ productId: "p2", tierId: "t50" });
+    expect(sent.items[0].individual).toBeUndefined();
+    fireEvent.click(screen.getByText("Create & send STK"));
+    await waitFor(() => expect(createOrder).toHaveBeenCalled());
+    expect(createOrder.mock.calls[0][0].items[0]).toMatchObject({ tierId: "t50" });
+  });
+
+  it("marks the single unit as chosen on purpose", async () => {
+    vi.mocked(adminResources.products.list).mockResolvedValueOnce({
+      rows: [{
+        id: "p2", name: "Paper cup", basePrice: 10, individualSalesEnabled: true,
+        pricingTiers: [{ id: "t50", collectionName: "Packet of 50", collectionPrice: 400, enabled: true }],
+      }],
+    } as never);
+    await fill();
+    fireEvent.change(screen.getByLabelText("Pack for Paper cup"), { target: { value: "single" } });
+    fireEvent.click(screen.getByText("Create & send STK"));
+    await waitFor(() => expect(createOrder).toHaveBeenCalled());
+    expect(createOrder.mock.calls[0][0].items[0]).toMatchObject({ individual: true });
+    expect(createOrder.mock.calls[0][0].items[0].tierId).toBeUndefined();
+  });
+
   it("shows where a code came from and sends it with the order", async () => {
     await fill();
     fireEvent.change(screen.getByLabelText("How did the customer contact us?"), { target: { value: "WHATSAPP" } });

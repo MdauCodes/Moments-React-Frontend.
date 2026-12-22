@@ -26,6 +26,7 @@ import { OrderSourceFields, type ContactVia } from "@/components/admin/OrderSour
 import { ConfirmLinkPanel, type AttachedLink } from "@/components/admin/ConfirmLinkPanel";
 import { createConfirmLink, getConfirmLink } from "@/services/orderConfirmApi";
 import { parseRefCode } from "@/lib/whatsappRef";
+import { staffBuyOptions, type StaffBuyOption } from "@/lib/staffBuyOptions";
 
 // HAND_DELIVERY excluded from this list — it's offered as its own "Courier" card once an address
 // resolves inside the Nairobi CBD geofence (see the Courier section below), not as a generic
@@ -64,13 +65,19 @@ function normalizePhone(p: string): string {
 interface DraftItem extends CreateOrderItem {
   key: string;
   name: string;
+  /** Price of one of whatever was chosen: the single unit or a pack. */
   basePrice?: number;
+  options: StaffBuyOption[];
+  /** The option chosen. Undefined while staff still have to choose. */
+  choice?: string;
 }
+
+const needsChoice = (it: DraftItem) => it.options.length > 0 && it.choice === undefined;
 
 /** One mapper for the confirmation link and the order: the store refuses an order whose items differ. */
 function toOrderItems(items: DraftItem[]): CreateOrderItem[] {
-  return items.map(({ productId, quantity, size, material, finish }) => ({
-    productId, quantity, size: size || undefined, material: material || undefined, finish: finish || undefined,
+  return items.map(({ productId, quantity, size, material, finish, tierId, individual }) => ({
+    productId, quantity, size: size || undefined, material: material || undefined, finish: finish || undefined, tierId, individual,
   }));
 }
 
@@ -210,6 +217,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     }
     if (items.length === 0) {
       toast.error("Add at least one item");
+      return;
+    }
+    const undecided = items.find(needsChoice);
+    if (undecided) {
+      toast.error(`Choose the single unit or a pack for ${undecided.name}`);
       return;
     }
     linkBusyRef.current = true;
@@ -398,6 +410,9 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
   function addItem(p: ProductDto) {
     if (locked) return;
     dropLink();
+    const options = staffBuyOptions(p);
+    // Only one way to buy it: nothing to ask. Otherwise staff choose, so no pack is ever assumed.
+    const only = options.length === 1 ? options[0] : undefined;
     setItems((prev) => [
       ...prev,
       {
@@ -408,7 +423,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
         material: p.material ?? "",
         finish: p.finish ?? "",
         name: p.name,
-        basePrice: p.basePrice,
+        basePrice: only ? only.price : options.length > 1 ? undefined : p.basePrice,
+        options,
+        choice: only?.id,
+        tierId: only?.tierId,
+        individual: only && !only.tierId ? true : undefined,
       },
     ]);
     setProductQuery("");
@@ -419,6 +438,18 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     if (locked) return;
     dropLink();
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, quantity: Math.max(1, quantity || 1) } : it)));
+  }
+
+  function chooseOption(key: string, id: string) {
+    if (locked) return;
+    dropLink();
+    setItems((prev) =>
+      prev.map((it) => {
+        const o = it.options.find((x) => x.id === id);
+        if (it.key !== key || !o) return it;
+        return { ...it, choice: o.id, basePrice: o.price, tierId: o.tierId, individual: o.tierId ? undefined : true };
+      }),
+    );
   }
 
   function removeItem(key: string) {
@@ -493,6 +524,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     }
     if (items.length === 0) {
       toast.error("Add at least one item");
+      return;
+    }
+    const undecided = items.find(needsChoice);
+    if (undecided) {
+      toast.error(`Choose the single unit or a pack for ${undecided.name}`);
       return;
     }
     if (topChoice === "MANUAL_DELIVERY") {
@@ -691,8 +727,22 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
               ) : (
                 <div className="space-y-1.5">
                   {items.map((it) => (
-                    <div key={it.key} className="flex items-center gap-2 text-sm">
-                      <span className="flex-1 truncate">{it.name}</span>
+                    <div key={it.key} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="min-w-0 flex-1 truncate">{it.name}</span>
+                      {it.options.length > 1 && (
+                        <select
+                          aria-label={`Pack for ${it.name}`}
+                          disabled={locked}
+                          className={`order-last w-full rounded-md border bg-background px-2 py-1.5 text-sm ${needsChoice(it) ? "border-destructive" : ""}`}
+                          value={it.choice ?? ""}
+                          onChange={(e) => chooseOption(it.key, e.target.value)}
+                        >
+                          <option value="" disabled>Choose single or pack</option>
+                          {it.options.map((o) => (
+                            <option key={o.id} value={o.id}>{`${o.label}: ${formatKes(o.price)}`}</option>
+                          ))}
+                        </select>
+                      )}
                       <Input
                         type="number" min={1}
                         disabled={locked}

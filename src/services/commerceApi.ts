@@ -227,6 +227,9 @@ export interface CreateOrderItem {
   size?: string;
   material?: string;
   finish?: string;
+  /** The pack bought. Without one, `individual` says the single unit was chosen on purpose. */
+  tierId?: string;
+  individual?: boolean;
 }
 
 export interface CreateOrderParams {
