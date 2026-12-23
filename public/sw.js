@@ -14,8 +14,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "/favicon.ico",
-      badge: "/favicon.ico",
+      icon: "/icon-tab.png",
+      badge: "/icon-tab.png",
       // A tag makes a newer notification of the same kind replace the older one (several chat replies, one notification).
       tag: data.tag || undefined,
       renotify: Boolean(data.tag),
