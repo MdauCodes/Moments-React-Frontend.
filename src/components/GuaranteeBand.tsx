@@ -1,5 +1,4 @@
 import { ShieldCheck, Truck, RotateCcw, Wallet } from "lucide-react";
-import { useHolidayClosure } from "@/hooks/useHolidayClosure";
 
 /**
  * Grounded in claims already live elsewhere on the site (TRUST_STATS on the
@@ -31,7 +30,6 @@ const GUARANTEES = [
 ];
 
 export function GuaranteeBand() {
-  const { away } = useHolidayClosure();
   return (
     <section className="border-y border-border bg-background">
       <div className="mx-auto max-w-7xl px-5 py-10 sm:py-12 lg:px-8">
@@ -40,11 +38,7 @@ export function GuaranteeBand() {
             <div key={g.title} className="flex flex-col items-start gap-2">
               <g.Icon className="h-5 w-5 text-accent" strokeWidth={1.75} aria-hidden />
               <p className="text-sm font-semibold text-foreground">{g.title}</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {away && g.Icon === Truck
-                  ? `Our team is away. Orders are prepared and delivered from ${away.back}.`
-                  : g.desc}
-              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{g.desc}</p>
             </div>
           ))}
         </div>

@@ -1,5 +1,3 @@
-import { useHolidayClosure } from "@/hooks/useHolidayClosure";
-import { HolidayNotice } from "@/components/HolidayNotice";
 import { Link } from "react-router-dom";
 import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -832,13 +830,11 @@ const TRUST = [
 ];
 
 function TrustLine() {
-  const { away } = useHolidayClosure();
   return (
     <ul className="scrollbar-hide mx-auto mt-4 flex max-w-7xl gap-4 overflow-x-auto px-4 text-[11px] font-medium text-muted-foreground sm:justify-center sm:text-xs lg:px-8">
       {TRUST.map(({ icon: Icon, text }) => (
         <li key={text} className="flex shrink-0 items-center gap-1.5">
-          <Icon className="h-3.5 w-3.5 text-accent" />{" "}
-          {away && Icon === Truck ? `Deliveries from ${away.back}` : text}
+          <Icon className="h-3.5 w-3.5 text-accent" /> {text}
         </li>
       ))}
     </ul>
@@ -883,15 +879,13 @@ function AccountStrip() {
 /** A short descriptive paragraph for search engines and first-time visitors; the full story is
  *  one tap away on /discover. */
 function AboutBlurb() {
-  const { away } = useHolidayClosure();
   return (
     <section className="mx-auto mt-10 max-w-7xl px-4 pb-6 lg:px-8">
       <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
         Moments Packaging Kenya sells packaging online and from our shop on Ukwala Road, Nairobi
         CBD: paper bags, carrier bags, boxes and cartons, cups and lids, food containers, mailers,
-        wrapping, labels and gifting packaging. Pay with M-Pesa, get{" "}
-        {away ? `delivery from ${away.back}` : "same-day delivery in Nairobi"} and countrywide
-        delivery in about three business days, or ask for custom packaging printed
+        wrapping, labels and gifting packaging. Pay with M-Pesa, get same-day delivery in Nairobi
+        and countrywide delivery in about three business days, or ask for custom packaging printed
         with your logo.{" "}
         <Link to="/discover" className="font-medium text-foreground underline underline-offset-2">
           Why businesses choose Moments
@@ -929,7 +923,6 @@ function MarketHomePage() {
       <div className="flex min-h-screen flex-col bg-background">
         <AddToHomeScreenPrompt />
         <MarketHeader />
-        <HolidayNotice />
         <CampaignStrip deals={deals} />
         <main className="flex-1 pb-20 md:pb-8">
           <h1 className="sr-only">

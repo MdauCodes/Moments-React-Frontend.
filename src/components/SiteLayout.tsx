@@ -1,6 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
 import { ChristmasBar } from "@/components/christmas/ChristmasBar";
-import { HolidayNotice } from "@/components/HolidayNotice";
 import { SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
 import { WhatsAppFloat } from "./WhatsAppFloat";
@@ -48,7 +47,6 @@ function LayoutShell({ children }: { children: ReactNode }) {
         <AddToHomeScreenPrompt />
         <CelebratoryRewardBanner />
         <SiteHeader />
-        <HolidayNotice />
         <ChristmasBar />
         <main className="flex-1 pb-16 md:pb-0">{children}</main>
         <SiteFooter />

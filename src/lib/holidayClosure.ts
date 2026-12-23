@@ -1,53 +1,21 @@
 /**
- * Days the whole team is away. Same closures as HOLIDAYS in the store backend's
- * BusinessHoursConfig.java; change both together. Times are Nairobi time (+03:00), so the
- * visitor's own time zone never matters.
+ * Days the whole team is away. Used only on the page AFTER payment: nothing about closing is shown
+ * before a customer orders (owner, 23 Dec 2026). Same closures as HOLIDAYS in the store backend's
+ * BusinessHoursConfig.java; change both together. Nairobi time (+03:00).
  */
-export type HolidayClosure = {
-  /** Dates the shop is closed, in words. */
-  closed: string;
-  /** Orders paid from this moment wait until the team is back. */
-  from: string;
-  fromText: string;
-  /** Opening time on the first day back. */
-  until: string;
-  back: string;
-};
-
-const CLOSURES: HolidayClosure[] = [
-  {
-    closed: "Friday 25 to Sunday 27 December",
-    from: "2026-12-24T18:00:00+03:00",
-    fromText: "6pm on Thursday 24 December",
-    until: "2026-12-28T08:20:00+03:00",
-    back: "Monday 28 December",
-  },
-  {
-    closed: "Friday 1 to Sunday 3 January",
-    from: "2026-12-31T18:00:00+03:00",
-    fromText: "6pm on Thursday 31 December",
-    until: "2027-01-04T08:20:00+03:00",
-    back: "Monday 4 January",
-  },
+const CLOSURES = [
+  // Paid from Thursday 6pm waits until Monday 8:20am.
+  { from: "2026-12-24T18:00:00+03:00", until: "2026-12-28T08:20:00+03:00" },
+  { from: "2026-12-31T18:00:00+03:00", until: "2027-01-04T08:20:00+03:00" },
 ];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The closure running now, or the next one coming. Null once the last one is over. */
-export function nextClosure(now: Date): HolidayClosure | null {
-  return CLOSURES.find((c) => now.getTime() < Date.parse(c.until)) ?? null;
+/** The team is away now, so nobody is preparing orders. */
+export function awayNow(now: Date): boolean {
+  return CLOSURES.some((c) => now.getTime() >= Date.parse(c.from) && now.getTime() < Date.parse(c.until));
 }
 
-/** The closure running now: an order paid at this moment waits until the team is back. */
-export function currentClosure(now: Date): HolidayClosure | null {
-  const c = nextClosure(now);
-  return c && now.getTime() >= Date.parse(c.from) ? c : null;
-}
-
-/** What customers read, before and during a closure. Null when there is nothing to say. */
-export function holidayMessage(now: Date): string | null {
-  const c = nextClosure(now);
-  if (!c) return null;
-  if (currentClosure(now)) {
-    return `Our team is away for the holidays. You can still order and pay now. We will prepare your order from ${c.back}, then deliver it or have it ready for pickup.`;
-  }
-  return `We are closed ${c.closed}. Orders paid after ${c.fromText} will be prepared from ${c.back}, then delivered or ready for pickup.`;
+/** Away now or starting within a day, so "within 24 hours" cannot be promised. */
+export function awayWithinADay(now: Date): boolean {
+  return awayNow(now) || awayNow(new Date(now.getTime() + DAY_MS));
 }

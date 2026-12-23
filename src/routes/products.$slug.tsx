@@ -24,14 +24,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sanitizeProductDescription } from "@/lib/utils";
 import { individualUnitLabel, unitCount, unitPlural } from "@/lib/uomLabel";
 import { useSeo } from "@/hooks/useSeo";
-import { useHolidayClosure } from "@/hooks/useHolidayClosure";
 import { AlsoInACombo } from "@/components/combos/AlsoInACombo";
 import { productSeo } from "@/seo/seoData";
 import { metaViewContent } from "@/lib/metaEvents";
 import { googleViewItem } from "@/lib/googleEvents";
 
 export default function ProductDetail() {
-  const { away } = useHolidayClosure();
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { openEnquiry } = useEnquiry();
@@ -596,7 +594,7 @@ export default function ProductDetail() {
 
           <ul className="mt-5 flex flex-wrap gap-2 text-xs text-foreground/70">
             <li className="rounded-full border border-border bg-cream px-3 py-1">✓ Secure M-Pesa checkout</li>
-            <li className="rounded-full border border-border bg-cream px-3 py-1">{away ? `Orders prepared from ${away.back}` : "✓ Same day Nairobi / 2–3 days countrywide"}</li>
+            <li className="rounded-full border border-border bg-cream px-3 py-1">✓ Same day Nairobi / 2–3 days countrywide</li>
             <li className="rounded-full border border-border bg-cream px-3 py-1">✓ Custom branding included</li>
           </ul>
         </div>

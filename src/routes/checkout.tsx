@@ -43,7 +43,6 @@ import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
 import { googleBeginCheckout } from "@/lib/googleEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
-import { HolidayNotice } from "@/components/HolidayNotice";
 import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
 import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
 import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
@@ -2879,8 +2878,6 @@ function CheckoutModal() {
                     </div>
                   </div>
 
-                  <HolidayNotice box />
-
                   <button
                     type="button"
                     onClick={() => {
@@ -2980,9 +2977,6 @@ function CheckoutModal() {
                     </p>
                   )}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
-                  <div className="mt-4 max-w-md text-left">
-                    <HolidayNotice box />
-                  </div>
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button
                       type="button"
@@ -3021,9 +3015,6 @@ function CheckoutModal() {
                     </p>
                   )}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
-                  <div className="mt-4 max-w-md text-left">
-                    <HolidayNotice box />
-                  </div>
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button
                       type="button"

@@ -1,4 +1,4 @@
-import { useHolidayClosure } from "@/hooks/useHolidayClosure";
+import { awayNow, awayWithinADay } from "@/lib/holidayClosure";
 import { Link, useSearchParams } from "react-router-dom";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
 import { RateAndReviewCard } from "@/components/RateAndReviewCard";
@@ -34,7 +34,6 @@ function OrderConfirmationPage() {
 
   const [order, setOrder] = useState<CustomerOrder | null>(null);
   const [closedMessage, setClosedMessage] = useState<string | null>(null);
-  const { message: holiday, away } = useHolidayClosure();
 
   useEffect(() => {
     let cancelled = false;
@@ -66,7 +65,8 @@ function OrderConfirmationPage() {
 
   // Paid while closed: nobody is preparing it yet. The notice below says when we start.
   const closedText = closedMessage ?? cleanOutsideHoursMessage(order?.outsideHoursMessage);
-  const paidWhileClosed = !!closedText || !!away;
+  const paidWhileClosed = !!closedText || awayNow(new Date());
+  const noDayPromise = paidWhileClosed || awayWithinADay(new Date());
 
   const heading = isPickup && !paidWhileClosed
     ? "Thank you — ready for pickup"
@@ -78,7 +78,7 @@ function OrderConfirmationPage() {
     <>
       We've received your payment. Order{" "}
       <span className="font-semibold text-foreground">{ref}</span> will be packed and ready
-      for collection at our shop. We'll call you when it's ready{paidWhileClosed || holiday ? "." : " — usually within 24 hours."}
+      for collection at our shop. We'll call you when it's ready{noDayPromise ? "." : " — usually within 24 hours."}
     </>
   ) : isCourier ? (
     <>
@@ -95,7 +95,7 @@ function OrderConfirmationPage() {
       We've received your payment. Your order{" "}
       <span className="font-semibold text-foreground">{ref}</span>{" "}
       {paidWhileClosed ? "is confirmed." : "is now in production."} We'll be in touch
-      {paidWhileClosed || holiday ? "" : " within 24 hours"} with proofs and a delivery ETA.
+      {noDayPromise ? "" : " within 24 hours"} with proofs and a delivery ETA.
     </>
   );
 
