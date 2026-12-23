@@ -4,11 +4,15 @@ import { toast } from "sonner";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { formatKes } from "@/components/admin/commerceUi";
 import { reportAdminError } from "@/lib/adminErrorToast";
+import { useAuth } from "@/contexts/AdminAuthContext";
+import { PERM } from "@/lib/permissions";
+import { resolveStaffRole } from "@/lib/roles";
 import {
   adminResources,
   type RefundRequestAdminDto,
   type RefundRequestStatus,
 } from "@/services/adminResources";
+import { AdminIssueItemsSummary, AdminReceiptLine, IssueResolveDialog } from "@/components/admin/IssueResolveDialog";
 
 const STATUS_FILTERS: { label: string; value: RefundRequestStatus | "" }[] = [
   { label: "All", value: "" },
@@ -31,7 +35,8 @@ const isCancellation = (r: RefundRequestAdminDto) => r.desiredAction === "CANCEL
  *  cancelled), send the refund by M-Pesa, then record that it was sent — so it only offers the next
  *  step; any other request is a free choice of decision, as before. */
 function decisionsFor(r: RefundRequestAdminDto): RefundRequestStatus[] {
-  if (!isCancellation(r)) return ["APPROVED", "REJECTED", "RESOLVED"];
+  // A request with picked items is closed with the Resolve button, which makes the receipt.
+  if (!isCancellation(r)) return (r.items?.length ?? 0) > 0 ? ["APPROVED", "REJECTED"] : ["APPROVED", "REJECTED", "RESOLVED"];
   switch (r.status) {
     case "PENDING": return ["APPROVED", "REJECTED"];
     case "APPROVED": return ["RESOLVED"];
@@ -68,6 +73,9 @@ function decisionHint(r: RefundRequestAdminDto, s: RefundRequestStatus): string 
  * (Order.refundRequestedAt) — the two aren't the same record and this page doesn't touch that one.
  */
 function AdminRefundRequestsPage() {
+  const { hasPermission, user } = useAuth();
+  // Resolve can issue store credit, so it needs the refund permission.
+  const canResolve = resolveStaffRole(user) === "SUPER_ADMIN" || hasPermission(PERM.PAYMENT_REFUND);
   const [rows, setRows] = useState<RefundRequestAdminDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<RefundRequestStatus | "">("");
@@ -75,6 +83,7 @@ function AdminRefundRequestsPage() {
   const [draftStatus, setDraftStatus] = useState<RefundRequestStatus>("APPROVED");
   const [draftNote, setDraftNote] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [itemResolveId, setItemResolveId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -130,9 +139,9 @@ function AdminRefundRequestsPage() {
             page or the email-verified track-order page. There are two kinds.
           </p>
           <p style={{ marginTop: 6 }}>
-            <b>Refund / replacement / store credit</b> (after delivery): approving or rejecting only records
-            your decision; it doesn't move money or touch inventory on its own — do that from the order's own
-            detail page once you've decided (Refund card there, or Mark payment refunded).
+            <b>Replacement / store credit</b> (after delivery): money paid is never refunded. Approving or rejecting
+            only records your decision. For a request with items, use <b>Resolve</b> to choose what happens to each
+            item; that makes the receipt and the store credit code and emails the customer.
           </p>
           <p style={{ marginTop: 6 }}>
             <b>Cancel order</b> (a paid order the customer wants to cancel): <b>Approve &amp; cancel order</b> cancels
@@ -195,7 +204,7 @@ function AdminRefundRequestsPage() {
                         )}
                       </td>
                       <td>
-                        {cancellation ? <b>Cancel order</b> : r.desiredAction.replace(/_/g, " ")}
+                        {cancellation ? <b>Cancel order</b> : r.desiredAction === "REPLACE" ? "Replacement" : r.desiredAction === "STORE_CREDIT" ? "Store credit" : r.desiredAction.replace(/_/g, " ")}
                         {cancellation && r.status === "APPROVED" && (
                           <div style={{ color: "#a16207", fontSize: 11, fontWeight: 600 }}>
                             Cancelled — refund owed{r.orderTotal != null ? `: ${formatKes(r.orderTotal)}` : ""}
@@ -204,11 +213,13 @@ function AdminRefundRequestsPage() {
                       </td>
                       <td style={{ maxWidth: 260 }}>
                         <div style={{ fontSize: 12 }}>{r.reason}</div>
+                        <AdminIssueItemsSummary items={r.items} />
                         {r.adminNote && (
                           <div style={{ marginTop: 4, fontSize: 11, color: "var(--admin-muted)" }}>
                             Note: {r.adminNote}
                           </div>
                         )}
+                        <AdminReceiptLine receipt={r.resolutionReceipt} />
                       </td>
                       <td>
                         <span style={{
@@ -218,7 +229,12 @@ function AdminRefundRequestsPage() {
                       </td>
                       <td>{new Date(r.createdAt).toLocaleString("en-KE")}</td>
                       <td style={{ whiteSpace: "nowrap" }}>
-                        {!reviewing && decisionsFor(r).length > 0 && (
+                        {canResolve && !cancellation && (r.items?.length ?? 0) > 0 && !r.resolutionReceipt && (
+                          <button className="admin-btn admin-btn-primary" onClick={() => setItemResolveId(r.id)}>
+                            Resolve
+                          </button>
+                        )}
+                        {!reviewing && decisionsFor(r).length > 0 && !r.resolutionReceipt && (
                           <button className="admin-btn admin-btn-ghost" onClick={() => startReview(r)}>
                             {cancellation && r.status === "APPROVED" ? "Record refund" : "Review"}
                           </button>
@@ -231,6 +247,20 @@ function AdminRefundRequestsPage() {
             </tbody>
           </table>
         </div>
+
+        {canResolve && itemResolveId && (() => {
+          const row = rows.find((r) => r.id === itemResolveId);
+          if (!row?.items?.length) return null;
+          return (
+            <IssueResolveDialog
+              title={`Resolve return request: ${row.orderReference}`}
+              items={row.items}
+              resolve={(body) => adminResources.refundRequests.resolve(row.id, body)}
+              onResolved={(updated) => setRows((prev) => prev.map((x) => (x.id === row.id ? updated : x)))}
+              onClose={() => setItemResolveId(null)}
+            />
+          );
+        })()}
 
         {reviewingId && (() => {
           const row = rows.find((r) => r.id === reviewingId);

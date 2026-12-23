@@ -197,7 +197,7 @@ export default function ProductDetail() {
   const buyOptionsCount = collectionTiers.length + (individualEnabled ? 1 : 0);
   const tierMissing = buyOptionsCount > 1 && !tierTouched;
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!product) return;
     if (!stock.canOrder) return; // UI already hides this control — guard in case that ever changes
     if (enterprise) { navigate("/enterprise-quote"); return; }
@@ -205,7 +205,7 @@ export default function ProductDetail() {
     if (stock.exceedsAvailable) { setQtyError(`Only ${stock.available.toLocaleString()} left`); return; }
     if (sizeMissing) return; // the Size field's own inline prompt (sizeMissing) is already visible
     if (tierMissing) return; // ditto for the tier prompt near "Choose how to buy"
-    addItem({
+    if (!(await addItem({
       productId: product.id,
       productName: product.name,
       primaryImageUrl: product.primaryImageUrl ?? "",
@@ -224,7 +224,7 @@ export default function ProductDetail() {
       collectionName: selectedTier?.collectionName,
       collectionQuantity: selectedTier ? collectionQty : undefined,
       totalUnits: selectedTier ? qty * collectionQty : qty,
-    });
+    }))) return;
     toast.success("Added to cart", { duration: 2400 });
   };
 

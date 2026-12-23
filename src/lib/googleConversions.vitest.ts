@@ -6,6 +6,7 @@ vi.mock("@/lib/metaEvents", () => ({ metaContact: (c: string) => metaContact(c) 
 
 import { CONVERSION_LABELS, contactKind, googleConversion, installContactClicks } from "./googleConversions";
 import { googleAddToCart, googleBeginCheckout, googlePurchase } from "./googleEvents";
+import { apiFetch } from "@/config/api";
 import { GOOGLE_DIRECTIONS_URL } from "./businessLinks";
 import { trackedWhatsAppHref } from "./whatsappRef";
 
@@ -66,6 +67,25 @@ describe("Google Ads conversions", () => {
     tap(GOOGLE_DIRECTIONS_URL);
     expect(sent().map((c) => [c.send_to, c.value])).toEqual([[to("phone"), 0], [to("email"), 0], [to("directions"), 0]]);
     expect(metaContact).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the store about calls and directions, with a code of their own, but not emails", () => {
+    const post = vi.mocked(apiFetch);
+    post.mockClear();
+    tap("tel:+254700000000");
+    tap(GOOGLE_DIRECTIONS_URL);
+    tap("mailto:hello@example.com");
+    const bodies = post.mock.calls.map(([url, init]) => [url, (init as { json: { kind: string; code: string } }).json] as const);
+    expect(bodies.map(([, b]) => b.kind)).toEqual(["CALL", "DIRECTIONS"]);
+    for (const [url, b] of bodies) {
+      expect(url).toBe("/api/v1/public/marketing/contact-click");
+      expect(b.code).toMatch(/^[23456789A-HJKMNP-TV-Z]{6}$/);
+    }
+    post.mockClear();
+    window.history.pushState({}, "", "/admin/orders");
+    tap("tel:+254700000000");
+    expect(post).not.toHaveBeenCalled();
+    window.history.pushState({}, "", "/");
   });
 
   it("counts a WhatsApp chat with us, but not a share", () => {

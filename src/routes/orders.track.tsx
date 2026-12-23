@@ -19,6 +19,7 @@ import { getPushPermissionState, subscribeToPush } from "@/lib/pushNotifications
 import { getPublicVapidPublicKey, subscribeCustomerPush } from "@/services/pushApi";
 import { Bell } from "lucide-react";
 import { apiUrl } from "@/config/api";
+import { ResolutionReceipts } from "@/components/orders/ResolutionReceipts";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
 import { ComplaintSection, parseHelp, type HelpIntent } from "@/components/orders/ComplaintForm";
 
@@ -426,6 +427,8 @@ function VerifiedOrderPanel({ reference, email, fallback, help, autoSend = false
           <ComplaintSection
             reference={reference}
             auth={{ kind: "guest", email, accessToken }}
+            orderItems={order.items}
+            trackedComplaints={order.complaints}
             defaultOpen={help === "problem"}
             scrollOnOpen={help === "problem"}
           />
@@ -748,7 +751,7 @@ function RefundSection({
           A return can't be requested for this order: {eligibility.reason ?? "it isn't eligible"}.
         </p>
       )}
-      {refund && <RefundRequestCard request={refund} total={order.total} />}
+      {refund && <RefundRequestCard request={refund} total={order.total} fallbackItems={order.refundRequest?.items} />}
       {/* A paid order is cancelled by asking our team — refunds are always sent by hand. */}
       {cancel.kind === "request" && (!refund || refund.status === "REJECTED") && !showCancelForm && (
         <button
@@ -777,17 +780,20 @@ function RefundSection({
           onClick={() => setShowForm(true)}
           className="mt-3 text-xs text-muted-foreground underline hover:text-foreground"
         >
-          Something wrong with this order? Request a refund or replacement
+          Something wrong with this order? Ask for a replacement or store credit
         </button>
       )}
       {showForm && !refund && (
         <RefundForm
           onCancel={() => setShowForm(false)}
-          onSubmit={async (reason, desiredAction) => {
-            const request = await orderStore.submitTrackRefundRequest(reference, email, accessToken, { reason, desiredAction });
+          orderItems={order.items}
+          onSubmit={async (reason, desiredAction, items) => {
+            const request = await orderStore.submitTrackRefundRequest(reference, email, accessToken, {
+              reason, desiredAction, ...(items.length ? { items } : {}),
+            });
             setRefund(request);
             setShowForm(false);
-            toast.success("Refund request submitted — we'll respond within 2 business days.");
+            toast.success("Return request submitted. We'll respond within 2 business days.");
           }}
           daysRemaining={eligibility.daysRemaining ?? 14}
         />
@@ -852,9 +858,10 @@ function RefundPolicyNote() {
     <div className="mt-3 rounded-xl border border-dashed border-border bg-background/60 p-3 text-sm">
       <p className="font-medium text-foreground">Something wrong with your order?</p>
       <p className="mt-1 text-muted-foreground">
-        Contact us with your order reference and our team will review it. If it's confirmed to be
-        our mistake (a defect, wrong item, or an order that doesn't match what you received), we
-        cover the return and process your refund back to your original payment method. See our{" "}
+        Contact us with your order reference and our team will review it. Money paid is not
+        refunded. If it's confirmed to be our mistake (a defect, wrong item, or an order that
+        doesn't match what you received), we cover the return and settle it with a replacement or
+        store credit. See our{" "}
         <a href="/refunds" target="_blank" rel="noreferrer" className="underline">
           Refund &amp; Returns Policy
         </a>{" "}
@@ -1155,6 +1162,13 @@ function OrderCard({
         >
           <FileDown className="h-3.5 w-3.5" /> Download receipt
         </button>
+      )}
+
+      {email && accessToken && (
+        <ResolutionReceipts
+          receipts={order.resolutionReceipts}
+          download={(id) => orderStore.downloadResolutionReceipt(order.reference, id, { email, accessToken })}
+        />
       )}
 
       {order.fulfillmentType === "MANUAL_DELIVERY" && (order.courierServiceName || order.courierType || order.courierStageOrOffice) && (

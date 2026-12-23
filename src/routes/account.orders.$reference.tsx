@@ -19,6 +19,7 @@ import { groupOrderLines, orderSavings } from "@/lib/combos";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
 import { ComplaintSection, parseHelp } from "@/components/orders/ComplaintForm";
+import { ResolutionReceipts } from "@/components/orders/ResolutionReceipts";
 
 
 
@@ -41,7 +42,7 @@ function statusTone(status: string) {
 
 function OrderDetailPage() {
   const { reference } = useParams();
-  const { addItem } = useCart();
+  const { addItem, waitingOrder } = useCart();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const help = parseHelp(searchParams.get("help"));
@@ -89,6 +90,12 @@ function OrderDetailPage() {
 
   async function handleReorder() {
     if (!order) return;
+    // The store adds re-ordered items straight to a cart: not while another order waits for payment (lib/checkoutResume).
+    if (waitingOrder) {
+      toast.error(`Order ${waitingOrder.orderRef} is waiting for payment. Pay for it, or cancel it, before re-ordering.`);
+      navigate("/checkout");
+      return;
+    }
     setReordering(true);
     const res = await orderStore.reorder(order.reference);
     if (res.ok) {
@@ -97,7 +104,7 @@ function OrderDetailPage() {
     } else {
       // Fallback: add locally
       for (const it of order.items) {
-        addItem({
+        if (!(await addItem({
           productId: it.productId,
           productName: it.productName,
           primaryImageUrl: it.primaryImageUrl,
@@ -106,7 +113,7 @@ function OrderDetailPage() {
           finish: it.finish,
           quantity: it.quantity,
           unitPrice: it.unitPrice,
-        });
+        }))) { setReordering(false); return; }
       }
       toast.success("Items added to cart");
       navigate("/cart");
@@ -171,6 +178,10 @@ function OrderDetailPage() {
         </div>
 
         {refund && <RefundRequestCard request={refund} total={order.total} />}
+        <ResolutionReceipts
+          receipts={order.resolutionReceipts}
+          download={(id) => orderStore.downloadResolutionReceipt(order.reference, id)}
+        />
 
         {/* Same understated treatment as the refund link below. Unpaid: cancelled on the spot.
             Paid: a request our team answers, since refunds are always sent by hand. */}
@@ -211,19 +222,20 @@ function OrderDetailPage() {
             onClick={() => setShowRefundForm(true)}
             className="mt-3 inline-flex items-center gap-1 text-xs text-muted-foreground underline hover:text-foreground"
           >
-            <Undo2 className="h-3 w-3" /> Something wrong with this order? Request a refund or replacement
+            <Undo2 className="h-3 w-3" /> Something wrong with this order? Ask for a replacement or store credit
           </button>
         )}
 
         {showRefundForm && !refund && (
           <RefundForm
             onCancel={() => setShowRefundForm(false)}
-            onSubmit={async (reason, desiredAction) => {
+            orderItems={order.items}
+            onSubmit={async (reason, desiredAction, items) => {
               if (!order) return;
-              const { request } = await refundStore.submit(order, { reason, desiredAction });
+              const { request } = await refundStore.submit(order, { reason, desiredAction, ...(items.length ? { items } : {}) });
               setRefund(request);
               setShowRefundForm(false);
-              toast.success("Refund request submitted — we'll respond within 2 business days.");
+              toast.success("Return request submitted. We'll respond within 2 business days.");
             }}
             daysRemaining={eligibility.daysRemaining ?? 14}
           />
@@ -270,6 +282,7 @@ function OrderDetailPage() {
         <ComplaintSection
           reference={order.reference}
           auth={{ kind: "account" }}
+          orderItems={order.items}
           defaultOpen={help === "problem"}
           scrollOnOpen={help === "problem"}
         />

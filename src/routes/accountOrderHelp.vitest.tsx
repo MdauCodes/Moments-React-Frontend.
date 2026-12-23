@@ -40,9 +40,9 @@ describe("account order page, help=return", () => {
     page();
     await screen.findByText("ORD-1");
     await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByText("Request a refund or replacement")).toBeNull();
+    expect(screen.queryByText("Request a replacement or store credit")).toBeNull();
     resolveRefund(null);
-    await screen.findByText("Request a refund or replacement");
+    await screen.findByText("Request a replacement or store credit");
   });
 
   it("never opens the form when a request already exists", async () => {
@@ -50,6 +50,6 @@ describe("account order page, help=return", () => {
     page();
     await screen.findByText("existing request");
     await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByText("Request a refund or replacement")).toBeNull();
+    expect(screen.queryByText("Request a replacement or store credit")).toBeNull();
   });
 });

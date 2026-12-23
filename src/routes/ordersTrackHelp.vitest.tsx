@@ -96,7 +96,7 @@ describe("order email deep links", () => {
     open("return");
     await screen.findByText("Confirm your email to ask for a return.");
     await sendEmail();
-    await screen.findByText("Request a refund or replacement");
+    await screen.findByText("Request a replacement or store credit");
     expect(screen.queryByLabelText("Details")).toBeNull();
   });
 

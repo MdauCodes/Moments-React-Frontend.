@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronDown, ChevronUp, Loader2, Search, X } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 import {
   fetchAddressSuggestions,
@@ -113,10 +113,15 @@ export function AddressAutocompleteInput({
   const containerRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestSeq = useRef(0);
-  // Last search value that already got a "no matches" toast — so re-rendering with the same
-  // empty result (e.g. re-focusing the field) doesn't repeat it, but typing further and still
-  // coming up empty gets its own fresh nudge.
-  const lastEmptyToastValue = useRef<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const picked = useRef("");
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const [active, setActive] = useState(-1);
+  const [empty, setEmpty] = useState(false);
   const animatedText = useTypewriterPlaceholder(animatedPlaceholder && !value, placeholder);
 
   useEffect(() => {
@@ -149,38 +154,38 @@ export function AddressAutocompleteInput({
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!value.trim()) {
-      setSuggestions([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
     const seq = ++requestSeq.current;
+    setActive(-1);
+    setEmpty(false);
+    setSuggestions([]);
+    setOpen(false);
+    setLoading(false);
+    if (!value.trim() || value === picked.current) return;
+    setLoading(true);
     debounceRef.current = setTimeout(async () => {
-      const results = await fetchAddressSuggestions(value);
-      if (seq === requestSeq.current) {
-        setSuggestions(results);
-        setLoading(false);
-        setOpen(true);
-        // A genuinely completed search (customer stopped typing for DEBOUNCE_MS) that came back
-        // empty — surface it explicitly rather than just a silently-closed dropdown, so the
-        // customer knows to try a different term instead of assuming the field is broken.
-        if (results.length === 0 && value.trim().length >= 3 && lastEmptyToastValue.current !== value.trim()) {
-          lastEmptyToastValue.current = value.trim();
-          toast.error("No matches for that search", {
-            description: "Try a nearby landmark or a different name for the same area.",
-          });
-        }
-      }
+      const results = await fetchAddressSuggestions(value).catch(() => []);
+      if (seq !== requestSeq.current) return;
+      setSuggestions(results);
+      setLoading(false);
+      setOpen(results.length > 0);
+      setEmpty(!results.length && value.trim().length >= 3);
     }, DEBOUNCE_MS);
     return () => {
+      requestSeq.current++;
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [value]);
 
+  function edit(text: string) {
+    picked.current = "";
+    setResolving(false);
+    onChange(text);
+  }
+
   async function handlePick(suggestion: AddressSuggestion) {
-    onChange(suggestion.description);
+    picked.current = suggestion.description;
     setOpen(false);
+    onChange(suggestion.description);
 
     // Fallback (seeded-area) suggestions already carry their own coordinates — no placeId to
     // resolve, and no real Google place to look up.
@@ -197,6 +202,7 @@ export function AddressAutocompleteInput({
 
     setResolving(true);
     const details = suggestion.placeId ? await fetchPlaceDetails(suggestion.placeId) : null;
+    if (!mounted.current) return;
     setResolving(false);
     onSelect({
       description: suggestion.description,
@@ -209,37 +215,57 @@ export function AddressAutocompleteInput({
 
   return (
     <div ref={containerRef} className="relative">
-      <input
-        id={id}
-        type="text"
-        value={value}
-        placeholder={animatedPlaceholder ? animatedText : placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onFocus={() => suggestions.length > 0 && setOpen(true)}
-        className={cn(
-          "flex w-full items-center justify-between rounded-lg border border-border bg-background px-4 py-3 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-primary/20",
-          className,
+      <div className="relative">
+        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-primary" />
+        <input
+          ref={inputRef}
+          id={id}
+          type="text"
+          autoComplete="off"
+          enterKeyHint="search"
+          value={value}
+          disabled={resolving}
+          placeholder={animatedPlaceholder ? animatedText : placeholder}
+          onChange={(e) => edit(e.target.value)}
+          onFocus={() => suggestions.length > 0 && setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (open && suggestions[active]) void handlePick(suggestions[active]);
+              else if (suggestions.length) { setOpen(true); setActive(0); }
+            }
+            if (suggestions.length && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+              e.preventDefault();
+              setOpen(true);
+              const next = Math.max(0, Math.min(suggestions.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+              setActive(next);
+              containerRef.current?.querySelectorAll("li")[next]?.scrollIntoView?.({ block: "nearest" });
+            }
+          }}
+          className={cn("w-full rounded-lg border-2 border-primary/50 bg-background py-3 pl-10 pr-11 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20", className)}
+        />
+        {value && !resolving && (
+          <button type="button" aria-label="Clear location" className="absolute inset-y-0 right-0 flex w-11 items-center justify-center"
+            onClick={() => { edit(""); inputRef.current?.focus(); }}>
+            <X className="h-4 w-4" />
+          </button>
         )}
-        autoComplete="off"
-      />
-      {(loading || resolving) && (
-        <span className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-xs text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          {resolving ? "Resolving…" : "Searching…"}
-        </span>
-      )}
-      {open && (loading || suggestions.length > 0) && (
-        <ul className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-popover shadow-lg">
-          {loading && (
-            <li className="px-4 py-3 text-sm text-muted-foreground">Searching…</li>
-          )}
+      </div>
+      <div role="status" className="text-sm text-muted-foreground">
+        {(loading || resolving) && <p className="mt-2 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{resolving ? "Checking location…" : "Searching…"}</p>}
+        {empty && <p className="mt-2">No places found. Try a nearby school, mall or town.</p>}
+        {open && <p className="mt-2">Choose your delivery location below</p>}
+      </div>
+      {open && suggestions.length > 0 && (
+        <ul className="mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-popover shadow-sm">
           {!loading &&
-            suggestions.map((s) => (
+            suggestions.map((s, index) => (
               <li key={s.placeId ?? s.description}>
                 <button
                   type="button"
                   onClick={() => handlePick(s)}
-                  className="block w-full px-4 py-2.5 text-left text-sm hover:bg-muted focus:bg-muted focus:outline-none"
+                  className={cn("block min-h-12 w-full border-b px-4 py-3 text-left text-sm hover:bg-muted focus:bg-muted", index === active && "bg-muted")}
                 >
                   {s.description}
                 </button>

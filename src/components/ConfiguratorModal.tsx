@@ -152,7 +152,7 @@ export function ConfiguratorModal({ product, onClose, preSelectedTierId }: Confi
   const buyOptionsCount = collectionTiers.length + (individualEnabled ? 1 : 0);
   const tierMissing = buyOptionsCount > 1 && !tierTouched;
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!stock.canOrder) return; // UI already hides this control — guard in case that ever changes
     if (quantity < minQty) {
       setError(`Minimum: ${minQty.toLocaleString()}`);
@@ -170,7 +170,7 @@ export function ConfiguratorModal({ product, onClose, preSelectedTierId }: Confi
       setError("Please choose how you'd like to buy");
       return;
     }
-    addItem({
+    if (!(await addItem({
       productId: product.id,
       productName: product.name,
 
@@ -187,7 +187,7 @@ export function ConfiguratorModal({ product, onClose, preSelectedTierId }: Confi
       collectionName: selectedTier?.collectionName,
       collectionQuantity: selectedTier ? collectionQty : undefined,
       totalUnits: selectedTier ? quantity * collectionQty : quantity,
-    });
+    }))) return;
     toast.success("Added to cart", { duration: 2000 });
     onClose();
   };

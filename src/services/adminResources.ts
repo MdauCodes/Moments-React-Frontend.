@@ -1,4 +1,5 @@
-import { adminJson, adminFetch } from "@/services/adminApi";
+import { adminJson, adminFetch, ApiError } from "@/services/adminApi";
+import type { AdminIssueItem, AdminResolutionReceipt, ResolveLine } from "@/lib/issueItems";
 
 export type PageResponse<T> = { content?: T[]; totalElements?: number; totalPages?: number; number?: number; size?: number };
 export type BackendRole = "ROLE_ADMIN" | "ROLE_STAFF";
@@ -21,6 +22,9 @@ export type ComplaintAdminDto = {
   createdAt: string;
   updatedAt: string;
   resolvedAt?: string | null;
+  /** New store fields: the items the customer picked, and the receipt once it is resolved by item. */
+  items?: AdminIssueItem[];
+  resolutionReceipt?: AdminResolutionReceipt | null;
 };
 
 export type RefundRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "RESOLVED";
@@ -42,7 +46,11 @@ export type RefundRequestAdminDto = {
   orderTotal?: number | null;
   createdAt: string;
   updatedAt: string;
+  items?: AdminIssueItem[];
+  resolutionReceipt?: AdminResolutionReceipt | null;
 };
+
+export type ResolveBody = { items: ResolveLine[]; staffNote?: string };
 
 export type IndustryDto = { id: string; name: string; slug?: string; description?: string; iconUrl?: string };
 export type BusinessType = "SOLE_PROPRIETOR" | "SME" | "LIMITED_COMPANY" | "PARTNERSHIP" | "OTHER";
@@ -804,9 +812,27 @@ export const adminResources = {
         method: "PATCH",
         body: JSON.stringify(body),
       }),
+    resolve: (id: string, body: ResolveBody) =>
+      adminJson<ComplaintAdminDto>(`/api/v1/admin/complaints/${encodeURIComponent(id)}/resolve`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  },
+  resolutionReceipts: {
+    /** The receipt PDF as a file, for opening or saving. */
+    pdf: async (id: string): Promise<Blob> => {
+      const res = await adminFetch(`/api/v1/admin/resolution-receipts/${encodeURIComponent(id)}/pdf`);
+      if (!res.ok) throw new ApiError({ status: res.status, message: "The receipt isn't available right now." });
+      return res.blob();
+    },
   },
   refundRequests: {
     list: () => adminJson<RefundRequestAdminDto[]>("/api/v1/admin/refund-requests"),
+    resolve: (id: string, body: ResolveBody) =>
+      adminJson<RefundRequestAdminDto>(`/api/v1/admin/refund-requests/${encodeURIComponent(id)}/resolve`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
     updateStatus: (id: string, body: { status: RefundRequestStatus; adminNote?: string }) =>
       adminJson<RefundRequestAdminDto>(`/api/v1/admin/refund-requests/${encodeURIComponent(id)}`, {
         method: "PATCH",

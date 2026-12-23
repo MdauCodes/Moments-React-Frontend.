@@ -70,3 +70,35 @@ it("a first read overtaken by a change that fails, with no newer answer, offers 
   await waitFor(() => expect(result.current.storeCartSynced).toBe(true));
   expect(result.current.storeCartFailed).toBe(true);
 });
+
+const line = {
+  id: "00000000-0000-4000-8000-000000000001", productId: "cup", productName: "Cup",
+  primaryImageUrl: "", size: "", material: "", finish: "", quantity: 1,
+  unitPrice: 5, collectionQuantity: 10, totalUnits: 10, lineTotal: 50,
+};
+
+it("a refused add never announces success and an empty read clears old lines", async () => {
+  const { result } = await openCart();
+  net.apiFetch.mockResolvedValueOnce(new Response("{}", { status: 409 })).mockResolvedValueOnce(answer(empty));
+  await act(async () => { expect(await result.current.addItem(line)).toBe(false); });
+  expect(result.current.lastAdded).toBeNull();
+  expect(result.current.items).toEqual([]);
+});
+
+it("keeps confirmed pack counts on failed delete and offline edit, then accepts an empty retry", async () => {
+  const cart = { ...empty, items: [line], cartTotal: 50 };
+  net.apiFetch.mockResolvedValueOnce(answer(cart));
+  const { result } = renderHook(() => useCart(), { wrapper });
+  await waitFor(() => expect(result.current.items).toHaveLength(1));
+  net.apiFetch.mockResolvedValueOnce(new Response("{}", { status: 409 })).mockResolvedValueOnce(answer(cart));
+  await act(async () => { result.current.removeItem(line.id); });
+  expect(result.current.items).toHaveLength(1);
+  net.apiFetch.mockRejectedValueOnce(Error("offline")).mockRejectedValueOnce(Error("offline"));
+  await act(async () => { result.current.updateQuantity(line.id, 3); });
+  expect(result.current.items[0]).toMatchObject({ quantity: 1, totalUnits: 10, lineTotal: 50 });
+  expect(result.current.storeCartFailed).toBe(true);
+  net.apiFetch.mockResolvedValueOnce(answer(empty));
+  await act(async () => { await result.current.refreshCart(); });
+  expect(result.current.items).toEqual([]);
+  expect(result.current.storeCartFailed).toBe(false);
+});

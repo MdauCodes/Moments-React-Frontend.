@@ -165,7 +165,12 @@ function ComboGroupCard({ g }: { g: ComboGroup }) {
 }
 
 function CartPage() {
-  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart, storeCartSynced, storeCartFailed } = useCart();
+  const { items, combos, comboTotal, updateQuantity, removeItem, cartTotal, cartLoading, refreshCart, storeCartSynced, cartSaving, storeCartFailed, waitingOrder } = useCart();
+  // Preserve multi-digit typing while the server confirms the previous keystroke.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!cartSaving) setDrafts({});
+  }, [cartSaving]);
   const cartProductIds = new Set(items.map((i) => i.productId));
   // The combo total shown here is what checkout sends back as comboTotalShown (see readComboTotalSeen).
   useEffect(() => {
@@ -216,7 +221,7 @@ function CartPage() {
     );
   }
 
-  if (nothingYet && storeCartFailed) {
+  if (storeCartFailed) {
     return (
       <SiteLayout>
         <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28" data-testid="cart-load-failed">
@@ -228,6 +233,29 @@ function CartPage() {
           >
             Try again
           </button>
+        </section>
+      </SiteLayout>
+    );
+  }
+
+  // An order from this browser is waiting for payment: its lines are held with that order on the store, so changing the
+  // cart here would start a second one. Checkout looks the order up and shows the right step (pay, wait, or edit).
+  const pending = waitingOrder ?? null;
+  if (pending) {
+    return (
+      <SiteLayout>
+        <section className="mx-auto max-w-3xl px-5 py-20 text-center lg:px-8 lg:py-28" data-testid="cart-pending-order">
+          <h1 className="font-display text-3xl">Your order is waiting for payment</h1>
+          <p className="mt-3 text-muted-foreground">
+            Order <span className="font-mono font-semibold text-foreground">{pending.orderRef}</span> was placed but not paid yet.
+            Continue to pay for it, or to cancel it and change your cart.
+          </p>
+          <Link
+            to="/checkout"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Continue to payment <ArrowRight className="h-4 w-4" />
+          </Link>
         </section>
       </SiteLayout>
     );
@@ -332,6 +360,7 @@ function CartPage() {
                       </div>
                       <button
                         type="button"
+                        disabled={cartSaving}
                         onClick={() => removeItem(it.id)}
                         className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
                         aria-label={`Remove ${it.productName}`}
@@ -348,14 +377,13 @@ function CartPage() {
                             type="number"
                             min={1}
                             step={1}
-                            value={it.quantity}
+                            value={drafts[it.id] ?? it.quantity}
                             onChange={(e) => {
-                              const v = Math.max(1, Number(e.target.value) || 1);
+                              const text = e.target.value;
+                              const v = Number(text);
+                              if (!Number.isSafeInteger(v) || v < 1) return;
+                              setDrafts((prev) => ({ ...prev, [it.id]: text }));
                               updateQuantity(it.id, v);
-                            }}
-                            onBlur={(e) => {
-                              const v = Math.max(1, Number(e.target.value) || 1);
-                              if (v !== it.quantity) updateQuantity(it.id, v);
                             }}
                             className="w-24 rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent/50"
                           />
@@ -398,11 +426,11 @@ function CartPage() {
                 </dl>
                 <button
                   type="button"
-                  disabled={blocked > 0}
+                  disabled={blocked > 0 || cartSaving || storeCartSynced === false}
                   onClick={() => navigate("/checkout")}
                   className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Proceed to checkout <ArrowRight className="h-4 w-4" />
+                  {cartSaving ? "Updating cart…" : "Proceed to checkout"} <ArrowRight className="h-4 w-4" />
                 </button>
                 {blocked > 0 && (
                   <p className="mt-2 text-xs text-destructive">

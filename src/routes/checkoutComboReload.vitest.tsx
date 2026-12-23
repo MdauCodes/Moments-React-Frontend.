@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const cart = vi.hoisted(() => ({ value: {} as Record<string, unknown>, refresh: vi.fn(async () => {}) }));
@@ -47,7 +47,7 @@ describe("reloading checkout with only a combo in the cart", () => {
     expect(screen.getByText("cart page")).toBeTruthy();
   });
 
-  it("counts the checkout for ads, with the combo's products and total", () => {
+  it("counts the checkout for ads, with the combo's products and total", async () => {
     window.dataLayer = [];
     cart.value.combos = [{
       id: "g1", name: "Coffee Combo", lines: [
@@ -57,7 +57,11 @@ describe("reloading checkout with only a combo in the cart", () => {
     }];
     cart.value.cartTotal = 480;
     open();
-    const sent = (window.dataLayer as { event?: string; ecommerce?: unknown }[]).filter((e) => e.event === "begin_checkout");
+    const begun = () => (window.dataLayer as { event?: string; ecommerce?: unknown }[]).filter((e) => e.event === "begin_checkout");
+    // Counted once the store has confirmed the cart, and only once.
+    await waitFor(() => expect(begun()).toHaveLength(1));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    const sent = begun();
     expect(sent).toHaveLength(1);
     expect(sent[0].ecommerce).toMatchObject({
       value: 480,

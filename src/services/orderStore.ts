@@ -15,6 +15,7 @@
 //   GET    /api/v1/customer/orders/{ref}            -> authed order detail
 // ----------------------------------------------------------------------------
 
+import { TotalChangedError } from "@/lib/totalChangedError";
 import { apiUrl, apiFetch } from "@/config/api";
 import { authFetch, getAccessToken } from "@/contexts/AuthContext";
 import type { CartItem } from "@/contexts/CartContext";
@@ -23,6 +24,7 @@ import { getCheckoutAttribution } from "@/lib/marketingAttribution";
 import { metaPurchase } from "@/lib/metaEvents";
 import { googlePurchase } from "@/lib/googleEvents";
 import type { RefundRequest, RefundDesiredAction } from "@/services/refundStore";
+import type { IssueItemView, IssuePick, ResolutionReceiptSummary } from "@/lib/issueItems";
 
 // Mirrors the backend's OrderStatus enum exactly (order/entity/OrderStatus.java) — these are
 // the only values the API ever actually returns for order.status.
@@ -40,6 +42,12 @@ export type CustomerOrderStatus =
 export type CustomerPaymentStatus = "PENDING" | "SUCCESS" | "FAILED" | "CANCELLED";
 
 export interface CustomerOrderItem {
+  /** Order item id. New store field: absent on an older store, in which case items can't be picked. */
+  id?: string;
+  /** What the customer paid per pack after discounts. New store field. */
+  unitPaid?: number;
+  /** How many of this line can still be reported or returned. New store field. */
+  claimable?: number;
   productId: string;
   productName: string;
   primaryImageUrl: string;
@@ -92,6 +100,11 @@ export interface CustomerOrder {
   county?: string;
   notes?: string;
   items: CustomerOrderItem[];
+  /** Receipts for settled complaints and return requests. New store field. */
+  resolutionReceipts?: ResolutionReceiptSummary[];
+  /** Complaints and the return request with their picked items, when the tracking lookup sends them. */
+  complaints?: { id: string | number; items?: IssueItemView[] }[];
+  refundRequest?: { id?: string; items?: IssueItemView[] } | null;
   subtotal: number;
   shippingFee: number;
   discount?: number;
@@ -150,6 +163,8 @@ export interface CustomerOrder {
 export interface PlaceOrderInput {
   /** The combos' total the customer was shown (from the server). The server answers 409 if it differs now. */
   comboTotalShown?: number;
+  expectedTotal?: number;
+  reviewedLines?: Array<{ groupId: string | null; productId: string; quantity: number; packQuantity: number }>;
   /** variantNote is optional and lives only on this submission shape, not on CartItem itself —
    *  it's checkout-step state (see checkout.tsx's itemNotes), never part of the persisted/synced
    *  cart. */
@@ -204,9 +219,13 @@ export interface PlaceOrderInput {
 }
 
 // ── Normalised status the UI cares about ─────────────────────────────────────
-export type PaymentPollStatus = "PROCESSING" | "SUCCESS" | "FAILED" | "UNKNOWN";
+/** CLOSED_ORDER_PAID: the store received the money after the order was cancelled or refunded. */
+export type PaymentPollStatus = "PROCESSING" | "SUCCESS" | "FAILED" | "UNKNOWN" | "CLOSED_ORDER_PAID";
 
 export interface PaymentPollResult {
+  noAttempt?: boolean;
+  /** The store cancelled or refunded this order before it was paid: it can no longer be paid or retried. */
+  orderClosed?: boolean;
   status: PaymentPollStatus;
   message?: string;
   orderReference?: string;
@@ -224,6 +243,7 @@ interface BackendPaymentStatusResponse {
   receiptNumber?: string;
   failureReason?: string;
   paymentMethod?: string;
+  orderClosed?: boolean;
 }
 
 // ── localStorage helpers ──────────────────────────────────────────────────────
@@ -286,6 +306,9 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
     city: raw.city ?? "",
     county: raw.county ?? "",
     items: (raw.items ?? []).map((it: any) => ({
+      id: it.id ?? undefined,
+      unitPaid: it.unitPaid == null ? undefined : Number(it.unitPaid),
+      claimable: it.claimable == null ? undefined : Number(it.claimable),
       productId: it.productId ?? "",
       productName: it.productName ?? "",
       primaryImageUrl: it.primaryImageUrl ?? "",
@@ -303,6 +326,9 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
       comboDiscount: it.comboDiscount == null ? null : Number(it.comboDiscount),
     })),
     comboSaving: raw.comboSaving == null ? undefined : Number(raw.comboSaving),
+    resolutionReceipts: Array.isArray(raw.resolutionReceipts) ? raw.resolutionReceipts : undefined,
+    complaints: Array.isArray(raw.complaints) ? raw.complaints : undefined,
+    refundRequest: raw.refundRequest ?? null,
     promoCode: raw.promoCode ?? null,
     subtotal: raw.subtotal ?? raw.totalAmount ?? 0,
     shippingFee: raw.deliveryFee ?? raw.shippingFee ?? 0,
@@ -346,6 +372,7 @@ function mapBackendStatus(raw: string): PaymentPollStatus {
   const s = raw.toUpperCase();
   if (s === "SUCCESS") return "SUCCESS";
   if (s === "FAILED") return "FAILED";
+  if (s === "PAID_ON_CLOSED_ORDER") return "CLOSED_ORDER_PAID";
   if (s === "PROCESSING" || s === "NO_PAYMENT") return "PROCESSING";
   return "UNKNOWN";
 }
@@ -394,6 +421,8 @@ export const orderStore = {
       shippingFee: input.shippingFee,
     };
     if (input.consentPolicyVersion) body.consentPolicyVersion = input.consentPolicyVersion;
+    if (input.reviewedLines) body.reviewedLines = input.reviewedLines;
+    if (input.expectedTotal != null) body.expectedTotal = input.expectedTotal;
     if (input.idempotencyKey) body.idempotencyKey = input.idempotencyKey;
     if (input.courierType) body.courierType = input.courierType;
     if (input.courierServiceName) body.courierServiceName = input.courierServiceName;
@@ -435,6 +464,10 @@ export const orderStore = {
       // The combos cost something else now: nothing was charged; the page shows the new figures and asks first.
       const comboConflict = parseComboPriceConflict(res.status, err);
       if (comboConflict) throw new ComboPriceChangedError(comboConflict);
+      const actualTotal = Number((err as any).actualTotal);
+      if (res.status === 409 && (err as any).code === "TOTAL_CHANGED" && Number.isFinite(actualTotal) && actualTotal > 0) {
+        throw new TotalChangedError((err as any).message ?? "Your total changed.", actualTotal);
+      }
       const msg =
         (err as any).message ??
         (err as any).error ??
@@ -526,6 +559,7 @@ export const orderStore = {
       }
 
       const data = (await res.json()) as BackendPaymentStatusResponse;
+      if (data.status === "NO_PAYMENT") return { status: "PROCESSING", noAttempt: true, orderClosed: data.orderClosed === true };
       const status = mapBackendStatus(data.status ?? "");
 
       if (status === "SUCCESS" && data.orderReference) {
@@ -569,6 +603,7 @@ export const orderStore = {
         orderReference: data.orderReference,
         receiptNumber: data.receiptNumber,
         failureReason: data.failureReason,
+        orderClosed: data.orderClosed === true,
       };
     } catch {
       return { status: "UNKNOWN", message: "Network error checking payment status." };
@@ -646,6 +681,22 @@ export const orderStore = {
     return res.blob();
   },
 
+  /** A resolution receipt PDF, with the same checks as the payment receipt. Guests prove the order
+   *  with the email and access token; signed-in customers use their own session. */
+  async downloadResolutionReceipt(
+    reference: string, receiptId: string, guest?: { email: string; accessToken: string },
+  ): Promise<Blob> {
+    const ref = encodeURIComponent(reference);
+    const id = encodeURIComponent(receiptId);
+    const res = guest
+      ? await fetch(apiUrl(`/api/v1/orders/track/${ref}/documents/resolution-receipt/${id}`), {
+          headers: { "X-Order-Email": guest.email, "X-Order-Access-Token": guest.accessToken },
+        })
+      : await authFetch(apiUrl(`/api/v1/customer/orders/${ref}/documents/resolution-receipt/${id}`));
+    if (!res.ok) throw new Error("That receipt isn't available right now.");
+    return res.blob();
+  },
+
   /**
    * Guest counterpart to refundStore.submit/getForOrder — for a checkout with no account, proven
    * via the same OTP email+accessToken pair as document downloads above rather than a login
@@ -653,7 +704,7 @@ export const orderStore = {
    */
   async submitTrackRefundRequest(
     reference: string, email: string, accessToken: string,
-    input: { reason: string; desiredAction: RefundDesiredAction },
+    input: { reason: string; desiredAction: RefundDesiredAction; items?: IssuePick[] },
   ): Promise<RefundRequest> {
     const res = await fetch(
       apiUrl(`/api/v1/orders/track/${encodeURIComponent(reference)}/refund-request`),

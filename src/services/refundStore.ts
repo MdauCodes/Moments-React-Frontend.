@@ -16,9 +16,11 @@
 import { apiUrl } from "@/config/api";
 import { authFetch, getAccessToken } from "@/contexts/AuthContext";
 import type { CustomerOrder } from "@/services/orderStore";
+import type { IssueItemView, IssuePick } from "@/lib/issueItems";
 
 export type RefundRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "RESOLVED";
-/** CANCEL_ORDER is how a customer cancels a PAID order. Refunds are always sent by hand, so it is a
+/** REFUND is kept only so old requests still show; new requests are REPLACE, STORE_CREDIT or CANCEL_ORDER.
+ *  Money paid is never refunded. CANCEL_ORDER is how a customer cancels a PAID order. Refunds are always sent by hand, so it is a
  *  request staff answer — never an instant cancel-and-refund. PENDING = under review (the order
  *  stays active), APPROVED = order cancelled and the refund is owed, REJECTED = the order carries
  *  on, RESOLVED = the refund has been sent. */
@@ -34,6 +36,8 @@ export interface RefundRequest {
   desiredAction: RefundDesiredAction;
   status: RefundRequestStatus;
   adminNote?: string;
+  /** The items the customer picked, with how each was settled. New store field. */
+  items?: IssueItemView[];
   /** The order's own state when the request was read — lets whoever answers see how far it got. */
   orderStatus?: string;
   paymentStatus?: string;
@@ -86,7 +90,7 @@ export function refundEligibility(order: CustomerOrder): {
   if (!dAt) return { eligible: false, reason: "Delivery date unavailable" };
   const ageDays = (Date.now() - new Date(dAt).getTime()) / (1000 * 60 * 60 * 24);
   if (ageDays > REFUND_WINDOW_DAYS) {
-    return { eligible: false, reason: `Refund window of ${REFUND_WINDOW_DAYS} days has passed` };
+    return { eligible: false, reason: `Return window of ${REFUND_WINDOW_DAYS} days has passed` };
   }
   return { eligible: true, daysRemaining: Math.max(0, Math.ceil(REFUND_WINDOW_DAYS - ageDays)) };
 }
@@ -151,17 +155,23 @@ export const refundStore = {
   async submit(order: CustomerOrder, input: {
     reason: string;
     desiredAction: RefundDesiredAction;
+    items?: IssuePick[];
   }): Promise<{ request: RefundRequest; source: "live" | "mock" }> {
     if (getAccessToken()) {
-      const live = await tryLive<RefundRequest>(
-        `/api/v1/customer/orders/${encodeURIComponent(order.reference)}/refund-request`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input),
-        },
-        true,
-      );
+      // A 400 or 409 is the store telling the customer something (item already claimed, money
+      // not refundable). Show that message instead of quietly saving a local copy nobody will see.
+      let res: Response | null = null;
+      try {
+        res = await authFetch(
+          apiUrl(`/api/v1/customer/orders/${encodeURIComponent(order.reference)}/refund-request`),
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) },
+        );
+      } catch { res = null; }
+      if (res && res.status >= 400 && res.status < 500) {
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(err.message ?? "Couldn't submit your request right now.");
+      }
+      const live = res && res.ok ? ((await res.json().catch(() => null)) as RefundRequest | null) : null;
       if (live) {
         const all = read().filter((r) => r.orderReference !== order.reference);
         all.unshift(live);
