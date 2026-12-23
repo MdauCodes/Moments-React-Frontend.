@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ChristmasBar } from "@/components/christmas/ChristmasBar";
+import { HolidayNotice } from "@/components/HolidayNotice";
 import { Eye } from "lucide-react";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
@@ -52,6 +53,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
         )}
         <DashboardHeader />
+        <HolidayNotice />
         <ChristmasBar />
         <main className="flex-1">{children}</main>
         <WhatsAppFloat />

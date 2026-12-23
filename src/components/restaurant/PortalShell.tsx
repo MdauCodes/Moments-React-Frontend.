@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { ChristmasBar } from "@/components/christmas/ChristmasBar";
+import { HolidayNotice } from "@/components/HolidayNotice";
 import { SantaHat } from "@/components/christmas/SantaHat";
 import { Link, Navigate } from "react-router-dom";
 import { ClipboardList, FileText, Home, LayoutGrid, Store, Users } from "lucide-react";
@@ -225,6 +226,7 @@ function PortalFrame({
             )}
           </div>
         </header>
+        <HolidayNotice />
         <ChristmasBar />
         <main
           className={`mx-auto w-full max-w-5xl flex-1 px-4 py-5 ${inSetup ? "" : "pb-24 sm:pb-8"}`}

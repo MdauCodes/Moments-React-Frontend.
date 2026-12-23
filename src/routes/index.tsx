@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 
 import { ChristmasBar } from "@/components/christmas/ChristmasBar";
+import { HolidayNotice } from "@/components/HolidayNotice";
+import { useHolidayClosure } from "@/hooks/useHolidayClosure";
 import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useState } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -309,6 +311,7 @@ function RotatingTagline() {
 // already the page's account section and which previously only linked to explanatory pages; it
 // now carries the "create one now" action those hero cards were for.
 function Hero() {
+  const { away } = useHolidayClosure();
   const { openEnquiry } = useEnquiry();
   return (
     <section
@@ -593,8 +596,10 @@ function Hero() {
                 margin: "14px 0 18px",
               }}
             >
-              Cups, containers, bags, labels and more — order online, pay with M-Pesa. Same-day
-              delivery in Nairobi, 3 days countrywide.
+              Cups, containers, bags, labels and more — order online, pay with M-Pesa.{" "}
+              {away
+                ? `Deliveries start again on ${away.back}.`
+                : "Same-day delivery in Nairobi, 3 days countrywide."}
             </p>
 
             {/* Two calls to action, deliberately equal in weight: the visitor either knows what
@@ -683,18 +688,24 @@ function Hero() {
 
 // ── Trust bar ──
 function TrustBar() {
+  const { away } = useHolidayClosure();
+  const stats = away
+    ? TRUST_STATS.map((s) =>
+        s.num === "Same day" ? { ...s, num: away.back.replace("Monday", "Mon"), label: "Next deliveries" } : s,
+      )
+    : TRUST_STATS;
   return (
     <section style={{ background: "var(--ink)" }}>
       <div
         className="hidden md:flex max-w-7xl mx-auto"
         style={{ justifyContent: "space-around", padding: "20px 40px" }}
       >
-        {TRUST_STATS.map((s, i) => (
+        {stats.map((s, i) => (
           <div
             key={s.num + s.label}
             className="text-center flex-1"
             style={{
-              borderRight: i < TRUST_STATS.length - 1 ? "1px solid rgba(255,255,255,0.07)" : "none",
+              borderRight: i < stats.length - 1 ? "1px solid rgba(255,255,255,0.07)" : "none",
             }}
           >
             <div
@@ -716,7 +727,7 @@ function TrustBar() {
         ))}
       </div>
       <div className="md:hidden grid grid-cols-2">
-        {TRUST_STATS.filter((s) => !s.desktopOnly).map((s, i, arr) => (
+        {stats.filter((s) => !s.desktopOnly).map((s, i, arr) => (
           <div
             key={s.num + s.label}
             className="text-center"
@@ -1485,6 +1496,7 @@ function HomePage() {
         <AddToHomeScreenPrompt />
         <main className="flex-1 pb-16 md:pb-0">
           <HomeNav />
+          <HolidayNotice />
           <ChristmasBar />
           <Hero />
           <PromoCarousel />

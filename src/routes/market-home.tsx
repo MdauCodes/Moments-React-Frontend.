@@ -1,3 +1,4 @@
+import { useHolidayClosure } from "@/hooks/useHolidayClosure";
 import { Link } from "react-router-dom";
 import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -830,11 +831,13 @@ const TRUST = [
 ];
 
 function TrustLine() {
+  const { away } = useHolidayClosure();
   return (
     <ul className="scrollbar-hide mx-auto mt-4 flex max-w-7xl gap-4 overflow-x-auto px-4 text-[11px] font-medium text-muted-foreground sm:justify-center sm:text-xs lg:px-8">
       {TRUST.map(({ icon: Icon, text }) => (
         <li key={text} className="flex shrink-0 items-center gap-1.5">
-          <Icon className="h-3.5 w-3.5 text-accent" /> {text}
+          <Icon className="h-3.5 w-3.5 text-accent" />{" "}
+          {away && Icon === Truck ? `Deliveries from ${away.back}` : text}
         </li>
       ))}
     </ul>

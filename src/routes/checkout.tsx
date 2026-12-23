@@ -43,6 +43,7 @@ import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
 import { googleBeginCheckout } from "@/lib/googleEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
+import { HolidayNotice } from "@/components/HolidayNotice";
 import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
 import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
 import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
@@ -2877,6 +2878,8 @@ function CheckoutModal() {
                     </dl>
                     </div>
                   </div>
+
+                  <HolidayNotice box />
 
                   <button
                     type="button"
