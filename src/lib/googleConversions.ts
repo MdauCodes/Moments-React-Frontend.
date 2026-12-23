@@ -8,6 +8,7 @@
 //   so it can never look like income.
 // - No personal data is sent, and Consent Mode decides what Google may store.
 // - Nothing is sent from staff areas, the private /confirm page, staging or local builds.
+import { postContactClick } from "@/lib/contactClick";
 import { metaContact } from "@/lib/metaEvents";
 import { isGoogleTagActive, isTrackedPath, startGoogleTag } from "@/lib/googleTag";
 
@@ -61,7 +62,14 @@ export function installContactClicks(doc: Document = document): () => void {
     const kind = link && contactKind(link.href);
     if (!kind) return;
     googleConversion(kind);
-    if (kind === "phone" && isTrackedPath(window.location.pathname)) metaContact("phone");
+    const { pathname } = window.location;
+    if (!isTrackedPath(pathname)) return;
+    if (kind === "phone") {
+      metaContact("phone");
+      postContactClick("CALL", pathname);
+    } else if (kind === "directions") {
+      postContactClick("DIRECTIONS", pathname);
+    }
   };
   doc.addEventListener("click", onClick, true);
   doc.addEventListener("auxclick", onClick, true);
