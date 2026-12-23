@@ -316,15 +316,8 @@ export function getPrivacyPolicyContent() {
           </p>
           <p>
             <strong>If we don&rsquo;t respond in time:</strong> a data deletion request that
-            receives no admin decision within 30 days of submission is automatically granted.
-          </p>
-          <p>
-            <strong>What happens when a deletion request is granted:</strong> your account is
-            closed after a 14-day wait in which you can cancel. Nobody can sign in to it, and we
-            stop sending you marketing and review messages. Guest details are no longer used for
-            those messages. Your details are not erased at that point; how long we keep them is set out under
-            &ldquo;How long we keep your data&rdquo;. To ask us to erase them sooner, email us with
-            the subject line &ldquo;DPA Request&rdquo;.
+            receives no admin decision within 30 days of submission is automatically granted —
+            we do not rely on inaction to keep data we should have deleted.
           </p>
         </>
       ),
