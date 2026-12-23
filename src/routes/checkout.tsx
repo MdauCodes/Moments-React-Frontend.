@@ -2980,6 +2980,9 @@ function CheckoutModal() {
                     </p>
                   )}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
+                  <div className="mt-4 max-w-md text-left">
+                    <HolidayNotice box />
+                  </div>
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button
                       type="button"
@@ -3018,6 +3021,9 @@ function CheckoutModal() {
                     </p>
                   )}
                   {orderRef && <PaymentFailedFeedback reference={orderRef} />}
+                  <div className="mt-4 max-w-md text-left">
+                    <HolidayNotice box />
+                  </div>
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <button
                       type="button"
