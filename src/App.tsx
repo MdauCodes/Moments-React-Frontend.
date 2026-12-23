@@ -24,6 +24,7 @@ import { GoogleTag } from "@/components/GoogleTag";
 import { MarketingAttributionCapture } from "@/components/MarketingAttributionCapture";
 import { RouteSeo } from "@/components/RouteSeo";
 import { PageViewTracker } from "@/components/PageViewTracker";
+import { WhatsAppRefCapture } from "@/components/WhatsAppRefCapture";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { EngagementPrompts } from "@/components/engagement/EngagementPrompts";
 import { QrVisitDialog } from "@/components/QrVisitDialog";
@@ -48,6 +49,7 @@ const HomePage = lazy(() => import("@/routes/index"));
 const LaunchCountdownPage = lazy(() => import("@/routes/launch"));
 const AboutPage = lazy(() => import("@/routes/about"));
 const ContactPage = lazy(() => import("@/routes/contact"));
+const ConfirmOrderPage = lazy(() => import("@/routes/confirm.$token"));
 const CombosIndexPage = lazy(() => import("@/routes/combos.index"));
 const ComboDetailPage = lazy(() => import("@/routes/combos.$slug"));
 const CartPage = lazy(() => import("@/routes/cart"));
@@ -259,6 +261,7 @@ export default function App() {
       <MarketingAttributionCapture />
       <RouteSeo />
       <PageViewTracker />
+      <WhatsAppRefCapture />
       <ReferralCapture />
       <SiteConfigProvider>
         <AccessibilityProvider>
@@ -285,6 +288,7 @@ export default function App() {
                     {LAUNCH_PAGE_ENABLED && <Route path="/launch" element={<LaunchCountdownPage />} />}
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/confirm/:token" element={<ConfirmOrderPage />} />
                     <Route path="/combos" element={<CombosIndexPage />} />
                     <Route path="/combos/:slug" element={<ComboDetailPage />} />
                     <Route path="/cart" element={<CartPage />} />

@@ -1,3 +1,4 @@
+import { smallLetters } from "@/lib/smallLetters";
 import { Link, useNavigate } from "react-router-dom";
 
 import { InlineProgress } from "@/components/InlineProgress";
@@ -100,7 +101,7 @@ function ForgotPasswordPage() {
             <form onSubmit={submitEmail} className="mt-8 space-y-4">
               <div>
                 <label className="mb-1.5 block text-sm font-medium">Email</label>
-                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
+                <input type="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(smallLetters(e.target.value))} className={inputCls} />
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
               <button type="submit" disabled={submitting} className={btnCls}>

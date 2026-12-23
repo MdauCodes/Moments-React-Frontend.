@@ -17,6 +17,7 @@ import {
   Instagram,
   Facebook,
 } from "lucide-react";
+import { GOOGLE_DIRECTIONS_URL } from "@/lib/businessLinks";
 import { SiteLayout } from "@/components/SiteLayout";
 import { TikTokIcon } from "@/components/icons/TikTokIcon";
 import { LogoLeafIcon } from "@/components/icons/LogoLeafIcon";
@@ -482,6 +483,14 @@ function CompanyProfilePage() {
                   Moments Packaging (K) Ltd
                 </p>
                 <p className="text-base">{DISPLAY_ADDRESS}</p>
+                <a
+                  href={GOOGLE_DIRECTIONS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-base underline"
+                >
+                  Get directions
+                </a>
               </ContactRow>
               <ContactRow Icon={Phone} label="Phone">
                 <p className="text-lg font-semibold tracking-wide">

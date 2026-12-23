@@ -28,6 +28,7 @@ import {
   shopPageIncludes,
 } from "../src/seo/landingPages.js";
 import { GUIDE_PAGES, GUIDE_UPDATED } from "../src/seo/guidePages.js";
+import { loadCombos, comboSitemapUrls } from "../src/seo/comboSeo.js";
 
 // The four original in-repo blog posts (src/data/blogs.ts) — not in the backend `blogs` table,
 // but they render on /blog (see api.ts mergeStaticBlogs), so they belong in the sitemap too.
@@ -46,6 +47,7 @@ const STATIC_PAGES = [
   { loc: "/", changefreq: "weekly", priority: "1.0" },
   { loc: "/discover", changefreq: "monthly", priority: "0.7" },
   { loc: "/products", changefreq: "weekly", priority: "0.9" },
+  { loc: "/combos", changefreq: "weekly", priority: "0.9" },
   // Guide pages (src/seo/guidePages.js): canonical with a trailing slash, like the hubs.
   ...GUIDE_PAGES.map((g) => ({
     loc: g.path,
@@ -134,6 +136,12 @@ function landingUrls(products) {
   return [...shops, ...industries];
 }
 
+async function fetchJson(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+  return res.json();
+}
+
 async function fetchAllBlogPosts() {
   const res = await fetch(`${API_BASE}/api/v1/public/blogs`);
   if (!res.ok) throw new Error(`blogs failed: ${res.status}`);
@@ -173,7 +181,7 @@ function buildXml(urls) {
 }
 
 async function main() {
-  const { writeFile } = await import("node:fs/promises");
+  const { writeFile, readFile } = await import("node:fs/promises");
   const { fileURLToPath } = await import("node:url");
   const path = await import("node:path");
   const outPath = path.join(
@@ -186,7 +194,16 @@ async function main() {
   let dynamicUrls = [];
   try {
     const [products, posts] = await Promise.all([fetchAllProducts(), fetchAllBlogPosts()]);
-    dynamicUrls = [...landingUrls(products.names), ...products.urls, ...posts];
+    // Combos have their own catch: if only they fail, the ones already listed stay listed.
+    const combos = await loadCombos(fetchJson, API_BASE);
+    if (!combos) console.warn("[generate-sitemap] Couldn't fetch combos — keeping those already listed.");
+    const previous = combos ? "" : await readFile(outPath, "utf8").catch(() => "");
+    dynamicUrls = [
+      ...landingUrls(products.names),
+      ...comboSitemapUrls(combos, previous),
+      ...products.urls,
+      ...posts,
+    ];
   } catch (err) {
     // Never fail the whole build over a transient API hiccup — keep whatever sitemap.xml already
     // exists on disk (committed from the last successful run) rather than overwriting it with an

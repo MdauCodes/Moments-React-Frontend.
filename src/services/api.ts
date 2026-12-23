@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { industries } from "@/data/products";
-import { apiUrl, apiFetch } from "@/config/api";
+import { apiUrl, apiFetch, getSessionId } from "@/config/api";
 import type { Product, Industry } from "@/data/products";
 import type { Blog, BlogBody, BlogStatus, BlogTemplate } from "@/data/blogs";
 import { seedBlogs } from "@/data/blogs";
@@ -469,7 +469,8 @@ export const api = {
   submitEnquiry: async (payload: unknown) => {
     const res = await fetch(apiUrl("/api/v1/public/enquiries"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // The session id lets the enquiry be tied to how the visitor found us.
+      headers: { "Content-Type": "application/json", "X-Session-Id": getSessionId() },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {

@@ -1,3 +1,4 @@
+import { smallLetters } from "@/lib/smallLetters";
 import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useState, type FormEvent } from "react";
 import { X, Gift, Briefcase, Check, ShoppingBag, PartyPopper, UserRound } from "lucide-react";
@@ -204,7 +205,7 @@ function LoginStep() {
       <form onSubmit={handleSubmit} className="mt-6 space-y-3.5">
         <div>
           <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Email</label>
-          <input type="email" required autoFocus className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" autoCapitalize="none" required autoFocus className={inputCls} value={email} onChange={(e) => setEmail(smallLetters(e.target.value))} />
         </div>
         <div>
           <div className="mb-1.5 flex items-center justify-between">

@@ -18,6 +18,7 @@ import { hasAcceptedCookies } from "@/lib/cookieConsent";
 const STORAGE_KEY = "mpk_marketing_attribution_v1";
 const SEEN_KEY = "mpk_marketing_touch_seen";
 const TAGGED_SESSION_KEY = "mpk_marketing_tagged_session";
+const AD_SESSION_KEY = "mpk_marketing_ad_session";
 const EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_LEN = 200;
 
@@ -30,6 +31,9 @@ export interface MarketingTouch {
   campaignId?: string;
   fbclid?: string;
   gclid?: string;
+  /** Google's iOS click ids (web-to-app / privacy-limited traffic) — stored like gclid. */
+  gbraid?: string;
+  wbraid?: string;
   ttclid?: string;
   /** Pathname only — never the query string, which can carry tracking ids. */
   landingPath: string;
@@ -172,6 +176,8 @@ export function captureMarketingTouch(
     campaignId: clip(q.get("utm_id")),
     fbclid: clip(q.get("fbclid")),
     gclid: clip(q.get("gclid")),
+    gbraid: clip(q.get("gbraid")),
+    wbraid: clip(q.get("wbraid")),
     ttclid: clip(q.get("ttclid")),
   };
   const hasTag = Object.values(tagged).some(Boolean);
@@ -202,6 +208,14 @@ export function captureMarketingTouch(
     }
   }
 
+  if (isPaidTouch(tagged)) {
+    try {
+      window.sessionStorage.setItem(AD_SESSION_KEY, "1");
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
   const touch: MarketingTouch = {
     ...tagged,
     landingPath: pathname.slice(0, 500),
@@ -226,6 +240,29 @@ export function captureMarketingTouch(
     }
   }
   return touch;
+}
+
+const PAID_MEDIUMS = new Set(["cpc", "paid", "ppc"]);
+
+/** A paid-ad click: a Google or Meta click id, or utm_medium of cpc / paid / ppc. */
+export function isPaidTouch(t: {
+  medium?: string;
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+}): boolean {
+  return !!(t.gclid || t.gbraid || t.wbraid || t.fbclid || PAID_MEDIUMS.has((t.medium ?? "").toLowerCase()));
+}
+
+/** True when this browser session started from a paid ad (see isPaidTouch). The first-visit
+ *  offers stay quiet for these visitors until they have added something to the cart. */
+export function isAdSession(): boolean {
+  try {
+    return window.sessionStorage.getItem(AD_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 /** True when this browser session started from a tagged link (an ad, a campaign email...). The

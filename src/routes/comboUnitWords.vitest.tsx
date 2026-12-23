@@ -27,9 +27,16 @@ afterEach(cleanup);
 
 const open = () => render(<MemoryRouter initialEntries={["/combos/cafe"]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
 
+/** The editing controls are closed until asked for. */
+const openControls = async () => {
+  const b = await screen.findByTestId("change-items");
+  if (b.getAttribute("aria-expanded") !== "true") fireEvent.click(b);
+};
+
 describe("combo page unit words", () => {
   it("says packets for a product sold by the packet", async () => {
     open();
+    await openControls();
     const table = await waitFor(() => screen.getByTestId("combo-products"));
     expect(table.textContent).toContain("Carton of 20 packets for KSh 300");
     expect(table.textContent).toContain("60 packets in all");
@@ -39,6 +46,7 @@ describe("combo page unit words", () => {
 
   it("after a swap to a PCS product the words change to that product's unit", async () => {
     open();
+    await openControls();
     await waitFor(() => screen.getByTestId("combo-products"));
     fireEvent.click(screen.getAllByTestId("swap-this")[1]);
     const option = await screen.findByTestId("swap-option");

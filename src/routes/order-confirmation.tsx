@@ -1,3 +1,4 @@
+import { awayNow, awayWithinADay } from "@/lib/holidayClosure";
 import { Link, useSearchParams } from "react-router-dom";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
 import { RateAndReviewCard } from "@/components/RateAndReviewCard";
@@ -32,6 +33,7 @@ function OrderConfirmationPage() {
   const { businessKraPin } = useSiteConfig();
 
   const [order, setOrder] = useState<CustomerOrder | null>(null);
+  const [closedMessage, setClosedMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,9 +47,7 @@ function OrderConfirmationPage() {
         .getStatus(ref)
         .then((res) => {
           const msg = cleanOutsideHoursMessage(res.order?.outsideHoursMessage);
-          if (!cancelled && msg) {
-            setOrder((prev) => (prev ? { ...prev, outsideHoursMessage: msg } : prev));
-          }
+          if (!cancelled && msg) setClosedMessage(msg);
         })
         .catch(() => {});
     }
@@ -65,7 +65,12 @@ function OrderConfirmationPage() {
   const isPickup = fulfillment === "PICKUP";
   const isCourier = fulfillment === "MANUAL_DELIVERY";
 
-  const heading = isPickup
+  // Paid while closed: nobody is preparing it yet. The notice below says when we start.
+  const closedText = closedMessage ?? cleanOutsideHoursMessage(order?.outsideHoursMessage);
+  const paidWhileClosed = !!closedText || awayNow(new Date());
+  const noDayPromise = paidWhileClosed || awayWithinADay(new Date());
+
+  const heading = isPickup && !paidWhileClosed
     ? "Thank you — ready for pickup"
     : isCourier
       ? "Thank you — order confirmed"
@@ -75,12 +80,13 @@ function OrderConfirmationPage() {
     <>
       We've received your payment. Order{" "}
       <span className="font-semibold text-foreground">{ref}</span> will be packed and ready
-      for collection at our shop. We'll call you when it's ready — usually within 24 hours.
+      for collection at our shop. We'll call you when it's ready{noDayPromise ? "." : " — usually within 24 hours."}
     </>
   ) : isCourier ? (
     <>
       We've received payment for your goods. Order{" "}
-      <span className="font-semibold text-foreground">{ref}</span> is now in production.{" "}
+      <span className="font-semibold text-foreground">{ref}</span>{" "}
+      {paidWhileClosed ? "is confirmed." : "is now in production."}{" "}
       <strong className="text-foreground">
         Our team will call you at dispatch to confirm the transport cost.
       </strong>{" "}
@@ -89,8 +95,9 @@ function OrderConfirmationPage() {
   ) : (
     <>
       We've received your payment. Your order{" "}
-      <span className="font-semibold text-foreground">{ref}</span> is now in production.
-      We'll be in touch within 24 hours with proofs and a delivery ETA.
+      <span className="font-semibold text-foreground">{ref}</span>{" "}
+      {paidWhileClosed ? "is confirmed." : "is now in production."} We'll be in touch
+      {noDayPromise ? "" : " within 24 hours"} with proofs and a delivery ETA.
     </>
   );
 
@@ -107,7 +114,7 @@ function OrderConfirmationPage() {
           <h1 className="mt-6 font-display text-3xl sm:text-4xl">{heading}</h1>
           <p className="mt-3 text-muted-foreground">{subcopy}</p>
 
-          <OutsideHoursNotice message={order?.outsideHoursMessage} className="mx-auto mt-6 max-w-sm" />
+          <OutsideHoursNotice message={closedText} className="mx-auto mt-6 max-w-sm" />
 
           {order && (
             <dl className="mx-auto mt-8 max-w-sm space-y-2 rounded-2xl border border-border bg-background p-5 text-left text-sm">

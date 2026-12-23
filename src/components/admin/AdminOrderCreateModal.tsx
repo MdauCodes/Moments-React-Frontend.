@@ -22,6 +22,11 @@ import { orderStore } from "@/services/orderStore";
 import type { CustomerRecord, OrderRecord } from "@/services/commerceMock";
 import { adminResources, type ProductDto } from "@/services/adminResources";
 import type { CourierType } from "@/services/orderStore";
+import { OrderSourceFields, type ContactVia } from "@/components/admin/OrderSourceFields";
+import { ConfirmLinkPanel, type AttachedLink } from "@/components/admin/ConfirmLinkPanel";
+import { createConfirmLink, getConfirmLink } from "@/services/orderConfirmApi";
+import { parseRefCode } from "@/lib/whatsappRef";
+import { staffBuyOptions, type StaffBuyOption } from "@/lib/staffBuyOptions";
 
 // HAND_DELIVERY excluded from this list — it's offered as its own "Courier" card once an address
 // resolves inside the Nairobi CBD geofence (see the Courier section below), not as a generic
@@ -47,6 +52,7 @@ const POLL_MS = 3000;
 const MAX_POLLS = 20;
 const TIMEOUT_MS = POLL_MS * MAX_POLLS;
 const RESEND_AFTER_MS = 30_000;
+const LINK_POLL_MS = 5000;
 
 function normalizePhone(p: string): string {
   const digits = p.replace(/\D/g, "");
@@ -59,7 +65,20 @@ function normalizePhone(p: string): string {
 interface DraftItem extends CreateOrderItem {
   key: string;
   name: string;
+  /** Price of one of whatever was chosen: the single unit or a pack. */
   basePrice?: number;
+  options: StaffBuyOption[];
+  /** The option chosen. Undefined while staff still have to choose. */
+  choice?: string;
+}
+
+const needsChoice = (it: DraftItem) => it.options.length > 0 && it.choice === undefined;
+
+/** One mapper for the confirmation link and the order: the store refuses an order whose items differ. */
+function toOrderItems(items: DraftItem[]): CreateOrderItem[] {
+  return items.map(({ productId, quantity, size, material, finish, tierId, individual }) => ({
+    productId, quantity, size: size || undefined, material: material || undefined, finish: finish || undefined, tierId, individual,
+  }));
 }
 
 interface Props {
@@ -129,6 +148,19 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
   // "How did this customer find us?" — feeds the Marketing report (channel codes match the backend).
   const [acquisitionChannel, setAcquisitionChannel] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // ── Where they came from, and the order the customer checks before paying ──
+  const [contactVia, setContactVia] = useState<ContactVia>("");
+  const [whatsappCode, setWhatsappCode] = useState("");
+  const [link, setLink] = useState<AttachedLink | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  // Refs, not state: a fast double click arrives before React has re-rendered.
+  const busyRef = useRef(false);
+  const linkBusyRef = useRef(false);
+  const itemsVersion = useRef(0);
+  const resendRef = useRef(false);
+  // What the customer wrote stays on screen while staff change the items to suit.
+  const [lastNote, setLastNote] = useState<string | null>(null);
+  const locked = link?.status === "CONFIRMED";
 
   const estimatedTotal = useMemo(
     () => items.reduce((sum, it) => sum + (it.basePrice ?? 0) * it.quantity, 0),
@@ -143,6 +175,78 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
   const cbdHandDeliveryLabel = qualifiesForFreeCbdDelivery
     ? `Free — order already qualifies (${formatKes(cbdFreeDeliveryThresholdKes)}+)`
     : `${formatKes(cbdHandDeliveryFeeKes)}, or free on orders of ${formatKes(cbdFreeDeliveryThresholdKes)}+`;
+
+  // What the customer is told delivery costs. Undefined means not known: never sent as 0.
+  const deliveryFee: number | undefined =
+    topChoice === "PICKUP" ? 0
+      : topChoice !== "COURIER" ? undefined
+        : courierChoice === "HAND_DELIVERY" ? (qualifiesForFreeCbdDelivery ? 0 : cbdHandDeliveryFeeKes)
+          : courierChoice === "TUMABODA" && quotePreview && quotePreview.mode !== "POD" ? quotePreview.feeKes
+            : undefined;
+
+  // Live answer from the customer, only while the window is open and they have not replied.
+  const pendingLinkId = open && link?.status === "PENDING" ? link.id : null;
+  useEffect(() => {
+    if (!pendingLinkId) return;
+    let cancelled = false;
+    const t = setInterval(async () => {
+      try {
+        const state = await getConfirmLink(pendingLinkId);
+        if (!cancelled) setLink((l) => (l && l.id === pendingLinkId ? { ...l, ...state } : l));
+      } catch {
+        /* try again at the next tick */
+      }
+    }, LINK_POLL_MS);
+    return () => { cancelled = true; clearInterval(t); };
+  }, [pendingLinkId]);
+
+  /** The items changed, so a link made for the old ones no longer matches. */
+  function dropLink() {
+    itemsVersion.current += 1;
+    if (!link) return;
+    if (link.note) setLastNote(link.note);
+    setLink(null);
+    toast.info("Items changed: send the customer a new confirmation link.");
+  }
+
+  async function sendForConfirmation() {
+    if (linkBusyRef.current) return;
+    if (!contactName.trim() || !phone.trim()) {
+      toast.error("Contact name and phone are required");
+      return;
+    }
+    if (items.length === 0) {
+      toast.error("Add at least one item");
+      return;
+    }
+    const undecided = items.find(needsChoice);
+    if (undecided) {
+      toast.error(`Choose the single unit or a pack for ${undecided.name}`);
+      return;
+    }
+    linkBusyRef.current = true;
+    setLinkBusy(true);
+    const version = itemsVersion.current;
+    try {
+      const created = await createConfirmLink({
+        customerName: contactName.trim(),
+        // The store wants 07... or +2547... with no spaces.
+        phone: normalizePhone(phone),
+        items: toOrderItems(items),
+        ...(deliveryFee !== undefined ? { deliveryFeeKes: deliveryFee } : {}),
+      });
+      if (version !== itemsVersion.current) toast.info("Items changed while the link was being made. Send again.");
+      else {
+        setLastNote(null);
+        setLink({ ...created, status: "PENDING", note: null, sentFee: deliveryFee });
+      }
+    } catch (err) {
+      reportAdminError(err, "Could not create the confirmation link");
+    } finally {
+      linkBusyRef.current = false;
+      setLinkBusy(false);
+    }
+  }
 
   function clearAllTimers() {
     Object.values(timersRef.current).forEach((t) => t && clearTimeout(t));
@@ -183,6 +287,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     setItems([]);
     setNotes("");
     setAcquisitionChannel("");
+    setContactVia("");
+    setWhatsappCode("");
+    setLink(null);
+    setLastNote(null);
+    itemsVersion.current += 1;
   }
 
   useEffect(() => {
@@ -299,6 +408,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
   }
 
   function addItem(p: ProductDto) {
+    if (locked) return;
+    dropLink();
+    const options = staffBuyOptions(p);
+    // Only one way to buy it: nothing to ask. Otherwise staff choose, so no pack is ever assumed.
+    const only = options.length === 1 ? options[0] : undefined;
     setItems((prev) => [
       ...prev,
       {
@@ -309,7 +423,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
         material: p.material ?? "",
         finish: p.finish ?? "",
         name: p.name,
-        basePrice: p.basePrice,
+        basePrice: only ? only.price : options.length > 1 ? undefined : p.basePrice,
+        options,
+        choice: only?.id,
+        tierId: only?.tierId,
+        individual: only && !only.tierId ? true : undefined,
       },
     ]);
     setProductQuery("");
@@ -317,10 +435,26 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
   }
 
   function updateItemQty(key: string, quantity: number) {
+    if (locked) return;
+    dropLink();
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, quantity: Math.max(1, quantity || 1) } : it)));
   }
 
+  function chooseOption(key: string, id: string) {
+    if (locked) return;
+    dropLink();
+    setItems((prev) =>
+      prev.map((it) => {
+        const o = it.options.find((x) => x.id === id);
+        if (it.key !== key || !o) return it;
+        return { ...it, choice: o.id, basePrice: o.price, tierId: o.tierId, individual: o.tierId ? undefined : true };
+      }),
+    );
+  }
+
   function removeItem(key: string) {
+    if (locked) return;
+    dropLink();
     setItems((prev) => prev.filter((it) => it.key !== key));
   }
 
@@ -371,6 +505,19 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     startStkPolling(orderId);
   }
 
+  /** Send the prompt again for an order that already exists. One at a time. */
+  async function resendStk(orderId: string) {
+    if (resendRef.current) return;
+    resendRef.current = true;
+    try {
+      await sendStk(orderId);
+    } catch (err) {
+      reportAdminError(err, "Could not send the prompt");
+    } finally {
+      resendRef.current = false;
+    }
+  }
+
   async function handleCreateAndPay() {
     if (!contactName.trim() || !email.trim() || !phone.trim()) {
       toast.error("Contact name, email and phone are required");
@@ -378,6 +525,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
     }
     if (items.length === 0) {
       toast.error("Add at least one item");
+      return;
+    }
+    const undecided = items.find(needsChoice);
+    if (undecided) {
+      toast.error(`Choose the single unit or a pack for ${undecided.name}`);
       return;
     }
     if (topChoice === "MANUAL_DELIVERY") {
@@ -413,8 +565,11 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
       }
     }
 
+    if (busyRef.current) return;
+    busyRef.current = true;
     setSubmitting(true);
     setPayState("sending");
+    let madeOrder = false;
     try {
       const isTumaboda = topChoice === "COURIER" && courierChoice === "TUMABODA";
       const isHandDelivery = topChoice === "COURIER" && courierChoice === "HAND_DELIVERY";
@@ -425,6 +580,9 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
         phone: phone.trim(),
         notes: notes.trim() || undefined,
         acquisitionChannel: acquisitionChannel || undefined,
+        contactVia: contactVia || undefined,
+        whatsappCode: parseRefCode(whatsappCode) ?? undefined,
+        confirmLinkId: link?.status === "CONFIRMED" ? link.id : undefined,
         paymentMethod: "MPESA",
         fulfillmentType: isTumaboda ? "TUMABODA_DELIVERY" : topChoice === "COURIER" ? "MANUAL_DELIVERY" : topChoice,
         deliveryAddress: topChoice === "PICKUP" ? undefined
@@ -444,17 +602,30 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
         dropoffLng: (isTumaboda || isHandDelivery) ? resolvedAddress?.longitude ?? undefined : undefined,
         landmarkDetail: (isTumaboda || isHandDelivery) ? landmarkDetail.trim() || undefined : undefined,
         tumabodaContactPhone: isTumaboda ? tumabodaContactPhone.trim() || undefined : undefined,
-        items: items.map(({ productId, quantity, size, material, finish }) => ({
-          productId, quantity, size: size || undefined, material: material || undefined, finish: finish || undefined,
-        })),
+        items: toOrderItems(items),
       };
       const { order } = await createOrder(params);
+      madeOrder = true;
       setCreatedOrder({ id: order.id, reference: order.reference });
       await sendStk(order.id);
     } catch (err) {
-      reportAdminError(err, "Failed to create order");
-      setPayState("form");
+      if (madeOrder) {
+        // The order exists: going back to the form would let Create make a second one.
+        reportAdminError(err, "The order was saved, but the M-Pesa prompt failed");
+        setErrorMsg("The order was saved, but the M-Pesa prompt was not sent. Send it again below.");
+        setPayState("failed");
+      } else {
+        reportAdminError(err, "Failed to create order");
+        setPayState("form");
+        // The store may have refused the link (changed, used or not confirmed): show its real state.
+        if (link) {
+          getConfirmLink(link.id)
+            .then((state) => setLink((l) => (l ? { ...l, ...state } : l)))
+            .catch(() => {});
+        }
+      }
     } finally {
+      busyRef.current = false;
       setSubmitting(false);
     }
   }
@@ -534,7 +705,7 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
 
             <Section title="Items">
               <div className="relative pb-2">
-                <Input placeholder="Search products…" value={productQuery} onChange={(e) => searchProducts(e.target.value)} />
+                <Input placeholder="Search products…" disabled={locked} value={productQuery} onChange={(e) => searchProducts(e.target.value)} />
                 {productResults.length > 0 && (
                   <div className="absolute z-10 mt-1 w-full rounded-md border bg-popover shadow-md max-h-48 overflow-y-auto">
                     {productResults.map((p) => (
@@ -557,16 +728,31 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
               ) : (
                 <div className="space-y-1.5">
                   {items.map((it) => (
-                    <div key={it.key} className="flex items-center gap-2 text-sm">
-                      <span className="flex-1 truncate">{it.name}</span>
+                    <div key={it.key} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="min-w-0 flex-1 truncate">{it.name}</span>
+                      {it.options.length > 1 && (
+                        <select
+                          aria-label={`Pack for ${it.name}`}
+                          disabled={locked}
+                          className={`order-last w-full rounded-md border bg-background px-2 py-1.5 text-sm ${needsChoice(it) ? "border-destructive" : ""}`}
+                          value={it.choice ?? ""}
+                          onChange={(e) => chooseOption(it.key, e.target.value)}
+                        >
+                          <option value="" disabled>Choose single or pack</option>
+                          {it.options.map((o) => (
+                            <option key={o.id} value={o.id}>{`${o.label}: ${formatKes(o.price)}`}</option>
+                          ))}
+                        </select>
+                      )}
                       <Input
                         type="number" min={1}
+                        disabled={locked}
                         className="h-8 w-14 text-center px-1"
                         value={it.quantity}
                         onChange={(e) => updateItemQty(it.key, Number(e.target.value))}
                       />
                       <span className="w-20 shrink-0 text-right text-muted-foreground">{formatKes((it.basePrice ?? 0) * it.quantity)}</span>
-                      <button type="button" onClick={() => removeItem(it.key)} className="shrink-0 text-muted-foreground hover:text-destructive">
+                      <button type="button" disabled={locked} aria-label={`Remove ${it.name}`} onClick={() => removeItem(it.key)} className="shrink-0 text-muted-foreground hover:text-destructive disabled:opacity-40">
                         <XIcon className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -693,6 +879,38 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
               )}
             </Section>
 
+            <Section title="Confirm with the customer">
+              <ConfirmLinkPanel
+                link={link}
+                busy={linkBusy}
+                phone={phone}
+                customerName={contactName}
+                deliveryFee={deliveryFee}
+                onSend={sendForConfirmation}
+                onRemove={() => {
+                  if (link?.note) setLastNote(link.note);
+                  setLink(null);
+                }}
+              />
+              {!link && lastNote && (
+                <p className="mt-2 rounded-md border bg-muted p-2 text-sm">The customer wrote: {lastNote}</p>
+              )}
+              {link && link.status !== "CONFIRMED" && (
+                <p className="mt-2 text-xs text-amber-600">
+                  Not confirmed: if you create the order now, it is made without the link.
+                </p>
+              )}
+            </Section>
+
+            <Section title="How they reached us">
+              <OrderSourceFields
+                contactVia={contactVia}
+                onContactVia={setContactVia}
+                code={whatsappCode}
+                onCode={setWhatsappCode}
+              />
+            </Section>
+
             <Section title="How did this customer find us?" collapsible defaultOpen={false}>
               <select
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm"
@@ -758,7 +976,7 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
               <button
                 type="button"
                 className="mt-3 text-sm font-medium text-primary underline"
-                onClick={() => sendStk(createdOrder.id)}
+                onClick={() => resendStk(createdOrder.id)}
               >
                 Resend prompt
               </button>
@@ -795,7 +1013,7 @@ export function AdminOrderCreateModal({ open, onClose, onCreated }: Props) {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
-              <Button type="button" onClick={() => sendStk(createdOrder.id)}>Send STK</Button>
+              <Button type="button" onClick={() => resendStk(createdOrder.id)}>Send STK</Button>
             </div>
             <button type="button" className="mt-2 text-xs text-muted-foreground underline" onClick={() => handleOpenChange(false)}>
               Close — I'll finish this from the order later

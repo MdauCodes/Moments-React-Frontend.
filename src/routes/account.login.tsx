@@ -1,3 +1,4 @@
+import { smallLetters } from "@/lib/smallLetters";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 
 import { useState, type FormEvent } from "react";
@@ -144,10 +145,11 @@ function LoginPage() {
             <label className="mb-1.5 block text-sm font-medium">Email</label>
             <input
               type="email"
+              autoCapitalize="none"
               required
               className={inputCls}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => setEmail(smallLetters(e.target.value))}
             />
           </div>
           <div>

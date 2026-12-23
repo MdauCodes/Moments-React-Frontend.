@@ -5,6 +5,7 @@ import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useState } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
+import { EnquireFab } from "@/components/EnquireFab";
 import { PageProgressBar } from "@/components/PageProgressBar";
 import { useEnquiry } from "@/contexts/EnquiryContext";
 import { CookieConsent } from "@/components/CookieConsent";
@@ -1527,6 +1528,8 @@ function HomePage() {
         </main>
         <SiteFooter />
         <WhatsAppFloat />
+        {/* This page has its own layout without SignUpFab, so Enquire takes the lower slot. */}
+        <EnquireFab withSignUpFab={false} />
         <BottomNav />
       </div>
       <CartAddedSheet />

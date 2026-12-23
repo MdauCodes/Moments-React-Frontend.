@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), message: vi.fn() } }));
 vi.mock("@/components/SiteLayout", () => ({ SiteLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -41,8 +41,9 @@ const stubCart = () => ({ addCombo: vi.fn(), items: [], combos: [], addItem: vi.
 beforeEach(() => { cartState.value = stubCart(); api.list.mockResolvedValue([card({ id: "c2", slug: "other", name: "Other combo" })]); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+function AllCombosStub() { const l = useLocation(); return <p data-testid="all-combos">{l.pathname}|{(l.state as { goneCombo?: string } | null)?.goneCombo ?? ""}</p>; }
 function openCombo(slug = "cafe") {
-  return render(<MemoryRouter initialEntries={[`/combos/${slug}`]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /></Routes></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[`/combos/${slug}`]}><Routes><Route path="/combos/:slug" element={<ComboDetailPage />} /><Route path="/combos" element={<AllCombosStub />} /></Routes></MemoryRouter>);
 }
 
 describe("phone Add to cart bar on a changeable combo", () => {
@@ -64,20 +65,25 @@ describe("phone Add to cart bar on a changeable combo", () => {
 });
 
 describe("combo opened by a link that has ended", () => {
-  it("says it has ended in plain words, lists more combos and offers See all combos", async () => {
+  it("sends the customer to all combos, saying the combo has ended", async () => {
     api.detail.mockRejectedValue(new ComboApiError(410, "This combo has ended", { comboStatus: "ENDED", code: "COMBO_ENDED" }));
     openCombo("old");
-    expect(await screen.findByText("This combo has ended")).toBeTruthy();
+    expect((await screen.findByTestId("all-combos")).textContent).toBe("/combos|ENDED");
     expect(screen.queryByText(/not found/i)).toBeNull();
-    expect((await screen.findAllByRole("link", { name: "See all combos" })).length).toBeGreaterThan(0);
-    expect(await screen.findByTestId("more-combos")).toBeTruthy();
   });
 
-  it("an older store's 404 'Combo not found: slug' reads 'is not available', never the raw words", async () => {
+  it("an older store's 404 'Combo not found: slug' also goes to all combos, never showing the raw words", async () => {
     api.detail.mockRejectedValue(new ComboApiError(404, "Combo not found: old"));
     openCombo("old");
-    expect(await screen.findByText("This combo is not available")).toBeTruthy();
+    expect((await screen.findByTestId("all-combos")).textContent).toBe("/combos|MISSING");
     expect(document.body.textContent).not.toContain("Combo not found");
+  });
+
+  it("a busy store does not send the customer away: it offers Try again", async () => {
+    api.detail.mockRejectedValue(new ComboApiError(503, "Busy"));
+    openCombo("old");
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByTestId("all-combos")).toBeNull();
   });
 });
 

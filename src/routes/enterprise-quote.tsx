@@ -25,6 +25,7 @@ import { HoneypotField, useBotDefenseFields } from "@/hooks/useBotDefense";
 import { focusFirstError } from "@/lib/formFocus";
 import { normalizeKenyanPhone, phoneForSubmission } from "@/lib/enquiryMessage";
 import { PRIVACY_POLICY_VERSION } from "@/lib/policyVersion";
+import { googleConversion } from "@/lib/googleConversions";
 import { metaLead } from "@/lib/metaEvents";
 
 
@@ -147,6 +148,8 @@ function EnterpriseQuotePage() {
       const data = parsed.data;
       const res = await apiFetch("/api/v1/public/enterprise-quote", {
         method: "POST",
+        // Ties the enquiry to how the visitor found us.
+        session: true,
         json: {
           contactName: data.contactName,
           email: data.email,
@@ -173,6 +176,7 @@ function EnterpriseQuotePage() {
       const firstName = data.contactName.split(" ")[0] || data.contactName;
       setSuccess({ firstName, email: data.email });
       metaLead("enterprise-quote");
+      googleConversion("enquiry");
     } catch {
       setSubmitError("That did not go through — nothing you typed has been lost, so please try again.");
     } finally {

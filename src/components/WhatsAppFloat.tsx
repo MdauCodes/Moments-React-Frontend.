@@ -1,5 +1,6 @@
 import { randomWhatsAppNumber } from "@/data/products";
 import { metaContact } from "@/lib/metaEvents";
+import { openWhatsApp } from "@/lib/whatsappRef";
 
 export function WhatsAppFloat() {
   const handleClick = () => {
@@ -8,7 +9,7 @@ export function WhatsAppFloat() {
     // visitors don't all keep landing on the same line.
     const href = `https://wa.me/${randomWhatsAppNumber()}?text=${text}`;
     metaContact("whatsapp");
-    window.open(href, "_blank", "noopener,noreferrer");
+    openWhatsApp(href, "noopener,noreferrer");
   };
 
   return (

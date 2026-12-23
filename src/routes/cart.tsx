@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { openWhatsApp } from "@/lib/whatsappRef";
 import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -196,7 +197,7 @@ function CartPage() {
     });
     const all = [lines, ...comboLines].filter(Boolean).join("\n");
     const message = `Hi Moments Packaging, I'd like to enquire about a custom quote:\n\n${all}\n\nSubtotal: ${fmt(cartTotal)} (shipping calculated at checkout)\n\nCould you confirm pricing and lead time?`;
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, "_blank");
+    openWhatsApp(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`);
   }
 
   // Combos live only on the store: with nothing local yet, wait for its answer before saying the cart is empty.

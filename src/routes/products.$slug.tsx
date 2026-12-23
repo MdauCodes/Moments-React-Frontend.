@@ -27,6 +27,7 @@ import { useSeo } from "@/hooks/useSeo";
 import { AlsoInACombo } from "@/components/combos/AlsoInACombo";
 import { productSeo } from "@/seo/seoData";
 import { metaViewContent } from "@/lib/metaEvents";
+import { googleViewItem } from "@/lib/googleEvents";
 
 export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -294,6 +295,7 @@ export default function ProductDetail() {
       category: product.categoryName ?? product.category,
       price: product.basePrice,
     });
+    googleViewItem({ id: product.id, name: productHead.name, price: product.basePrice });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?.id]);
 

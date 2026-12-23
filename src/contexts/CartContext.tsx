@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { apiFetch, getSessionId } from "@/config/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { metaAddComboToCart, metaAddToCart } from "@/lib/metaEvents";
+import { recordAddedToCart } from "@/lib/engagementSignals";
+import { googleAddComboToCart, googleAddToCart } from "@/lib/googleEvents";
 import { comboApi, ComboApiError } from "@/services/comboApi";
 import { rememberComboTotalSeen, sameLine, type ComboPriceResult, type LineInput } from "@/lib/combos";
 
@@ -226,16 +228,32 @@ function parseBackendCart(data: unknown): CartItem[] | null {
 /** Reports a combo that just went into the cart to Meta: its products with their pieces (packs times pack size),
  *  and the price the customer pays for the combo (the server's totalToPay; the lines' own total if that is missing). */
 function reportComboAddToCart(group: ComboGroup) {
+  recordAddedToCart();
   const total = group.result?.totalToPay;
+  const value = Number.isFinite(total)
+    ? Number(total)
+    : group.lines.reduce((n, l) => n + l.lineTotal, 0);
   metaAddComboToCart({
     name: group.name,
     lines: group.lines.map((l) => ({
       productId: l.productId,
       quantity: l.quantity * (l.packQuantity || 1),
     })),
-    value: Number.isFinite(total)
-      ? Number(total)
-      : group.lines.reduce((n, l) => n + l.lineTotal, 0),
+    value,
+  });
+  // Same moment for Google. Each line's price is its own cart line total spread over its pieces.
+  googleAddComboToCart({
+    name: group.name,
+    lines: group.lines.map((l) => {
+      const pieces = l.quantity * (l.packQuantity || 1);
+      return {
+        productId: l.productId,
+        name: l.productName,
+        price: pieces > 0 ? l.lineTotal / pieces : 0,
+        quantity: pieces,
+      };
+    }),
+    value,
   });
 }
 
@@ -519,7 +537,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
       input.totalUnits ?? (collectionQuantity != null ? input.quantity * collectionQuantity : input.quantity);
     // The one place every add-to-cart entry point passes through (product page, quick-add,
     // configurator, wishlist, re-order) — so Meta's AddToCart is reported from here only.
+    recordAddedToCart();
     metaAddToCart({
+      productId: input.productId,
+      name: input.productName,
+      units: totalUnits,
+      value: computeLineTotal(input.quantity, input.unitPrice, input.collectionQuantity),
+    });
+    googleAddToCart({
       productId: input.productId,
       name: input.productName,
       units: totalUnits,

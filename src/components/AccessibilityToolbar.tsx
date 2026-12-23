@@ -4,12 +4,40 @@ import { Accessibility, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { useAccessibility, FONT_SCALE_MIN, FONT_SCALE_MAX } from "@/contexts/AccessibilityContext";
 import { ReadingMask } from "@/components/ReadingMask";
 
+/** Sent by the phone menu's "Text size" item: opens the panel, also where the round button is hidden. */
+export const OPEN_TEXT_SIZE_EVENT = "mpk:open-text-size";
+
 export function AccessibilityToolbar() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  // Where focus was when another part of the page asked for the panel; null when the round button opened it.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const [byEvent, setByEvent] = useState(false);
+
+  /** Back to whoever opened the panel; if that is gone (a menu item) or hidden, to the menu button or the page. */
+  const restoreFocus = () => {
+    const tries = [openerRef.current, byEvent ? null : triggerRef.current,
+      Array.from(document.querySelectorAll<HTMLElement>('nav[aria-label="Primary"] button')).pop() ?? null, triggerRef.current];
+    for (const el of tries) {
+      if (!el?.isConnected) continue;
+      el.focus();
+      if (document.activeElement === el) return;
+    }
+  };
+
+  useEffect(() => {
+    const onOpen = () => {
+      const now = document.activeElement;
+      openerRef.current = now instanceof HTMLElement && now !== document.body ? now : null;
+      setByEvent(true);
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_TEXT_SIZE_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TEXT_SIZE_EVENT, onOpen);
+  }, []);
 
   const {
     prefs,
@@ -46,7 +74,7 @@ export function AccessibilityToolbar() {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
-        triggerRef.current?.focus();
+        restoreFocus();
       }
     };
     document.addEventListener("mousedown", handleClick);
@@ -58,10 +86,20 @@ export function AccessibilityToolbar() {
   }, [open]);
 
   useEffect(() => {
-    if (open) closeButtonRef.current?.focus();
-  }, [open]);
+    if (!open) return;
+    closeButtonRef.current?.focus();
+    if (!byEvent) return;
+    // the menu that sent us here may take focus back as it closes: take it again once
+    const t = window.setTimeout(() => {
+      if (panelRef.current && !panelRef.current.contains(document.activeElement)) closeButtonRef.current?.focus();
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [open, byEvent]);
 
   if (pathname.startsWith("/admin") || pathname.startsWith("/combos-test")) return null;
+
+  // On phones the round button would cover the home page and combo pages: it is hidden there (Text size is in the menu).
+  const hideButtonOnPhones = pathname === "/" || pathname.startsWith("/combos/");
 
   // Sized generously on purpose — this panel is itself an accessibility
   // control, so its own text and touch targets shouldn't require the
@@ -82,15 +120,15 @@ export function AccessibilityToolbar() {
        *  stack above WhatsAppFloat, which already occupies bottom-left there — both bottom-left
        *  FABs would otherwise overlap; mobile has no such conflict since WhatsAppFloat hides
        *  below md:. */}
-      <div data-a11y-fab className={`fixed ${pathname.startsWith("/combos/") ? "bottom-40" : "bottom-20"} left-4 z-50 transition-opacity duration-200 motion-reduce:transition-none md:bottom-28 md:left-6`}>
+      <div data-a11y-fab className={`fixed bottom-20 left-4 z-50 transition-opacity duration-200 motion-reduce:transition-none md:bottom-28 md:left-6`}>
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { openerRef.current = null; setByEvent(false); setOpen((v) => !v); }}
         aria-label="Accessibility options"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-full bg-primary text-[9px] font-semibold leading-none text-primary-foreground shadow-lg shadow-black/20 transition-transform hover:scale-105 md:h-16 md:w-16 md:text-[10px]"
+        className={`${hideButtonOnPhones ? "max-md:hidden " : ""}flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-full bg-primary text-[9px] font-semibold leading-none text-primary-foreground shadow-lg shadow-black/20 transition-transform hover:scale-105 md:h-16 md:w-16 md:text-[10px]`}
       >
         <Accessibility className="h-5 w-5 md:h-6 md:w-6" />
         Text size
@@ -102,7 +140,7 @@ export function AccessibilityToolbar() {
           role="dialog"
           aria-modal="false"
           aria-label="Accessibility settings"
-          className="absolute bottom-full left-0 mb-3 max-h-[80vh] w-80 overflow-y-auto rounded-2xl border border-border bg-background p-5 shadow-xl sm:w-96"
+          className="absolute bottom-full left-0 mb-3 max-h-[80vh] w-80 overflow-y-auto rounded-2xl border border-border bg-background p-5 shadow-xl sm:w-96 max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(var(--bottom-nav-height,0px)+12px)] max-md:mb-0 max-md:w-auto max-md:max-h-[calc(100dvh-var(--bottom-nav-height,0px)-24px)]"
         >
           <div className="flex items-center justify-between">
             <p className="font-display text-lg font-bold text-foreground">Accessibility</p>
@@ -111,10 +149,10 @@ export function AccessibilityToolbar() {
               type="button"
               onClick={() => {
                 setOpen(false);
-                triggerRef.current?.focus();
+                restoreFocus();
               }}
               aria-label="Close accessibility settings"
-              className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+              className="inline-flex h-11 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
               <X className="h-5 w-5" />
               Close

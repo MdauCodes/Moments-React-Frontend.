@@ -11,6 +11,7 @@ import {
   TIKTOK_URL,
   FACEBOOK_URL,
 } from "@/data/products";
+import { GOOGLE_DIRECTIONS_URL } from "@/lib/businessLinks";
 import { findShopPage, shopPath } from "@/seo/landingPages";
 import { TikTokIcon } from "@/components/icons/TikTokIcon";
 import logoUrl from "@/assets/moments_logo_without_background.png";
@@ -207,7 +208,17 @@ export function SiteFooter() {
             </li>
             <li className="flex items-start gap-2">
               <MapPin className="h-4 w-4 shrink-0 mt-0.5" aria-hidden />
-              <span>{COMPANY_ADDRESS}</span>
+              <span>
+                {COMPANY_ADDRESS}{" "}
+                <a
+                  href={GOOGLE_DIRECTIONS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="whitespace-nowrap font-semibold underline hover:text-accent"
+                >
+                  Get directions
+                </a>
+              </span>
             </li>
           </ul>
           <div className="mt-5 flex items-center gap-2">

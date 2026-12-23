@@ -13,7 +13,7 @@ import { trackPageView } from "@/services/pageJourneyTracker";
 export function PageViewTracker() {
   const { pathname } = useLocation();
   useEffect(() => {
-    if (pathname.startsWith("/admin")) return;
+    if (pathname.startsWith("/admin") || pathname.startsWith("/confirm")) return;
     trackPageView(pathname);
   }, [pathname]);
   return null;

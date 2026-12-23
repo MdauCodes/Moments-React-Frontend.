@@ -31,6 +31,7 @@ import {
   type ReplyVia,
 } from "@/lib/enquiryMessage";
 import { PRIVACY_POLICY_VERSION } from "@/lib/policyVersion";
+import { googleConversion } from "@/lib/googleConversions";
 import { metaLead } from "@/lib/metaEvents";
 import { WEBSITE_CHAT_ENABLED } from "@/lib/siteFeatures";
 import { api } from "@/services/api";
@@ -64,7 +65,7 @@ const HEARD_FROM = [
 
 function ContactPage() {
   const { persona } = usePersona();
-  const { items, clearCart } = useCart();
+  const { items } = useCart();
   const isCorp = persona === "corporate";
 
   const location = useLocation();
@@ -220,7 +221,8 @@ function ContactPage() {
       });
       setFormState("success");
       metaLead("contact");
-      clearCart();
+      googleConversion("enquiry");
+      // The cart stays: a customer who asks a question must still be able to buy what they chose.
     } catch (err) {
       console.error("Enquiry submission failed:", err);
       setErrorText(submitErrorMessage(err));

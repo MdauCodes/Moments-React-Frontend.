@@ -48,6 +48,7 @@ import { QuickAddProductStrip } from "@/components/QuickAddProductStrip";
 import { buildReceiptPdfBlob } from "@/lib/pdf";
 import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
+import { googleBeginCheckout } from "@/lib/googleEvents";
 import { getDeliveryPartner } from "@/data/deliveryPartners";
 import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
 import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
@@ -1114,10 +1115,18 @@ function CheckoutModal() {
   useEffect(() => {
     if (initiatedCheckoutRef.current || !cartChecked || (items.length === 0 && combos.length === 0)) return;
     initiatedCheckoutRef.current = true;
-    metaInitiateCheckout(
-      [...items, ...combos.flatMap(g => g.lines)].map(i => ({
-        productId: i.productId, quantity: i.totalUnits ?? i.quantity * (i.packQuantity ?? i.collectionQuantity ?? 1),
-      })),
+    // A cart can hold only combos, so their products count too.
+    const lines = [
+      ...items.map((i) => ({ productId: i.productId, name: i.productName, total: i.lineTotal, quantity: i.totalUnits ?? i.quantity })),
+      ...combos.flatMap((c) =>
+        c.lines.map((l) => ({
+          productId: l.productId, name: l.productName, total: l.lineTotal, quantity: l.quantity * (l.packQuantity || 1),
+        })),
+      ),
+    ];
+    metaInitiateCheckout(lines.map(({ productId, quantity }) => ({ productId, quantity })), cartTotal);
+    googleBeginCheckout(
+      lines.map((l) => ({ productId: l.productId, name: l.name, price: l.quantity > 0 ? l.total / l.quantity : 0, quantity: l.quantity })),
       cartTotal,
     );
   }, [items, combos, cartTotal, cartChecked]);

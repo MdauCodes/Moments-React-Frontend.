@@ -139,27 +139,27 @@ export function ComboProductsTable({ slug, rows, disabled, onQuantity, onSwap, o
                 {r.lineTotal != null && <p className="text-sm font-semibold tabular-nums" data-testid="row-total">{ksh(r.lineTotal)}</p>}
                 {saving && <p className="text-xs font-semibold text-[#9b3a22]" data-testid="row-saving">{saving}</p>}
               </div>
-              <div className="col-span-2 col-start-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="col-span-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1" role="group" aria-label={`Amount of ${r.name}`}>
                   <button type="button" onClick={() => onQuantity(i, r.quantity - 1)} disabled={!canLess} aria-label={`One fewer ${r.name}`}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d6cbb3] disabled:opacity-35"><Minus className="h-4 w-4" /></button>
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d6cbb3] disabled:opacity-35"><Minus className="h-4 w-4" /></button>
                   <input
                     type="number" inputMode="numeric" min={r.lowest} aria-label={`How many ${r.name}`} data-testid="qty"
                     value={typed[r.key] ?? String(r.quantity)} disabled={disabled}
                     onChange={(e) => setTyped((t) => ({ ...t, [r.key]: e.target.value }))}
                     onBlur={() => commitTyped(i, r)}
                     onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                    className="h-9 w-16 rounded-lg border border-[#d6cbb3] bg-white text-center text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                    className="h-11 w-14 rounded-lg border border-[#d6cbb3] bg-white text-center text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   <button type="button" onClick={() => onQuantity(i, r.quantity + 1)} disabled={!canMore} aria-label={`One more ${r.name}`}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d6cbb3] disabled:opacity-35"><Plus className="h-4 w-4" /></button>
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#d6cbb3] disabled:opacity-35"><Plus className="h-4 w-4" /></button>
                   {onRemove && (
                     <button type="button" onClick={() => onRemove(i)} disabled={disabled} aria-label={`Remove ${r.name}`}
-                      className="ml-1 rounded-full p-2 text-muted-foreground hover:bg-black/5"><X className="h-4 w-4" /></button>
+                      className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-black/5"><X className="h-4 w-4" /></button>
                   )}
                 </div>
                 <button type="button" onClick={() => void openSwap(i)} disabled={disabled || loadingKey === r.key} data-testid="swap-this"
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold disabled:opacity-50 ${r.warn ? "border-amber-500 bg-amber-100 text-amber-900" : "border-[#174d33]/40 text-[#174d33] hover:bg-[#e8f1ea]"}`}>
+                  className={`inline-flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold disabled:opacity-50 ${r.warn ? "border-amber-500 bg-amber-100 text-amber-900" : "border-[#174d33]/40 text-[#174d33] hover:bg-[#e8f1ea]"}`}>
                   <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />{loadingKey === r.key ? "Looking…" : "Swap this"}
                 </button>
               </div>
