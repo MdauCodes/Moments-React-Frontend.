@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { InlineProgress } from "@/components/InlineProgress";
@@ -10,8 +10,8 @@ const inputCls =
 /**
  * Right of access / portability + right to erasure (ODPC / Data Protection Act, 2019). Both
  * requests are queued for admin review — see ChangeRequestService/AccountDeletionService on the
- * backend. Deletion additionally requires an OTP before it's even queued, since it's the one
- * irreversible-once-approved action here. Self-contained styling (not dependent on either
+ * backend. "Deletion" closes the account: the details are kept (see the privacy policy) and staff
+ * can open it again. It still needs an OTP before it is queued. Self-contained styling (not dependent on either
  * dashboard's own card wrapper) so it's shared between the Individual Shopper profile page and
  * the Business Account dashboard rather than forked per page.
  */
@@ -19,6 +19,36 @@ export function PrivacyDataSection() {
   const [exporting, setExporting] = useState(false);
   const [deleteStage, setDeleteStage] = useState<"idle" | "otp-sent" | "pending" | "requesting" | "confirming">("idle");
   const [otp, setOtp] = useState("");
+  const [closesOn, setClosesOn] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  // A request made earlier must still show here, with the way to cancel it that the email promises.
+  useEffect(() => {
+    let left = false;
+    accountPrivacyStore.getDeletionStatus()
+      .then((s) => {
+        if (left || (!s.pending && !s.awaitingAdminApproval)) return;
+        setClosesOn(s.scheduledDeletionAt);
+        setDeleteStage("pending");
+      })
+      .catch(() => { /* the button below still works; the server refuses a second request */ });
+    return () => { left = true; };
+  }, []);
+
+  async function cancelDeletion() {
+    setCancelling(true);
+    try {
+      const { message } = await accountPrivacyStore.cancelDeletion();
+      toast.success(message);
+      setClosesOn(null);
+      setOtp("");
+      setDeleteStage("idle");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to cancel the deletion.");
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function requestExport() {
     setExporting(true);
@@ -83,7 +113,8 @@ export function PrivacyDataSection() {
         <div>
           <p className="text-sm font-medium text-destructive">Delete your account</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Permanently deletes your account and personal data after a 14-day grace period, once approved.
+            Closes your account 14 days after we approve it. Nobody can sign in to it and marketing about it stops. We
+            keep your details only as our <a href="/privacy" className="underline">privacy policy</a> explains.
           </p>
           {deleteStage === "idle" && (
             <button
@@ -118,7 +149,21 @@ export function PrivacyDataSection() {
             </form>
           )}
           {deleteStage === "pending" && (
-            <p className="mt-3 text-xs text-muted-foreground">Submitted for admin review — you'll get an email once it's approved.</p>
+            <div className="mt-3 grid justify-items-start gap-2">
+              <p className="text-xs text-muted-foreground">
+                {closesOn
+                  ? `Your account closes on ${new Date(closesOn).toLocaleDateString("en-KE", { dateStyle: "long", timeZone: "Africa/Nairobi" })}.`
+                  : "Submitted for review. You'll get an email once it's approved."}
+              </p>
+              <button
+                type="button"
+                onClick={cancelDeletion}
+                disabled={cancelling}
+                className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-xs font-semibold hover:bg-secondary disabled:opacity-60"
+              >
+                {cancelling && <InlineProgress size="sm" />} Cancel deletion
+              </button>
+            </div>
           )}
         </div>
       </div>

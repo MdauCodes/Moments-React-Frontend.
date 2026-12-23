@@ -150,6 +150,16 @@ export type ChangelogEntryRequest = { title: string; summary: string; category: 
 
 export type ChangeRequestType = "PROFILE_UPDATE" | "BUSINESS_ACCOUNT_UPDATE" | "ACCOUNT_DELETION" | "DATA_EXPORT";
 export type ChangeRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+/** A closed account: hidden from the normal lists, details kept, can be restored. */
+export interface ClosedCustomerDto {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  closedAt?: string | null;
+  askedByCustomer: boolean;
+}
+
 export type ChangeRequestDto = {
   id: string;
   type: ChangeRequestType;
@@ -719,6 +729,12 @@ export const adminResources = {
     create: (body: ChangelogEntryRequest) => adminJson<ChangelogEntryDto>("/api/v1/admin/changelog", { method: "POST", body: JSON.stringify(body) }),
     update: (id: string, body: Partial<ChangelogEntryRequest>) => adminJson<ChangelogEntryDto>(`/api/v1/admin/changelog/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
     remove: (id: string) => adminJson<void>(`/api/v1/admin/changelog/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  },
+  closedCustomers: {
+    list: async (params: Record<string, string | number | undefined>) =>
+      unwrap(await adminJson<PageResponse<ClosedCustomerDto> | ClosedCustomerDto[]>(`/api/v1/admin/customers/closed${qs(params)}`)),
+    restore: (id: string) =>
+      adminJson<unknown>(`/api/v1/admin/customers/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   },
   changeRequests: {
     list: async (params: Record<string, string | number | undefined>) =>

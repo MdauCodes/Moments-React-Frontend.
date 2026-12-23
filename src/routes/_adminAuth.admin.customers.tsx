@@ -10,6 +10,7 @@ import { downloadCsv, toCsv } from "@/lib/csv";
 import { Download } from "lucide-react";
 import type { CustomerRecord } from "@/services/commerceMock";
 import { nairobiDateStamp } from "@/lib/serverTime";
+import { ClosedAccountsPanel } from "@/components/admin/ClosedAccountsPanel";
 
 
 
@@ -57,6 +58,7 @@ function AdminCustomersPage() {
   const [segment, setSegment] = useState("ALL");
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
+  const [showClosed, setShowClosed] = useState(false);
 
   useEffect(() => { document.title = "Customers · Moments admin"; }, []);
 
@@ -94,6 +96,14 @@ function AdminCustomersPage() {
           </div>
         </div>
 
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className={`admin-btn ${showClosed ? "admin-btn-ghost" : "admin-btn-primary"}`} onClick={() => setShowClosed(false)}>Open accounts</button>
+          <button className={`admin-btn ${showClosed ? "admin-btn-primary" : "admin-btn-ghost"}`} onClick={() => setShowClosed(true)}>Closed accounts</button>
+        </div>
+
+        {showClosed ? (
+          <ClosedAccountsPanel key={reloadKey} onRestored={() => setReloadKey((k) => k + 1)} />
+        ) : (
         <div className="admin-panel">
           <div className="admin-toolbar" data-admin-toolbar>
             <div style={{ display: "flex", gap: 10, flex: 1, flexWrap: "wrap" }}>
@@ -193,6 +203,7 @@ function AdminCustomersPage() {
             </div>
           )}
         </div>
+        )}
       </div>
     </AdminLayout>
   );

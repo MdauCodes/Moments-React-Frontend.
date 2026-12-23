@@ -153,8 +153,8 @@ function AdminChangeRequestsPage() {
           <p>
             <b>What this controls:</b> every customer-initiated profile edit, business account edit, and
             account deletion request. None of these apply automatically — a customer's change sits here
-            until an Admin approves or rejects it. Approving an account deletion starts the 14-day grace
-            period; the account itself isn't purged until that lapses.
+            until an Admin approves or rejects it. Approving an account deletion starts a 14-day wait,
+            then the account is closed. Its details are kept, and an Admin can restore it from Customers, Closed accounts.
             {!isAdmin && <><br /><b>Note:</b> your role can view this queue but only an Admin can approve or reject.</>}
           </p>
         </div>
@@ -238,8 +238,8 @@ function AdminChangeRequestsPage() {
 
               {selected.type === "ACCOUNT_DELETION" ? (
                 <div style={{ fontSize: 13, color: "var(--admin-muted)" }}>
-                  No fields to review — approving starts this customer's 14-day deletion grace period.
-                  They can still cancel during that window; the account is purged automatically once it lapses.
+                  No fields to review — approving starts a 14-day wait, during which the customer can still cancel.
+                  After that the account is closed. Nothing is erased, and an Admin can restore it.
                 </div>
               ) : selected.type === "DATA_EXPORT" ? (
                 <div style={{ fontSize: 13, color: "var(--admin-muted)" }}>

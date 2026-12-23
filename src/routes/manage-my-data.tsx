@@ -66,7 +66,7 @@ function ManageMyDataPage() {
 
   const handleRequestDeletion = async () => {
     if (!sessionToken) return;
-    if (!confirm("Request deletion of all your data with us? An admin will review it, and it will be actioned within 30 days either way.")) return;
+    if (!confirm("Request deletion of your data? We review it within 30 days. Once accepted, we stop sending you review and marketing messages and keep your details only as our privacy policy explains.")) return;
     setBusy(true);
     setError(null);
     try {
@@ -175,7 +175,7 @@ function ManageMyDataPage() {
 
               {deletionRequested ? (
                 <div className="mt-6 rounded-lg bg-primary/10 p-4 text-sm text-foreground">
-                  Your deletion request has been submitted. We'll act on it within 30 days as
+                  Your deletion request has been submitted. We'll review it within 30 days, as
                   required by law.
                 </div>
               ) : (
