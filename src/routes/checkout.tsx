@@ -1065,7 +1065,7 @@ function CheckoutModal() {
           // The paid order's lines left the cart when it was placed; just show the store's cart as it is.
           void refreshCart();
           leaving = true;
-          navigate(`/order-confirmation?ref=${pending.orderRef}`, { replace: true });
+          navigate(`/order-confirmation?ref=${pending.orderRef}`, { replace: true, state: { paidTotal: pending.total } });
           return;
         }
         // Back on the payment screen for the same order, with the same checkout key and the store's own total.
@@ -1621,7 +1621,7 @@ function CheckoutModal() {
           }
         }
         setTimeout(() => {
-          navigate(`/order-confirmation?ref=${ref}`);
+          navigate(`/order-confirmation?ref=${ref}`, { state: { paidTotal: placedOrderTotal.current } });
         }, 1200);
         return true;
       }

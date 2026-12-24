@@ -1,5 +1,5 @@
 import { awayNow, awayWithinADay } from "@/lib/holidayClosure";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { GoogleReviewPrompt } from "@/components/GoogleReviewPrompt";
 import { RateAndReviewCard } from "@/components/RateAndReviewCard";
 
@@ -55,6 +55,11 @@ function OrderConfirmationPage() {
       cancelled = true;
     };
   }, [ref]);
+
+  // The store leaves out items and amounts until the customer proves the order is theirs. Never print those
+  // gaps as KES 0: show the amount checkout just took, if we came from there, and no made-up receipt.
+  const amountsHidden = !!order && !(order.total > 0) && order.items.length === 0;
+  const paidTotal = Number((useLocation().state as { paidTotal?: number | null } | null)?.paidTotal ?? 0);
 
   const receipt = order?.paymentReference ?? order?.receiptNumber;
   const comboNames = [...new Map((order?.items ?? []).filter(it => it.comboName)
@@ -120,9 +125,9 @@ function OrderConfirmationPage() {
             <dl className="mx-auto mt-8 max-w-sm space-y-2 rounded-2xl border border-border bg-background p-5 text-left text-sm">
               <Row label="Order reference" value={ref ?? ""} mono />
               {receipt && <Row label="M-Pesa receipt" value={receipt} mono />}
-              <Row label="Goods after savings" value={fmt(order.total - (order.shippingFee ?? 0))} />
+              {!amountsHidden && <Row label="Goods after savings" value={fmt(order.total - (order.shippingFee ?? 0))} />}
               {order.shippingFee > 0 && <Row label="Delivery paid" value={fmt(order.shippingFee)} />}
-              <Row label="Total paid" value={fmt(order.total)} />
+              {(!amountsHidden || paidTotal > 0) && <Row label="Total paid" value={fmt(amountsHidden ? paidTotal : order.total)} />}
               {otherDiscount > 0 && <Row label={order.promoCode ? "Promo saving" : "Reward saving"} value={fmt(otherDiscount)} />}
               {comboNames.length > 0 && <Row label={comboNames.length > 1 ? "Combos" : "Combo"} value={comboNames.join(", ")} />}
               {(order.comboSaving ?? 0) > 0 && <Row label="Combo saving" value={`-${fmt(order.comboSaving ?? 0)}`} />}
@@ -187,7 +192,7 @@ function OrderConfirmationPage() {
             >
               Track your order
             </Link>
-            {order && (
+            {order && !amountsHidden && (
               <button
                 type="button"
                 onClick={() => downloadReceiptPdf({
