@@ -74,7 +74,7 @@ export function MustReloadPrompt() {
         className="w-full rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-md sm:rounded-2xl"
       >
         <div className="flex items-center gap-3">
-          <img src="/favicon.png" alt="Moments Packaging" className="h-10 w-10 rounded-lg" />
+          <img src="/favicon.png?v=2" alt="Moments Packaging" className="h-10 w-10 rounded-lg" />
           <h2 id="must-reload-title" className="text-[18px] font-bold">
             {s.waiting
               ? "Getting the new version…"
