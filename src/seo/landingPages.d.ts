@@ -33,5 +33,9 @@ export declare function shopPageIncludes(
   page: ShopPage,
   product: { name?: string | null },
 ): boolean;
+export declare function compareShopPageProducts(
+  a: { name: string; stockStatus?: string | null },
+  b: { name: string; stockStatus?: string | null },
+): number;
 export declare function shopPagesForProduct(product: { name?: string | null }): ShopPage[];
 export declare function landingFaqs(page: ShopPage, fromPrice: string | null): FaqItem[];

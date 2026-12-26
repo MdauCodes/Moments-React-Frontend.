@@ -14,7 +14,7 @@
 // request). Prices are never written here — they're computed from the live catalogue at build time
 // and in the browser. Only list a kind of product here once the catalogue actually stocks it.
 
-import { BUSINESS } from "./seoData.js";
+import { BUSINESS, displayProductName } from "./seoData.js";
 
 /**
  * `include`/`exclude` are the final word for BOTH the prerender and the browser: a product belongs
@@ -474,6 +474,17 @@ export function findIndustryPage(slug) {
 export function shopPageIncludes(page, product) {
   const name = String(product?.name ?? "");
   return page.include.test(name) && !(page.exclude && page.exclude.test(name));
+}
+
+/**
+ * The order products appear in on a shop page: what can be bought now first, sold out last, by name
+ * within each group. Shared, so the prerender and the browser page list them the same way.
+ */
+export function compareShopPageProducts(a, b) {
+  const soldOut = (p) => (p?.stockStatus === "OUT_OF_STOCK" ? 1 : 0);
+  return (
+    soldOut(a) - soldOut(b) || displayProductName(a.name).localeCompare(displayProductName(b.name))
+  );
 }
 
 /** Shop pages a product belongs to — used to link each product page back up to its hubs. */

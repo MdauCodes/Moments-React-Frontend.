@@ -8,6 +8,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { useEnquiry } from "@/contexts/EnquiryContext";
 import { useSeo } from "@/hooks/useSeo";
 import { BUSINESS, SITE_ORIGIN, formatKes, productPath } from "@/seo/seoData";
 import { INDUSTRY_PAGES, findShopPage, industryPath, shopPath } from "@/seo/landingPages";
@@ -139,7 +140,7 @@ export default function GuidePage({ slug }: { slug: string }) {
       </section>
 
       <div className="mx-auto max-w-4xl space-y-10 px-5 py-8 sm:py-12 lg:px-8">
-        {page.kind === "suppliers" && <HubTable data={data} />}
+        {page.kind === "suppliers" && <HubList data={data} />}
         {page.kind === "eco" && <EcoGroups data={data} />}
 
         {page.sections.map((s) => (
@@ -165,12 +166,12 @@ export default function GuidePage({ slug }: { slug: string }) {
             <h2 className="font-display text-2xl font-medium text-foreground">
               {page.table.caption}
             </h2>
-            <div className="mt-3 overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-left text-sm">
+            <div className="mt-3 overflow-hidden rounded-xl border border-border">
+              <table className="w-full table-fixed break-words text-left text-[13px] sm:text-sm">
                 <thead className="bg-secondary text-foreground">
                   <tr>
                     {page.table.head.map((h) => (
-                      <th key={h} className="px-3 py-2 font-medium">
+                      <th key={h} className="px-2 py-2 font-medium sm:px-3">
                         {h}
                       </th>
                     ))}
@@ -182,7 +183,11 @@ export default function GuidePage({ slug }: { slug: string }) {
                       {r.map((c, i) => (
                         <td
                           key={i}
-                          className={i === 0 ? "px-3 py-2 font-medium text-foreground" : "px-3 py-2 text-muted-foreground"}
+                          className={
+                            i === 0
+                              ? "px-2 py-2 font-medium text-foreground sm:px-3"
+                              : "px-2 py-2 text-muted-foreground sm:px-3"
+                          }
                         >
                           {c}
                         </td>
@@ -207,7 +212,10 @@ export default function GuidePage({ slug }: { slug: string }) {
           </Accordion>
         </section>
 
-        {(shopLinks.length > 0 || guideLinks.length > 0 || page.links.industries || page.links.extra) && (
+        {(shopLinks.length > 0 ||
+          guideLinks.length > 0 ||
+          page.links.industries ||
+          page.links.extra) && (
           <section>
             <h2 className="font-display text-xl font-medium text-foreground">Related</h2>
             <ul className="mt-3 flex flex-wrap gap-2">
@@ -221,7 +229,9 @@ export default function GuidePage({ slug }: { slug: string }) {
               {guideLinks.map((g) => (
                 <Chip key={g.slug} to={g.path} label={g.h1} />
               ))}
-              {page.links.extra?.map(([to, label]) => <Chip key={to} to={to} label={label} />)}
+              {page.links.extra?.map(([to, label]) => (
+                <Chip key={to} to={to} label={label} />
+              ))}
             </ul>
           </section>
         )}
@@ -243,42 +253,62 @@ function Chip({ to, label }: { to: string; label: string }) {
   );
 }
 
-/** What we stock: one row per /shop/ hub, with live count and from-price. */
-function HubTable({ data }: { data: GuideData | null }) {
+/** What we stock: one card per /shop/ hub, with live count, from-price, and Shop and Enquire buttons. */
+function HubList({ data }: { data: GuideData | null }) {
+  const { openEnquiry } = useEnquiry();
   return (
     <section>
       <h2 className="font-display text-2xl font-medium text-foreground">What we stock</h2>
       {data ? (
-        <div className="mt-3 overflow-hidden rounded-xl border border-border">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-secondary text-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">Packaging</th>
-                <th className="px-3 py-2 text-right font-medium">Products</th>
-                <th className="px-3 py-2 text-right font-medium">From</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.hubs.map((h) => (
-                <tr key={h.slug} className="border-t border-border">
-                  <td className="px-3 py-2">
-                    <Link to={shopPath(h.slug)} className="text-foreground underline-offset-2 hover:text-accent hover:underline">
-                      {h.name}
-                    </Link>
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{h.count}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                    {h.from ?? "-"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          {data.hubs.map((h) => (
+            <li key={h.slug} className="flex flex-col rounded-xl border border-border bg-card p-4">
+              <Link
+                to={shopPath(h.slug)}
+                className="font-medium leading-snug text-foreground underline-offset-2 hover:text-accent hover:underline"
+              >
+                {h.name}
+              </Link>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {h.count} {h.count === 1 ? "product" : "products"}
+                {h.from ? `, from ${h.from}` : ""}
+              </p>
+              <div className="mt-auto flex gap-2 pt-3">
+                <Link
+                  to={shopPath(h.slug)}
+                  aria-label={`Shop now: ${h.name}`}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  Shop now
+                </Link>
+                <button
+                  type="button"
+                  aria-label={`Enquire: ${h.name}`}
+                  onClick={() =>
+                    openEnquiry({
+                      topic: "product",
+                      message: `Hi, I would like to ask about this category: ${h.name}. `,
+                    })
+                  }
+                  className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-border px-4 text-sm font-medium text-foreground hover:border-accent hover:text-accent"
+                >
+                  Enquire
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-2">
           {/* No data file (dev server, or the fetch failed): the hub links still work. */}
-          {(["takeaway-food-containers", "disposable-cups-and-lids", "khaki-and-paper-bags", "cake-boxes-and-dessert-packaging"] as const)
+          {(
+            [
+              "takeaway-food-containers",
+              "disposable-cups-and-lids",
+              "khaki-and-paper-bags",
+              "cake-boxes-and-dessert-packaging",
+            ] as const
+          )
             .map(findShopPage)
             .filter((s): s is NonNullable<typeof s> => !!s)
             .map((s) => (
@@ -301,7 +331,7 @@ function EcoGroups({ data }: { data: GuideData | null }) {
           <section key={g.key}>
             <h2 className="font-display text-2xl font-medium text-foreground">{g.heading}</h2>
             <p className="mt-2 text-muted-foreground">{g.blurb}</p>
-            <ProductRow products={products} />
+            <ProductGrid products={products} />
           </section>
         );
       })}
@@ -309,35 +339,55 @@ function EcoGroups({ data }: { data: GuideData | null }) {
   );
 }
 
-/** Compact cards: two across on a phone, scrolling sideways when a group is long. */
-function ProductRow({ products }: { products: GuideProductCard[] }) {
+const FIRST_SHOWN = 8;
+
+/** Compact cards that wrap down the page, never sideways. Long groups open with a button. */
+function ProductGrid({ products }: { products: GuideProductCard[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? products : products.slice(0, FIRST_SHOWN);
   return (
-    <ul className="mt-3 grid auto-cols-[46%] grid-flow-col gap-3 overflow-x-auto pb-2 sm:auto-cols-[30%] lg:auto-cols-[23%]">
-      {products.map((p) => (
-        <li key={p.slug}>
-          <Link
-            to={productPath(p.slug)}
-            className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card hover:border-accent/40"
-          >
-            <div className="aspect-[4/3] overflow-hidden bg-secondary">
-              {p.image ? (
-                <img src={p.image} alt={p.name} loading="lazy" className="h-full w-full object-cover" />
-              ) : null}
-            </div>
-            <div className="flex flex-1 flex-col gap-0.5 p-2.5">
-              <span className="text-sm leading-snug text-foreground">{p.name}</span>
-              {p.basePrice != null && (
-                <span className="mt-auto text-xs text-muted-foreground">
-                  {formatKes(p.basePrice)} per {p.unit}
-                </span>
-              )}
-              {p.stockStatus === "OUT_OF_STOCK" && (
-                <span className="text-xs text-muted-foreground">Out of stock</span>
-              )}
-            </div>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {shown.map((p) => (
+          <li key={p.slug}>
+            <Link
+              to={productPath(p.slug)}
+              className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card hover:border-accent/40"
+            >
+              <div className="aspect-[4/3] overflow-hidden bg-secondary">
+                {p.image ? (
+                  <img
+                    src={p.image}
+                    alt={p.name}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                ) : null}
+              </div>
+              <div className="flex flex-1 flex-col gap-0.5 p-2.5">
+                <span className="text-sm leading-snug text-foreground">{p.name}</span>
+                {p.basePrice != null && (
+                  <span className="mt-auto text-xs text-muted-foreground">
+                    {formatKes(p.basePrice)} per {p.unit}
+                  </span>
+                )}
+                {p.stockStatus === "OUT_OF_STOCK" && (
+                  <span className="text-xs text-muted-foreground">Out of stock</span>
+                )}
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {shown.length < products.length && (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="mt-4 inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium hover:border-accent hover:text-accent"
+        >
+          Show all {products.length} products
+        </button>
+      )}
+    </>
   );
 }

@@ -19,7 +19,7 @@
 // Render serves the prebuilt <path>/index.html for the slash form without a dashboard rule.
 
 import { BUSINESS, displayProductName, formatKes, priceUnitLabel } from "./seoData.js";
-import { SHOP_PAGES, shopPageIncludes } from "./landingPages.js";
+import { SHOP_PAGES, compareShopPageProducts, shopPageIncludes } from "./landingPages.js";
 
 /** Sitemap lastmod for the guide pages: change it when their copy changes (prices are live). */
 export const GUIDE_UPDATED = "2026-10-17";
@@ -321,10 +321,6 @@ function card(p) {
   };
 }
 
-function byName(a, b) {
-  return displayProductName(a.name).localeCompare(displayProductName(b.name));
-}
-
 /**
  * Everything the guide pages show from the catalogue, computed once at build time: a row per
  * /shop/ hub that has products (count and from-price) and the eco groups' product lists.
@@ -340,7 +336,7 @@ export function buildGuideData(products) {
     const list = products
       .filter((p) => !taken.has(p.slug))
       .filter((p) => g.include.test(String(p.name ?? "")) && !(g.exclude && g.exclude.test(String(p.name ?? ""))))
-      .sort(byName);
+      .sort(compareShopPageProducts);
     list.forEach((p) => taken.add(p.slug));
     return { key: g.key, products: list.map(card) };
   });

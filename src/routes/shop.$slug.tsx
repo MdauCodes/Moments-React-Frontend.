@@ -17,7 +17,13 @@ import {
   priceUnitLabel,
   productPath,
 } from "@/seo/seoData";
-import { findShopPage, landingFaqs, shopPageIncludes, shopPath } from "@/seo/landingPages";
+import {
+  compareShopPageProducts,
+  findShopPage,
+  landingFaqs,
+  shopPageIncludes,
+  shopPath,
+} from "@/seo/landingPages";
 
 /**
  * A buyer-intent landing page — /shop/takeaway-food-containers/ and friends (src/seo/landingPages.js).
@@ -47,11 +53,7 @@ export default function ShopLandingPage() {
       if (cancelled) return;
       const seen = new Map<string, Product>();
       for (const p of lists.flat()) if (p.slug && shopPageIncludes(page, p)) seen.set(p.slug, p);
-      setProducts(
-        [...seen.values()].sort((a, b) =>
-          displayProductName(a.name).localeCompare(displayProductName(b.name)),
-        ),
-      );
+      setProducts([...seen.values()].sort(compareShopPageProducts));
     });
     return () => {
       cancelled = true;

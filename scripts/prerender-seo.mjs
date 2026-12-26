@@ -46,6 +46,7 @@ import {
   industryPath,
   findShopPage,
   shopPageIncludes,
+  compareShopPageProducts,
   shopPagesForProduct,
   landingFaqs,
 } from "../src/seo/landingPages.js";
@@ -487,10 +488,10 @@ function guidePage(page, data) {
   ];
   let live = "";
   if (page.kind === "suppliers" && data.hubs.length) {
-    live = `<section><h2>What we stock</h2><table><thead><tr><th>Packaging</th><th>Products</th><th>From</th></tr></thead><tbody>${data.hubs
+    live = `<section><h2>What we stock</h2><table><thead><tr><th>Packaging</th><th>Products</th><th>From</th><th>Buy or ask</th></tr></thead><tbody>${data.hubs
       .map(
         (h) =>
-          `<tr><td><a href="${shopPath(h.slug)}">${esc(h.name)}</a></td><td>${h.count}</td><td>${esc(h.from ?? "-")}</td></tr>`,
+          `<tr><td><a href="${shopPath(h.slug)}">${esc(h.name)}</a></td><td>${h.count}</td><td>${esc(h.from ?? "-")}</td><td><a href="${shopPath(h.slug)}">Shop now</a> or <a href="/contact">Enquire</a></td></tr>`,
       )
       .join("")}</tbody></table></section>`;
   }
@@ -738,7 +739,7 @@ async function main() {
   for (const page of SHOP_PAGES) {
     const list = products
       .filter((p) => shopPageIncludes(page, p))
-      .sort((a, b) => displayProductName(a.name).localeCompare(displayProductName(b.name)));
+      .sort(compareShopPageProducts);
     hubCounts.set(page.slug, list.length);
     // Skipped when nothing matches (or the catalogue fetch failed) — an empty hub is a thin page.
     if (list.length) pages.push(shopLandingPage(page, list));
