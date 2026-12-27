@@ -12,7 +12,23 @@
 // ----------------------------------------------------------------------------
 import type { OrderStatus } from "@/services/commerceMock";
 
-export type FulfillmentTypeV2 = "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY";
+export type FulfillmentTypeV2 = "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY" | "CHUI_LOCKER";
+
+export type ChuiLockerOrderStatusV2 =
+  | "PENDING_PAYMENT"
+  | "PAID"
+  | "PAYMENT_VERIFIED"
+  | "IN_PRODUCTION"
+  | "READY_TO_BOOK"
+  | "BOOKED"
+  | "ON_THE_WAY"
+  | "IN_LOCKER"
+  | "COMING_BACK"
+  | "RETURNED"
+  | "PARCEL_PROBLEM"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "REFUNDED";
 
 export type TumaBodaOrderStatusV2 =
   | "PENDING_PAYMENT"
@@ -101,6 +117,23 @@ const PICKUP_META: Record<PickupOrderStatusV2, StatusMeta> = {
   REFUNDED: { label: "Refunded", bg: "rgba(244, 63, 94, 0.15)", fg: "#be123c", legacyEquivalent: "REFUNDED", hint: "Refunded." },
 };
 
+const CHUI_META: Record<ChuiLockerOrderStatusV2, StatusMeta> = {
+  PENDING_PAYMENT: PICKUP_META.PENDING_PAYMENT,
+  PAID: PICKUP_META.PAID,
+  PAYMENT_VERIFIED: PICKUP_META.PAYMENT_VERIFIED,
+  IN_PRODUCTION: { ...PICKUP_META.IN_PRODUCTION, hint: "Being prepared. Mark packed once it is ready." },
+  READY_TO_BOOK: { label: "Ready to book", bg: "rgba(99, 102, 241, 0.15)", fg: "#4338ca", legacyEquivalent: "READY_FOR_DISPATCH", hint: "Packed. Book the parcel on the locker panel." },
+  BOOKED: { label: "Parcel booked", bg: "rgba(99, 102, 241, 0.15)", fg: "#4338ca", legacyEquivalent: "READY_FOR_DISPATCH", hint: "Booked with Chui. Print the label and hand the parcel over." },
+  ON_THE_WAY: { label: "On the way to the locker", bg: "rgba(168, 85, 247, 0.15)", fg: "#7e22ce", legacyEquivalent: "DISPATCHED", hint: "Chui has the parcel. No action needed." },
+  IN_LOCKER: { label: "In the locker", bg: "rgba(168, 85, 247, 0.15)", fg: "#7e22ce", legacyEquivalent: "DISPATCHED", hint: "Waiting for the customer to collect it." },
+  COMING_BACK: { label: "Not collected, coming back", bg: "rgba(239, 68, 68, 0.15)", fg: "#b91c1c", legacyEquivalent: "DISPATCHED", hint: "Call the customer to agree the next step." },
+  RETURNED: { label: "Back with us", bg: "rgba(239, 68, 68, 0.15)", fg: "#b91c1c", legacyEquivalent: "DISPATCHED", hint: "Call the customer, then book again or send another way." },
+  PARCEL_PROBLEM: { label: "Parcel lost or damaged", bg: "rgba(239, 68, 68, 0.15)", fg: "#b91c1c", legacyEquivalent: "DISPATCHED", hint: "Call the customer and take it up with Chui." },
+  COMPLETED: { ...PICKUP_META.COMPLETED, label: "Collected", hint: "Collected from the locker. Nothing more to do." },
+  CANCELLED: PICKUP_META.CANCELLED,
+  REFUNDED: PICKUP_META.REFUNDED,
+};
+
 function metaFor(fulfillmentType: string | null | undefined, statusV2: string | null | undefined): StatusMeta | null {
   if (!statusV2) return null;
   switch (fulfillmentType) {
@@ -110,6 +143,8 @@ function metaFor(fulfillmentType: string | null | undefined, statusV2: string | 
       return MANUAL_META[statusV2 as ManualDeliveryOrderStatusV2] ?? null;
     case "PICKUP":
       return PICKUP_META[statusV2 as PickupOrderStatusV2] ?? null;
+    case "CHUI_LOCKER":
+      return CHUI_META[statusV2 as ChuiLockerOrderStatusV2] ?? null;
     default:
       return null;
   }
@@ -124,6 +159,20 @@ export function resolveStatusDisplay(
 ): { label: string; bg: string; fg: string; hint: string } | null {
   const meta = metaFor(fulfillmentType, statusV2);
   return meta ? { label: meta.label, bg: meta.bg, fg: meta.fg, hint: meta.hint } : null;
+}
+
+/** The status words a customer reads. "Ready to book" is a job for staff, so the customer reads "Packed". */
+export function customerStatusLabel(
+  fulfillmentType: string | null | undefined,
+  statusV2: string | null | undefined,
+): string | null {
+  if (fulfillmentType === "CHUI_LOCKER" && statusV2 === "READY_TO_BOOK") return "Packed";
+  return resolveStatusDisplay(fulfillmentType, statusV2)?.label ?? null;
+}
+
+/** Readable delivery type, e.g. for receipts. */
+export function fulfillmentWords(fulfillmentType: string): string {
+  return fulfillmentType === "CHUI_LOCKER" ? "Parcel locker" : fulfillmentType.replace(/_/g, " ");
 }
 
 /** Mode-aware "next action" — replaces commerceUi.tsx's fulfillment-agnostic getNextAction.
@@ -194,7 +243,27 @@ export function getNextActionV2(
     }
   }
 
+  if (fulfillmentType === "CHUI_LOCKER") {
+    switch (current) {
+      case "PAID":
+        return { nextLegacyStatus: "PAYMENT_VERIFIED", label: "Mark payment verified" };
+      case "PAYMENT_VERIFIED":
+        return { nextLegacyStatus: "IN_PRODUCTION", label: "Start production" };
+      case "IN_PRODUCTION":
+        return { nextLegacyStatus: "READY_FOR_DISPATCH", label: "Mark packed" };
+      // From "Ready to book" on, only the locker panel and Chui move the order.
+      default:
+        return null;
+    }
+  }
+
   return null;
+}
+
+/** The manual status list: the server always refuses "dispatched" and "delivered" for a locker order. */
+export function canSetByHand(order: { fulfillmentType?: string; status: string }, value: string): boolean {
+  if (order.fulfillmentType !== "CHUI_LOCKER" || value === order.status) return true;
+  return value !== "DISPATCHED" && value !== "DELIVERED";
 }
 
 /** Whether this fulfillment mode's completion is customer self-confirmed (TumaBoda/Manual,

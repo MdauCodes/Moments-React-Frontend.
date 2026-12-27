@@ -11,7 +11,8 @@ import { CancelOrderForm } from "@/components/CancelOrderForm";
 import { RefundRequestCard } from "@/components/RefundRequestCard";
 import { OrderReviewForm } from "@/components/OrderReviewForm";
 import { orderStore, type CustomerOrder } from "@/services/orderStore";
-import { resolveStatusDisplay } from "@/lib/orderStatusV2";
+import { customerStatusLabel } from "@/lib/orderStatusV2";
+import { LockerNote } from "@/components/orders/LockerNote";
 import { refundStore, refundEligibility, cancelOption, type RefundRequest } from "@/services/refundStore";
 import { orderReviewStore, type OrderReview } from "@/services/orderReviewStore";
 import { useCart } from "@/contexts/CartContext";
@@ -158,7 +159,7 @@ function OrderDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${statusTone(order.status)}`}>
               <StatusIcon className="h-3.5 w-3.5" />{" "}
-              {resolveStatusDisplay(order.fulfillmentType, order.statusV2)?.label ?? order.status.replace(/_/g, " ")}
+              {customerStatusLabel(order.fulfillmentType, order.statusV2) ?? order.status.replace(/_/g, " ")}
             </span>
             <PrintReceipt order={order} />
             <button onClick={handleReorder} disabled={reordering} className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
@@ -168,6 +169,7 @@ function OrderDetailPage() {
         </div>
 
         <OutsideHoursNotice message={order.outsideHoursMessage} className="mt-6" />
+        <LockerNote order={order} />
 
         <div ref={refundRef}>
           {help === "return" && !eligibility.eligible && !refund && (
@@ -370,7 +372,9 @@ function OrderDetailPage() {
                   ? "Delivery — via your sacco / courier"
                   : order.fulfillmentType === "PICKUP"
                     ? "Pickup at our shop"
-                    : "Delivery"}
+                    : order.fulfillmentType === "CHUI_LOCKER"
+                      ? "Parcel locker"
+                      : "Delivery"}
               </h2>
               <div className="mt-3 space-y-2 text-sm">
                 <p className="font-semibold">{order.customerName}</p>
@@ -410,6 +414,10 @@ function OrderDetailPage() {
                 ) : order.fulfillmentType === "PICKUP" ? (
                   <p className="text-muted-foreground text-xs">
                     We'll call you when your order is ready for pickup at our shop.
+                  </p>
+                ) : order.fulfillmentType === "CHUI_LOCKER" ? (
+                  <p className="flex items-start gap-2 text-muted-foreground">
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {order.chuiLockerName}
                   </p>
                 ) : (
                   <p className="flex items-start gap-2 text-muted-foreground">

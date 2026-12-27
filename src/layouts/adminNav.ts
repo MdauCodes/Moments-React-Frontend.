@@ -71,6 +71,9 @@ export interface NavSection {
 
 // Grouped by what the work is about, daily operational work first and reference material last.
 // Each section holds only items that belong under its title.
+/** Shown only where the server says the test page exists (see AdminLayout). */
+export const CHUI_TEST_PATH = "/admin/chui-test";
+
 export const navSections: NavSection[] = [
   {
     // The three views worth a daily glance.
@@ -89,6 +92,7 @@ export const navSections: NavSection[] = [
       { label: "Manual Delivery", to: "/admin/board/manual-delivery", icon: PackageCheck, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
       { label: "CBD / Hand Delivery", to: "/admin/board/hand-delivery", icon: Building2, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
       { label: "TumaBoda", to: "/admin/board/tumaboda", icon: ScanLine, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
+      { label: "Parcel locker", to: "/admin/board/locker", icon: Package, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
     ],
   },
   {
@@ -108,6 +112,8 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Delivery Settings", to: "/admin/delivery-settings", icon: MapPin, requiresAny: [PERM.SETTINGS_MANAGE] },
       { label: "Delivery Zones", to: "/admin/delivery-zones", icon: Truck, requiresAny: [PERM.SETTINGS_MANAGE] },
+      { label: "Parcel Lockers", to: "/admin/chui-lockers", icon: Package, adminOnly: true },
+      { label: "Locker Test", to: CHUI_TEST_PATH, icon: Package, adminOnly: true },
       { label: "TumaBoda Settlements", to: "/admin/tumaboda-settlements", icon: HandCoins, requiresAny: [PERM.SETTINGS_MANAGE] },
     ],
   },
@@ -208,6 +214,7 @@ export const NAV_PATH_TO_FULFILLMENT_TYPE: Record<string, string> = {
   "/admin/board/manual-delivery": "MANUAL_DELIVERY",
   "/admin/board/hand-delivery": "MANUAL_DELIVERY",
   "/admin/board/tumaboda": "TUMABODA_DELIVERY",
+  "/admin/board/locker": "CHUI_LOCKER",
 };
 
 // Above this many permission-filtered items, the sidebar switches from "everything expanded" to

@@ -18,7 +18,8 @@ import {
   formatKes,
   CustomerItemNote,
 } from "@/components/admin/commerceUi";
-import { getNextActionV2 } from "@/lib/orderStatusV2";
+import { getNextActionV2, canSetByHand } from "@/lib/orderStatusV2";
+import { ChuiLockerPanel, keepServerNotes } from "@/components/admin/ChuiLockerPanel";
 import {
   getOrder,
   updateOrderStatus,
@@ -390,7 +391,9 @@ function AdminOrderDetailPage() {
                     Fulfillment
                   </div>
                   <div style={{ marginTop: 4, fontSize: 13 }}>
-                    {String((order as any).fulfillmentType).replace(/_/g, " ")}
+                    {order.fulfillmentType === "CHUI_LOCKER"
+                      ? `Parcel locker: ${order.chuiLockerName ?? "not chosen"}`
+                      : String(order.fulfillmentType).replace(/_/g, " ")}
                   </div>
                 </>
               )}
@@ -519,6 +522,18 @@ function AdminOrderDetailPage() {
               </div>
             )}
 
+            {order.fulfillmentType === "CHUI_LOCKER" && (
+              <ChuiLockerPanel
+                order={order}
+                onOrderUpdated={(updated) => {
+                  setStaffNotes((draft) => keepServerNotes(draft, order, updated));
+                  setOrder(updated);
+                }}
+                onClose={() => {}}
+                hideNextAction
+              />
+            )}
+
             {/* Status update */}
             <div className="admin-panel" style={{ padding: 16 }}>
               <div className="admin-label">Update status</div>
@@ -563,7 +578,8 @@ function AdminOrderDetailPage() {
                   disabled={saving}
                   style={{ marginTop: 8 }}
                 >
-                  {ORDER_STATUS_OPTIONS.filter((o) => o.value !== "ALL" && (o.value !== "REFUNDED" || order.status === "REFUNDED")).map((o) => (
+                  {ORDER_STATUS_OPTIONS.filter((o) => o.value !== "ALL" && (o.value !== "REFUNDED" || order.status === "REFUNDED")
+                    && canSetByHand(order, o.value)).map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>

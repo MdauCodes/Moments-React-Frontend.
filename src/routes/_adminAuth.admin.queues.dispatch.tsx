@@ -62,7 +62,9 @@ function DispatchQueuePage() {
           !DISPATCHED_STATUSES.has(o.status) &&
           // Pickup never gets "dispatched" — the customer collects in person, staff mark it
           // picked up from the order detail page instead. See getNextActionV2.
-          o.fulfillmentType !== "PICKUP",
+          o.fulfillmentType !== "PICKUP" &&
+          // Lockers are booked from their own panel on the order.
+          o.fulfillmentType !== "CHUI_LOCKER",
       ),
     [orders],
   );
@@ -73,6 +75,7 @@ function DispatchQueuePage() {
         (o) =>
           !!currentUserId &&
           o.assignedToId === currentUserId &&
+          o.fulfillmentType !== "CHUI_LOCKER" &&
           DISPATCHED_STATUSES.has(o.status),
       ),
     [orders, currentUserId],

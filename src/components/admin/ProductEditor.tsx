@@ -52,6 +52,7 @@ export interface ProductFormValues {
   discountPercent?: number;
   isNewArrival: boolean;
   isFastMoving: boolean;
+  tooBigForLocker?: boolean;
   industryIds: string[]; // stored as strings client-side; sent as UUIDs to backend
   tagIds: string[];
   subcategoryId?: string | null;
@@ -97,6 +98,7 @@ export function emptyProductValues(): ProductFormValues {
     discountPercent: undefined,
     isNewArrival: false,
     isFastMoving: false,
+    tooBigForLocker: false,
     industryIds: [],
     tagIds: [],
     subcategoryId: null,
@@ -141,6 +143,7 @@ export function productToFormValues(p: Product): ProductFormValues {
     discountPercent: p.discountPercent,
     isNewArrival: p.isNewArrival,
     isFastMoving: p.isFastMoving,
+    tooBigForLocker: anyP.tooBigForLocker ?? false,
     industryIds: [...(p.industryIds ?? [])],
     tagIds: [...(anyP.curatedTagIds ?? [])],
     subcategoryId: anyP.subcategoryId ?? null,
@@ -1635,6 +1638,14 @@ export function ProductEditor({ initial, productId, submitLabel, onSubmit, onDel
                 onChange={(e) => set("isFastMoving", e.target.checked)}
               />
               <span style={s.switchLabel}>Fast-moving ("Trending")</span>
+            </label>
+            <label style={s.switchRow}>
+              <input
+                type="checkbox"
+                checked={!!values.tooBigForLocker}
+                onChange={(e) => set("tooBigForLocker", e.target.checked)}
+              />
+              <span style={s.switchLabel}>Too big for a parcel locker</span>
             </label>
             <div style={s.row3} data-admin-row>
               <div style={{ ...s.col, ...disabledColStyle }} title="Read-only metric tracked automatically">

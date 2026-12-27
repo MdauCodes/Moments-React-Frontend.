@@ -227,6 +227,7 @@ const FULFILLMENT_TONE: Record<string, { bg: string; fg: string; label: string }
   PICKUP: { bg: "rgba(99, 102, 241, 0.15)", fg: "#4338ca", label: "Pickup" },
   MANUAL_DELIVERY: { bg: "rgba(234, 179, 8, 0.15)", fg: "#a16207", label: "Manual" },
   TUMABODA_DELIVERY: { bg: "rgba(20, 184, 166, 0.18)", fg: "#0f766e", label: "TumaBoda" },
+  CHUI_LOCKER: { bg: "rgba(168, 85, 247, 0.15)", fg: "#7e22ce", label: "Locker" },
 };
 
 /** Per-row fulfillment-mode indicator for the Orders table — previously the only fulfillment

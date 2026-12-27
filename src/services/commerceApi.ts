@@ -158,6 +158,9 @@ function normalizeOrder(raw: any): OrderRecord {
     tumabodaStatus: raw?.tumabodaStatus,
     tumabodaDeliveryId: raw?.tumabodaDeliveryId,
     tumabodaDeliveryNumber: raw?.tumabodaDeliveryNumber,
+    chuiLockerCode: raw?.chuiLockerCode ?? null,
+    chuiLockerName: raw?.chuiLockerName ?? null,
+    chuiStatus: raw?.chuiStatus ?? null,
     tumabodaCost: raw?.tumabodaCost != null ? num(raw.tumabodaCost) : undefined,
     tumabodaRiderVerifiedAt: raw?.tumabodaRiderVerifiedAt,
     tumabodaPickupOtpCode: raw?.tumabodaPickupOtpCode ?? null,
@@ -248,7 +251,7 @@ export interface CreateOrderParams {
   county?: string;
   notes?: string;
   paymentMethod: PaymentGateway;
-  fulfillmentType: "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY";
+  fulfillmentType: "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY" | "CHUI_LOCKER";
   courierType?: string;
   courierServiceName?: string;
   courierStageOrOffice?: string;

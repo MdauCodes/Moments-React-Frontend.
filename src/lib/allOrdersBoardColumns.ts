@@ -84,6 +84,7 @@ export function fulfillmentTypeShortLabel(fulfillmentType: string | null | undef
     case "PICKUP": return "Pickup";
     case "MANUAL_DELIVERY": return "Manual";
     case "TUMABODA_DELIVERY": return "TumaBoda";
+    case "CHUI_LOCKER": return "Locker";
     default: return fulfillmentType ?? "—";
   }
 }

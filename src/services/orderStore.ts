@@ -70,7 +70,7 @@ export interface CustomerOrderItem {
 
 export type CheckoutPaymentMethod = "CASH_ON_DELIVERY" | "BANK_TRANSFER" | "MPESA" | "CARD" | "BANK";
 
-export type FulfillmentType = "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY";
+export type FulfillmentType = "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY" | "CHUI_LOCKER";
 export type CourierType = "MATATU" | "PARCEL_SERVICE" | "BOLT_SEND" | "RIDER" | "OTHER" | "HAND_DELIVERY";
 
 export interface CustomerOrder {
@@ -132,6 +132,8 @@ export interface CustomerOrder {
   courierStageOrOffice?: string;
   collectorName?: string;
   tumabodaStatus?: string | null;
+  /** CHUI_LOCKER only. */
+  chuiLockerName?: string | null;
   tumabodaTrackingCode?: string | null;
   /** Set once the customer self-confirms receipt via confirmDelivery() below — only present on
    *  the verified (OTP-unlocked) view, like the rest of the financial/PII fields. */
@@ -353,6 +355,7 @@ function normalizeTrackingDto(raw: Record<string, any>): CustomerOrder {
     fulfillmentType: raw.fulfillmentType ?? undefined,
     tumabodaStatus: raw.tumabodaStatus ?? null,
     tumabodaTrackingCode: raw.tumabodaTrackingCode ?? null,
+    chuiLockerName: raw.chuiLockerName ?? null,
     customerConfirmedDeliveredAt: raw.customerConfirmedDeliveredAt ?? null,
     deliveryVerificationRequired: raw.deliveryVerificationRequired ?? false,
     trackingEvents: (raw.statusHistory ?? []).map((h: any) => ({

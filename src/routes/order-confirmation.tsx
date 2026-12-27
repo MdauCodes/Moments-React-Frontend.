@@ -69,6 +69,7 @@ function OrderConfirmationPage() {
   const fulfillment = order?.fulfillmentType ?? "MANUAL_DELIVERY";
   const isPickup = fulfillment === "PICKUP";
   const isCourier = fulfillment === "MANUAL_DELIVERY";
+  const isLocker = fulfillment === "CHUI_LOCKER";
 
   // Paid while closed: nobody is preparing it yet. The notice below says when we start.
   const closedText = closedMessage ?? cleanOutsideHoursMessage(order?.outsideHoursMessage);
@@ -96,6 +97,12 @@ function OrderConfirmationPage() {
         Our team will call you at dispatch to confirm the transport cost.
       </strong>{" "}
       You can choose to pay it then, or collect from our shop.
+    </>
+  ) : isLocker ? (
+    <>
+      We've received your payment. Order{" "}
+      <span className="font-semibold text-foreground">{ref}</span> will be packed and sent to your parcel locker.
+      Chui will send you the code that opens it.
     </>
   ) : (
     <>
@@ -149,6 +156,8 @@ function OrderConfirmationPage() {
                     <Row label="Stage / office" value={order.courierStageOrOffice} />
                   )}
                 </>
+              ) : isLocker ? (
+                <Row label="Parcel locker" value={order.chuiLockerName ?? order.shippingAddress} />
               ) : (
                 <Row label="Delivery to" value={`${order.shippingAddress}, ${order.city}`} />
               )}

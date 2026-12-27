@@ -19,9 +19,10 @@ import {
   ORDER_STATUS_OPTIONS,
   CustomerItemNote,
 } from "@/components/admin/commerceUi";
+import { keepServerNotes } from "@/components/admin/ChuiLockerPanel";
 import { tumaBodaOrderIsReadyOrBeyond } from "@/components/admin/TumaBodaFulfillmentPanel";
 import { FULFILLMENT_MODES, type FulfillmentModeKey } from "@/lib/fulfillmentModes";
-import { resolveStatusDisplay } from "@/lib/orderStatusV2";
+import { resolveStatusDisplay, canSetByHand } from "@/lib/orderStatusV2";
 import {
   getOrder,
   updateOrderStatus,
@@ -139,6 +140,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   const canClose = !o || o.fulfillmentType !== "TUMABODA_DELIVERY" || tumaBodaOrderIsReadyOrBeyond(o);
 
   function handleOrderUpdated(updated: OrderRecord) {
+    setStaffNotes((draft) => keepServerNotes(draft, o ?? undefined, updated));
     setOrder(updated);
     setSelectedStatus(updated.status);
     onChanged?.();
@@ -469,6 +471,8 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                         ? "Customer's sacco / courier"
                         : o.fulfillmentType === "PICKUP"
                           ? "Pickup at shop"
+                          : o.fulfillmentType === "CHUI_LOCKER"
+                            ? `Parcel locker: ${o.chuiLockerName ?? "not chosen"}`
                           : "TumaBoda delivery"
                     }
                   />
@@ -493,7 +497,8 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                           onChange={(e) => setSelectedStatus(e.target.value as OrderStatus)}
                           disabled={updatingStatus || cancelling}
                         >
-                          {ORDER_STATUS_OPTIONS.filter((opt) => opt.value !== "ALL" && (opt.value !== "REFUNDED" || o.status === "REFUNDED")).map((opt) => (
+                          {ORDER_STATUS_OPTIONS.filter((opt) => opt.value !== "ALL" && (opt.value !== "REFUNDED" || o.status === "REFUNDED")
+                            && canSetByHand(o, opt.value)).map((opt) => (
                             <option key={opt.value} value={opt.value}>
                               {opt.label}
                             </option>

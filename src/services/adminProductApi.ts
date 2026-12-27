@@ -49,6 +49,7 @@ function buildPayload(values: ProductFormValues, productId?: string) {
     discountPercent: values.isDiscount ? values.discountPercent : undefined,
     isNewArrival: values.isNewArrival,
     isFastMoving: values.isFastMoving,
+    tooBigForLocker: values.tooBigForLocker ?? false,
     industryIds,
     tagIds: values.tagIds ?? [],
     subcategoryId: values.subcategoryId || undefined,

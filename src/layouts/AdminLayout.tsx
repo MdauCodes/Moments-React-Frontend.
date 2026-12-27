@@ -19,7 +19,8 @@ import { subscribeToAdminOrderEvents } from "@/services/commerceApi";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { getPushPermissionState, subscribeToPush } from "@/lib/pushNotifications";
-import { navSections, NAV_PATH_TO_FULFILLMENT_TYPE, visibleSectionsFor, type NavItem } from "@/layouts/adminNav";
+import { navSections, NAV_PATH_TO_FULFILLMENT_TYPE, CHUI_TEST_PATH, visibleSectionsFor, type NavItem } from "@/layouts/adminNav";
+import { useChuiTestAvailable } from "@/lib/useChuiTestAvailable";
 import { AdminSidebarNav, type SidebarBadge } from "@/components/admin/AdminSidebarNav";
 import { readSidebarPrefs, writeSidebarCollapsed } from "@/lib/adminSidebarPrefs";
 import logoUrl from "@/assets/moments_logo_without_background.png";
@@ -355,7 +356,12 @@ function FullAdminLayout({ title, actionLabel, onAction, onReload, hideHeaderSea
   // Permission filtering happens once here — AdminSidebarNav (rendering) and the tax-doc poll
   // gate below both read this same filtered set, so a role that can't see an item also can't
   // trigger a background request for its data.
-  const visibleSections = useMemo(() => visibleSectionsFor(navSections, permissions, staffRole), [permissions, staffRole]);
+  const allowedSections = useMemo(() => visibleSectionsFor(navSections, permissions, staffRole), [permissions, staffRole]);
+  const chuiTest = useChuiTestAvailable(allowedSections.some((s) => s.items.some((i) => i.to === CHUI_TEST_PATH)));
+  const visibleSections = useMemo(
+    () => chuiTest ? allowedSections : allowedSections.map((s) => ({ ...s, items: s.items.filter((i) => i.to !== CHUI_TEST_PATH) })),
+    [allowedSections, chuiTest],
+  );
   const canViewTaxDocuments = useMemo(
     () => visibleSections.some((s) => s.items.some((i) => i.to === "/admin/tax-documents")),
     [visibleSections],

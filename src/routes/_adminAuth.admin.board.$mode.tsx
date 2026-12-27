@@ -20,6 +20,7 @@ const SLUG_TO_MODE: Record<string, FulfillmentModeKey> = {
   pickup: "PICKUP",
   "manual-delivery": "MANUAL_DELIVERY",
   tumaboda: "TUMABODA_DELIVERY",
+  locker: "CHUI_LOCKER",
 };
 
 // "CBD / Hand Delivery" isn't a real FulfillmentType — it's a courierType narrowing of
@@ -36,6 +37,8 @@ const MODE_HELP: Record<FulfillmentModeKey, string> = {
     "Orders move left to right as staff act on them: start production once paid, mark ready once packed, mark picked up once the customer collects it. \"Awaiting payment\" orders don't need action — nothing to click until they pay.",
   MANUAL_DELIVERY:
     "Start production once paid, mark ready once packed, mark out for delivery once handed to the courier, mark completed (or flag a delivery issue) once it's resolved. A red card means it needs attention, not that it failed.",
+  CHUI_LOCKER:
+    "Start production once paid and mark packed when ready. Then open the order and book the parcel. From there Chui's own updates move the card. \"Needs attention\" means a parcel was not collected, came back or has a problem.",
   TUMABODA_DELIVERY:
     "Start production once paid, then \"Mark ready for rider pickup\" books the rider automatically. From there the card moves itself — TumaBoda's own status updates (arriving live via webhook, or checked periodically) carry it from \"Ready for rider pickup\" to \"Out for delivery\" to \"Completed\" with no staff click needed. Scanning the rider's QR at pickup is an OPTIONAL extra identity check, not a requirement — a card can reach \"Out for delivery\" without one, shown there as \"in transit — not scanned (optional)\" instead of \"Rider verified\". Scan any time (from this card, the order detail panel, or the Rider Verification page) to upgrade that label; skipping it never blocks the order. If a card looks stuck, use \"Check now\" on that order first — it's an immediate poll, not a 10-30 minute wait for the next automatic sweep.",
 };

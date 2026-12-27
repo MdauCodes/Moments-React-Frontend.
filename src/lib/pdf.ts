@@ -16,7 +16,7 @@ import { jsPDF } from "jspdf";
 import autoTable, { type RowInput, type UserOptions } from "jspdf-autotable";
 import logoUrl from "@/assets/moments_logo_without_background.png";
 import type { AnalyticsExportPayload } from "@/lib/analyticsExport";
-import { resolveStatusDisplay } from "@/lib/orderStatusV2";
+import { resolveStatusDisplay, fulfillmentWords } from "@/lib/orderStatusV2";
 import { nairobiDateStamp } from "@/lib/serverTime";
 
 // ── Logo — loaded once, converted to a PNG data URL so jsPDF can embed it ──────
@@ -381,7 +381,7 @@ async function buildReceiptDoc(order: ReceiptOrder): Promise<{ doc: jsPDF; filen
   const shipLocation = [order.city, order.county, order.postalCode, "Kenya"].filter(Boolean).join(", ");
   doc.text(shipLocation, pw / 2, y);
   if (order.fulfillmentType) {
-    const label = order.fulfillmentType.replace(/_/g, " ");
+    const label = fulfillmentWords(order.fulfillmentType);
     const detail = order.courierServiceName ? ` — ${order.courierServiceName}` : "";
     y += 5;
     doc.text(`Delivery: ${label}${detail}`, pw / 2, y);
@@ -650,7 +650,7 @@ export async function downloadDispatchChecklistPdf(order: DispatchOrderLike) {
   doc.setFontSize(9);
   doc.setTextColor(...MUTED);
   doc.text(order.customerPhone ?? "—", 14, y);
-  const fulfillLabel = order.fulfillmentType ? order.fulfillmentType.replace(/_/g, " ") : "Zone Delivery";
+  const fulfillLabel = order.fulfillmentType ? fulfillmentWords(order.fulfillmentType) : "Zone Delivery";
   doc.text(order.trackingNumber ? `${fulfillLabel}  ·  Tracking: ${order.trackingNumber}` : fulfillLabel, pw / 2, y);
 
   y += 5;

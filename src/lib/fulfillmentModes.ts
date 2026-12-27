@@ -1,11 +1,12 @@
 import type { ComponentType } from "react";
-import { Store, Truck, Bike, type LucideIcon } from "lucide-react";
+import { Store, Truck, Bike, Package, type LucideIcon } from "lucide-react";
 import { PickupFulfillmentPanel } from "@/components/admin/PickupFulfillmentPanel";
 import { ManualDeliveryFulfillmentPanel } from "@/components/admin/ManualDeliveryFulfillmentPanel";
 import { TumaBodaFulfillmentPanel } from "@/components/admin/TumaBodaFulfillmentPanel";
+import { ChuiLockerPanel } from "@/components/admin/ChuiLockerPanel";
 import type { OrderRecord } from "@/services/commerceMock";
 
-export type FulfillmentModeKey = "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY";
+export type FulfillmentModeKey = "PICKUP" | "MANUAL_DELIVERY" | "TUMABODA_DELIVERY" | "CHUI_LOCKER";
 
 export interface FulfillmentPanelProps {
   order: OrderRecord;
@@ -62,6 +63,15 @@ export const FULFILLMENT_MODES: Record<FulfillmentModeKey, FulfillmentModeConfig
       "PENDING_PAYMENT", "PAID", "IN_PRODUCTION", "READY_FOR_RIDER_PICKUP",
       "RIDER_ASSIGNED", "RIDER_IN_TRANSIT", "RIDER_VERIFIED_IN_TRANSIT", "DELIVERED_PENDING_CONFIRMATION",
       "COMPLETED", "DELIVERY_FAILED", "CANCELLED", "REFUNDED",
+    ],
+  },
+  CHUI_LOCKER: {
+    label: "Parcel locker",
+    icon: Package,
+    Panel: ChuiLockerPanel,
+    statusOrder: [
+      "PENDING_PAYMENT", "PAID", "PAYMENT_VERIFIED", "IN_PRODUCTION", "READY_TO_BOOK", "BOOKED",
+      "ON_THE_WAY", "IN_LOCKER", "COMING_BACK", "RETURNED", "PARCEL_PROBLEM", "COMPLETED", "CANCELLED", "REFUNDED",
     ],
   },
 };

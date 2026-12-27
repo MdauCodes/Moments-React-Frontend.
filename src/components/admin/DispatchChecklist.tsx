@@ -67,7 +67,9 @@ export function DispatchChecklist({ order, onClose, onDispatched }: Props) {
   const allTicked = itemIds.length > 0 && itemIds.every((id) => ticked.has(id));
   const tickedCount = itemIds.filter((id) => ticked.has(id)).length;
   const riderVerified = !isTumaBoda || !!riderVerifiedAt;
-  const readyToDispatch = allTicked && riderVerified;
+  // A locker order leaves only by a parcel booked on its own panel.
+  const isLocker = order?.fulfillmentType === "CHUI_LOCKER";
+  const readyToDispatch = allTicked && riderVerified && !isLocker;
 
   const toggle = (id: string) => {
     if (!order) return;
@@ -306,6 +308,10 @@ export function DispatchChecklist({ order, onClose, onDispatched }: Props) {
                     Tick all items before dispatching to confirm contents are verified.
                   </span>
                 </div>
+              )}
+
+              {isLocker && !isDispatched && (
+                <p style={{ fontSize: 12, margin: 0 }}>Parcel locker order. Book its parcel from the order page.</p>
               )}
 
               {/* Rider verification — TumaBoda orders only */}

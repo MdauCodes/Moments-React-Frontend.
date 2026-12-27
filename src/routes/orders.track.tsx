@@ -10,7 +10,8 @@ import { toast } from "sonner";
 import { SiteLayout } from "@/components/SiteLayout";
 import { orderStore, type CustomerOrder } from "@/services/orderStore";
 import { TumaBodaTrackingWidget } from "@/components/TumaBodaTrackingWidget";
-import { resolveStatusDisplay, isCustomerSelfConfirmMode } from "@/lib/orderStatusV2";
+import { customerStatusLabel, fulfillmentWords, isCustomerSelfConfirmMode } from "@/lib/orderStatusV2";
+import { LockerNote } from "@/components/orders/LockerNote";
 import { RefundForm } from "@/components/RefundForm";
 import { CancelOrderForm } from "@/components/CancelOrderForm";
 import { RefundRequestCard } from "@/components/RefundRequestCard";
@@ -949,11 +950,11 @@ function ByEmailTab({ help, focusRef }: { help: HelpIntent | null; focusRef: str
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">
-                      {resolveStatusDisplay(o.fulfillmentType, o.statusV2)?.label ?? o.status.replace(/_/g, " ")}
+                      {customerStatusLabel(o.fulfillmentType, o.statusV2) ?? o.status.replace(/_/g, " ")}
                     </span>
                     {o.fulfillmentType && (
                       <span className="rounded-full border border-border px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                        {o.fulfillmentType.replace(/_/g, " ")}
+                        {fulfillmentWords(o.fulfillmentType)}
                       </span>
                     )}
                     <span className="text-sm font-semibold">{fmt(o.total)}</span>
@@ -1088,7 +1089,7 @@ function OrderCard({
           </div>
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-foreground">
-              {resolveStatusDisplay(order.fulfillmentType, order.statusV2)?.label ?? order.status.replace(/_/g, " ")}
+              {customerStatusLabel(order.fulfillmentType, order.statusV2) ?? order.status.replace(/_/g, " ")}
             </span>
             <button
               type="button"
@@ -1114,6 +1115,8 @@ function OrderCard({
         )}
         {order.tumabodaTrackingCode && <div><dt className="text-muted-foreground">Tracking #</dt><dd>{order.tumabodaTrackingCode}</dd></div>}
       </dl>
+
+      <LockerNote order={order} />
 
       {order.status === "DELIVERED" && <GoogleReviewPrompt />}
 

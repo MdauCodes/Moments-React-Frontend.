@@ -65,6 +65,22 @@ export const BOARD_COLUMNS: Record<FulfillmentModeKey, BoardColumn[]> = {
     { key: "completed", label: "Completed", matches: ["COMPLETED", "DELIVERED_PENDING_CONFIRMATION"] },
     { key: "closed", label: "Closed", matches: ["CANCELLED", "REFUNDED"] },
   ],
+  CHUI_LOCKER: [
+    { key: "new", label: "New", matches: ["PAID", "PAYMENT_VERIFIED"] },
+    { key: "in_production", label: "Preparing", matches: ["IN_PRODUCTION"] },
+    { key: "ready", label: "Ready to book", matches: ["READY_TO_BOOK"] },
+    { key: "booked", label: "Booked", matches: ["BOOKED"] },
+    { key: "out_for_delivery", label: "On the way", matches: ["ON_THE_WAY"] },
+    { key: "in_locker", label: "In the locker", matches: ["IN_LOCKER"] },
+    {
+      key: "attention",
+      label: "Needs attention",
+      matches: ["COMING_BACK", "RETURNED", "PARCEL_PROBLEM"],
+      exceptionMatches: ["COMING_BACK", "RETURNED", "PARCEL_PROBLEM"],
+    },
+    { key: "completed", label: "Collected", matches: ["COMPLETED"] },
+    { key: "closed", label: "Closed", matches: ["CANCELLED", "REFUNDED"] },
+  ],
 };
 
 /** How long a finished order sits in "Completed" before it's reclassified into "Closed" — see

@@ -97,6 +97,10 @@ export interface OrderRecord {
   promoCode?: string;
   paymentMethod?: string;
   fulfillmentType?: string;
+  /** CHUI_LOCKER only. */
+  chuiLockerCode?: string | null;
+  chuiLockerName?: string | null;
+  chuiStatus?: string | null;
   /** Sandbox/test-mode system — true only for orders placed by a designated internal test
    *  account. Never real revenue; shown as a "TEST" badge, filterable in the Orders list. */
   isTestOrder?: boolean;

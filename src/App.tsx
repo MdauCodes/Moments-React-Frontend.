@@ -181,6 +181,8 @@ const AdminRisellerSalesPage = lazy(() => import("@/routes/_adminAuth.admin.rise
 const AdminPaymentsLogPage = lazy(() => import("@/routes/_adminAuth.admin.payments-log"));
 const AdminFailedPaymentsPage = lazy(() => import("@/routes/_adminAuth.admin.failed-payments"));
 const AdminDeliverySettingsPage = lazy(() => import("@/routes/_adminAuth.admin.delivery-settings"));
+const AdminChuiLockersPage = lazy(() => import("@/routes/_adminAuth.admin.chui-lockers"));
+const AdminChuiTestPage = lazy(() => import("@/routes/_adminAuth.admin.chui-test"));
 const AdminRefundRequestsPage = lazy(() => import("@/routes/_adminAuth.admin.refund-requests"));
 const AdminComplaintsPage = lazy(() => import("@/routes/_adminAuth.admin.complaints"));
 const AdminCombosIndexPage = lazy(() => import("@/routes/_adminAuth.admin.combos.index"));
@@ -424,6 +426,8 @@ export default function App() {
                       <Route path="/admin/payments-log" element={<Suspense fallback={<AdminRouteFallback />}><AdminPaymentsLogPage /></Suspense>} />
                       <Route path="/admin/failed-payments" element={<Suspense fallback={<AdminRouteFallback />}><AdminFailedPaymentsPage /></Suspense>} />
                       <Route path="/admin/delivery-settings" element={<Suspense fallback={<AdminRouteFallback />}><AdminDeliverySettingsPage /></Suspense>} />
+                      <Route path="/admin/chui-lockers" element={<Suspense fallback={<AdminRouteFallback />}><AdminChuiLockersPage /></Suspense>} />
+                      <Route path="/admin/chui-test" element={<Suspense fallback={<AdminRouteFallback />}><AdminChuiTestPage /></Suspense>} />
                       <Route path="/admin/refund-requests" element={<Suspense fallback={<AdminRouteFallback />}><AdminRefundRequestsPage /></Suspense>} />
                       <Route path="/admin/complaints" element={<Suspense fallback={<AdminRouteFallback />}><AdminComplaintsPage /></Suspense>} />
                       <Route path="/admin/combos" element={<Suspense fallback={<AdminRouteFallback />}><AdminCombosIndexPage /></Suspense>} />

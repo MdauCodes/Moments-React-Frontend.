@@ -107,3 +107,19 @@ describe("order email deep links", () => {
     expect(screen.queryByText(/Confirm your email to/)).toBeNull();
   });
 });
+
+describe("parcel locker order", () => {
+  it("says it is in the locker and asks for no confirmation", async () => {
+    const locker = {
+      ...order, status: "DISPATCHED", statusV2: "IN_LOCKER", fulfillmentType: "CHUI_LOCKER", chuiLockerName: "Sarit",
+    };
+    trackByReference.mockImplementation(async (_r: string, email?: string, token?: string) =>
+      ({ order: email && token ? locker : { ...locker, verified: false } }));
+    sessionStorage.setItem("order-otp-token:ORD-1:a@b.co", "tok");
+    open("problem");
+    await screen.findByLabelText("Email used at checkout");
+    await sendEmail();
+    await screen.findByText("Your order is in the locker. Chui has sent you the code that opens it. Please collect it within 3 days.");
+    expect(screen.queryByText(/confirm/i, { selector: "button" })).toBeNull();
+  });
+});
