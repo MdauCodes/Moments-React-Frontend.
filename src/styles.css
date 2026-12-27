@@ -751,10 +751,12 @@ html { font-size: 16px; }
 .legal-prose th { font-weight: 600; color: var(--foreground); }
 
 /* Admin: hide low-priority table columns on small screens */
-.admin-show-mobile { display: none; }
+/* !important: .admin-card-list below sets display too, and showed every row twice on wide screens. */
+.admin-show-mobile { display: none !important; }
 @media (max-width: 640px) {
   .admin-hide-mobile { display: none !important; }
-  .admin-show-mobile { display: block; }
+  .admin-show-mobile { display: block !important; }
+  .admin-show-mobile.admin-card-list { display: grid !important; }
   .admin-hide-on-mobile-table { display: none !important; }
 }
 
