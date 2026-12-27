@@ -166,6 +166,12 @@ function WhatsAppTapsPage() {
         size: PAGE_SIZE,
       });
       if (run !== latest.current) return;
+      // Marking can empty the last page of a filtered list: step back to one that has taps.
+      const lastPage = Math.max(0, Math.ceil(res.total / PAGE_SIZE) - 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setTaps(res.taps);
       setTotal(res.total);
     } catch (err) {

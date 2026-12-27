@@ -32,9 +32,10 @@ export type TapGetter = () => TapAbout | null | undefined;
 
 export const ABOUT_ATTR = "data-tap-about";
 
-const MAX_ITEMS = 40;
-const MAX_COMBOS = 10;
-const MAX_LINES = 40;
+// One more than the store takes: it then knows something was left out and marks the value as incomplete.
+const MAX_ITEMS = 40 + 1;
+const MAX_COMBOS = 10 + 1;
+const MAX_LINES = 40 + 1;
 const MAX_QUANTITY = 100000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -62,32 +63,34 @@ const id = (v: unknown): v is string => typeof v === "string" && v.length > 0 &&
 const count = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_QUANTITY;
 const pack = (v: unknown): number => (count(v) ? v : 1);
+/** A quantity we cannot use goes as 0: the store leaves that line out and says the value is not complete. */
+const amount = (v: unknown): number => (count(v) ? v : 0);
 
 /** Only the agreed fields, inside the agreed limits; undefined when nothing is left to say. */
 export function cleanAbout(raw: any): TapAbout | undefined {
   if (!raw || !["CART", "PRODUCT", "COMBO"].includes(raw.source)) return undefined;
   const items: TapItem[] = (Array.isArray(raw.items) ? raw.items : [])
-    .filter((i: any) => i && id(i.productId) && count(i.quantity))
+    .filter((i: any) => i && id(i.productId))
     .slice(0, MAX_ITEMS)
     .map((i: any) => ({
       productId: i.productId,
       // Pages make up ids such as "tier-0" for tiers the store sent without one.
       tierId: typeof i.tierId === "string" && UUID.test(i.tierId) ? i.tierId : null,
       packQuantity: pack(i.packQuantity),
-      quantity: i.quantity,
+      quantity: amount(i.quantity),
     }));
   const combos: TapCombo[] = (Array.isArray(raw.combos) ? raw.combos : [])
     .filter((c: any) => c && id(c.slug))
     .slice(0, MAX_COMBOS)
     .map((c: any) => {
       const lines: TapComboLine[] = (Array.isArray(c.lines) ? c.lines : [])
-        .filter((l: any) => l && id(l.productId) && count(l.quantity))
+        .filter((l: any) => l && id(l.productId))
         .slice(0, MAX_LINES)
         .map((l: any) => ({
           comboItemId: id(l.comboItemId) ? l.comboItemId : null,
           productId: l.productId,
           packQuantity: pack(l.packQuantity),
-          quantity: l.quantity,
+          quantity: amount(l.quantity),
         }));
       return lines.length ? { slug: c.slug, lines } : { slug: c.slug };
     });

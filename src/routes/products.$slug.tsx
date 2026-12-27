@@ -148,8 +148,9 @@ export default function ProductDetail() {
   const productIndustries = product?.industries ?? [];
   const minQty = selectedTier ? 1 : (product?.moq ?? 1);
 
+  // While the next product loads, the one before it is still in memory.
   useTapContext(() =>
-    product
+    product && !loading
       ? {
           source: "PRODUCT",
           items: [{

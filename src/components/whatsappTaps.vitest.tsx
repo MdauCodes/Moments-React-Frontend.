@@ -126,18 +126,20 @@ describe("what the tap was about", () => {
     expect(body()).not.toHaveProperty("about");
   });
 
-  it("keeps only the agreed fields, inside the limits", () => {
+  it("keeps only the agreed fields, and one more than the limits so the store sees that something is missing", () => {
     const item = { productId: "p", tierId: "tier-0", quantity: 1, name: "Cup", price: 9 };
     const clean = cleanAbout({
       source: "CART",
       note: "x",
-      items: [...Array(45).fill(item), { productId: "p", quantity: 100001 }],
-      combos: Array(12).fill({ slug: "s", name: "n", lines: Array(41).fill({ comboItemId: "", productId: "p", quantity: 2 }) }),
+      items: [{ productId: "p", quantity: 100001 }, ...Array(45).fill(item)],
+      combos: Array(12).fill({ slug: "s", name: "n", lines: Array(45).fill({ comboItemId: "", productId: "p", quantity: 2 }) }),
     })!;
-    expect(clean.items).toHaveLength(40);
-    expect(clean.items![0]).toEqual({ productId: "p", tierId: null, packQuantity: 1, quantity: 1 });
-    expect(clean.combos).toHaveLength(10);
-    expect(clean.combos![0].lines).toHaveLength(40);
+    expect(clean.items).toHaveLength(41);
+    // an amount that cannot be right goes as 0, never silently left out
+    expect(clean.items![0]).toEqual({ productId: "p", tierId: null, packQuantity: 1, quantity: 0 });
+    expect(clean.items![1]).toEqual({ productId: "p", tierId: null, packQuantity: 1, quantity: 1 });
+    expect(clean.combos).toHaveLength(11);
+    expect(clean.combos![0].lines).toHaveLength(41);
     expect(clean.combos![0].lines![0]).toEqual({ comboItemId: null, productId: "p", packQuantity: 1, quantity: 2 });
     expect(cleanAbout({ source: "CART", items: [], combos: [] })).toBeUndefined();
   });
@@ -184,11 +186,32 @@ describe("retries", () => {
     expect(apiFetch).toHaveBeenCalledTimes(1);
   });
 
-  it("gives up after five attempts", async () => {
+  it("uses no try while offline, or again within a minute", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(5_000_000);
     apiFetch.mockImplementation(() => Promise.resolve({ status: 503 }));
     tap(CHAT);
     await settle();
-    for (let i = 0; i < 8; i += 1) await flushTapQueue();
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    for (let i = 0; i < 6; i += 1) await flushTapQueue();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    online.mockReturnValue(true);
+    for (let i = 0; i < 6; i += 1) await flushTapQueue();
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(5_061_000);
+    await flushTapQueue();
+    expect(apiFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives up after five attempts", async () => {
+    let clock = 9_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    apiFetch.mockImplementation(() => Promise.resolve({ status: 503 }));
+    tap(CHAT);
+    await settle();
+    for (let i = 0; i < 8; i += 1) {
+      clock += 61_000;
+      await flushTapQueue();
+    }
     expect(apiFetch).toHaveBeenCalledTimes(5);
     expect(queued()).toEqual([]);
   });

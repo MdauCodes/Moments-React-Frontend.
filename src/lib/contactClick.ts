@@ -42,10 +42,13 @@ const MAX_QUEUE = 20;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_TRIES = 5;
 const TIMEOUT_MS = 15000;
+/** Coming back to the page often must not use up the tries. */
+const MIN_GAP_MS = 60 * 1000;
 
 /** Codes being sent from this tab right now: a retry round leaves them alone. */
 const inFlight = new Set<string>();
 let flushing = false;
+let lastFailure = 0;
 
 function readQueue(): QueuedTap[] {
   try {
@@ -157,13 +160,16 @@ async function retryRound(): Promise<void> {
     const keep = await send(tap, true);
     if (!keep || tap.tries >= MAX_TRIES) forget(code);
     // The store or the network is struggling: leave the rest for the next round.
-    if (keep) break;
+    if (keep) {
+      lastFailure = Date.now();
+      break;
+    }
   }
 }
 
 /** Sends what is waiting, one at a time; only one round runs at once, across tabs where the browser can tell. */
 export async function flushTapQueue(): Promise<void> {
-  if (flushing) return;
+  if (flushing || navigator.onLine === false || Math.abs(Date.now() - lastFailure) < MIN_GAP_MS) return;
   flushing = true;
   try {
     if (navigator.locks?.request) {
@@ -186,11 +192,15 @@ export function installTapRetry(): () => void {
   const onVisible = () => {
     if (document.visibilityState === "visible") flush();
   };
-  window.addEventListener("online", flush);
+  const onOnline = () => {
+    lastFailure = 0; // the reason for waiting is gone
+    flush();
+  };
+  window.addEventListener("online", onOnline);
   document.addEventListener("visibilitychange", onVisible);
   flush();
   return () => {
-    window.removeEventListener("online", flush);
+    window.removeEventListener("online", onOnline);
     document.removeEventListener("visibilitychange", onVisible);
   };
 }

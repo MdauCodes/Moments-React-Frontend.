@@ -27,5 +27,6 @@ export function cartWhatsAppMessage(items: CartItem[], combos: ComboGroup[], car
     return `${items.length + j + 1}. Combo ${g.name}, total to pay ${price(total)}\n${inside}`;
   });
   const all = [...lines, ...comboLines].join("\n");
-  return `Hi Moments Packaging, I'd like to enquire about a custom quote:\n\n${all}\n\nSubtotal: ${price(cartTotal)} (shipping calculated at checkout)\n\nCould you confirm pricing and lead time?`;
+  const unpriced = items.some((it) => !(Number(it.lineTotal) > 0));
+  return `Hi Moments Packaging, I'd like to enquire about a custom quote:\n\n${all}\n\nSubtotal: ${price(cartTotal)} (shipping calculated at checkout${unpriced ? ", without the items to confirm" : ""})\n\nCould you confirm pricing and lead time?`;
 }
