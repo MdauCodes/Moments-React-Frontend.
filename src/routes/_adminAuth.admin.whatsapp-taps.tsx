@@ -283,7 +283,9 @@ function WhatsAppTapsPage() {
             </table>
           </div>
 
-          <div className="admin-show-mobile admin-card-list" style={{ marginTop: 8, padding: 12 }}>
+          {/* two elements: .admin-card-list sets display and would undo the hiding on wide screens */}
+          <div className="admin-show-mobile">
+          <div className="admin-card-list" style={{ marginTop: 8, padding: 12 }}>
             {loading || taps.length === 0 ? (
               <div className="admin-empty">{empty}</div>
             ) : (
@@ -307,6 +309,7 @@ function WhatsAppTapsPage() {
                 </div>
               ))
             )}
+          </div>
           </div>
 
           {pages > 1 && (
