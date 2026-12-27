@@ -15,6 +15,7 @@ import tradeHotels from "@/assets/christmas/trade-hotels-delivery-560.webp";
 import { HomeCombosSkeleton } from "@/components/combos/ComboSkeletons";
 import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
 import { defaultMember, groupFamilies, qualifiesFreeDelivery, sizeLabel, whatsappAskHref, type ComboFamily } from "@/lib/comboFamilies";
+import { aboutAttr } from "@/lib/tapContext";
 import { firstFew, xmasKindNow, type ComboCard } from "@/lib/combos";
 import { bannerHeadline, featuredBadge, featuredLine, homeMatches, kindOf, ksh } from "@/lib/homeCombos";
 
@@ -82,7 +83,7 @@ function Featured({ family }: { family: ComboFamily }) {
           <Link to={`/combos/${c.slug}`} aria-label={`See what is inside ${c.name}`} className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#174d33] underline underline-offset-4">
             See what is inside
           </Link>
-          <a href={whatsappAskHref(whatsappNumber, c)} target="_blank" rel="noopener noreferrer" aria-label={`Ask on WhatsApp about ${c.name} (${sizeLabel(c)})`} data-testid="home-whatsapp"
+          <a {...aboutAttr({ source: "COMBO", combos: [{ slug: c.slug }] })} href={whatsappAskHref(whatsappNumber, c)} target="_blank" rel="noopener noreferrer" aria-label={`Ask on WhatsApp about ${c.name} (${sizeLabel(c)})`} data-testid="home-whatsapp"
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-sm font-semibold text-[#0f7266] underline underline-offset-4">Ask</a>
         </div>
       </div>

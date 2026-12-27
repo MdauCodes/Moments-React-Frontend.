@@ -28,6 +28,7 @@ import { AlsoInACombo } from "@/components/combos/AlsoInACombo";
 import { productSeo } from "@/seo/seoData";
 import { metaViewContent } from "@/lib/metaEvents";
 import { googleViewItem } from "@/lib/googleEvents";
+import { useTapContext } from "@/lib/tapContext";
 
 export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -146,6 +147,21 @@ export default function ProductDetail() {
   const saved = wishlist.has(product?.id ?? "");
   const productIndustries = product?.industries ?? [];
   const minQty = selectedTier ? 1 : (product?.moq ?? 1);
+
+  useTapContext(() =>
+    product
+      ? {
+          source: "PRODUCT",
+          items: [{
+            productId: product.id,
+            tierId: selectedTier ? selectedTierId : null,
+            packQuantity: selectedTier ? collectionQty : 1,
+            // The chosen amount only counts while its box is on screen; else it is the least that can be bought.
+            quantity: stock.canOrder && showQuantityPanel && qty >= 1 ? qty : minQty,
+          }],
+        }
+      : null,
+  );
 
   // click tracking
   useEffect(() => {

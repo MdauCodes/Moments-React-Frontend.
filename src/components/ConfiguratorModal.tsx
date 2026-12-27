@@ -13,6 +13,7 @@ import { getStockInfo } from "@/lib/stock";
 import { getQuickAddTiers, isQuickAddEligible } from "@/lib/quickAdd";
 import { QuickAddUomButtons } from "@/components/QuickAddUomButtons";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
+import { aboutAttr } from "@/lib/tapContext";
 
 interface ConfiguratorModalProps {
   product: Product | null;
@@ -480,6 +481,15 @@ export function ConfiguratorModal({ product, onClose, preSelectedTierId }: Confi
 
           {!stock.canOrder ? (
             <a
+              {...aboutAttr({
+                source: "PRODUCT",
+                items: [{
+                  productId: product.id,
+                  tierId: selectedTier ? selectedTierId : null,
+                  packQuantity: selectedTier ? collectionQty : 1,
+                  quantity: minQty,
+                }],
+              })}
               href={whatsappLink(
                 `Hi, I'd like to enquire about ${product.name} — it's currently showing as ${stock.isMadeToOrder ? "made to order" : "out of stock"}. Is it available?`,
               )}

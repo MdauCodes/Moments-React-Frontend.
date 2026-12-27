@@ -162,6 +162,7 @@ const AdminInventoryPage = lazy(() => import("@/routes/_adminAuth.admin.inventor
 const AdminOrdersPage = lazy(() => import("@/routes/_adminAuth.admin.orders"));
 const AdminOrderNewPage = lazy(() => import("@/routes/_adminAuth.admin.orders_.new"));
 const AdminOrderDetailPage = lazy(() => import("@/routes/_adminAuth.admin.orders.$id"));
+const AdminWhatsAppTapsPage = lazy(() => import("@/routes/_adminAuth.admin.whatsapp-taps"));
 const AdminTumaBodaSettlementsPage = lazy(() => import("@/routes/_adminAuth.admin.tumaboda-settlements"));
 const AdminPromoCodesPage = lazy(() => import("@/routes/_adminAuth.admin.promo-codes"));
 const AdminTaxDocumentsPage = lazy(() => import("@/routes/_adminAuth.admin.tax-documents"));
@@ -405,6 +406,7 @@ export default function App() {
                       <Route path="/admin/orders" element={<Suspense fallback={<AdminRouteFallback />}><AdminOrdersPage /></Suspense>} />
                       <Route path="/admin/orders/new" element={<Suspense fallback={<AdminRouteFallback />}><AdminOrderNewPage /></Suspense>} />
                       <Route path="/admin/orders/:id" element={<Suspense fallback={<AdminRouteFallback />}><AdminOrderDetailPage /></Suspense>} />
+                      <Route path="/admin/whatsapp-taps" element={<Suspense fallback={<AdminRouteFallback />}><AdminWhatsAppTapsPage /></Suspense>} />
                       <Route path="/admin/tumaboda-settlements" element={<Suspense fallback={<AdminRouteFallback />}><AdminTumaBodaSettlementsPage /></Suspense>} />
                       <Route path="/admin/promo-codes" element={<Suspense fallback={<AdminRouteFallback />}><AdminPromoCodesPage /></Suspense>} />
                       <Route path="/admin/tax-documents" element={<Suspense fallback={<AdminRouteFallback />}><AdminTaxDocumentsPage /></Suspense>} />

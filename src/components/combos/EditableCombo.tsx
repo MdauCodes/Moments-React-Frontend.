@@ -18,6 +18,7 @@ import { isRefusal,
   addMoreText, addableChoices, amountText, choicesOf, fmtPercent, leftOutText, lineKey, mergeLines, noDiscountText, quickAddChips, swappedNote, toLineInputs,
   type ComboChoice, type ComboDetail, type ComboPriceResponse, type EditLine, type ItemChoice,
 } from "@/lib/combos";
+import { useTapContext } from "@/lib/tapContext";
 
 function Photo({ url, name }: { url: string | null; name: string }) {
   return url ? (
@@ -82,6 +83,14 @@ export function EditableCombo({ detail, slug, cartId }: { detail: ComboDetail; s
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
   const [retry, setRetry] = useState(0);
+
+  // What a WhatsApp tap is about: the lines only once they differ from the combo's own.
+  useTapContext(() => {
+    if (lines && lines.length === 0) return null;
+    const now = lines ? toLineInputs(lines) : null;
+    const edited = !!now && JSON.stringify(now) !== JSON.stringify(toLineInputs(start));
+    return { source: "COMBO", combos: [{ slug, ...(edited ? { lines: now } : {}) }] };
+  });
 
   // First set of lines: the cart's own (?cart=) when editing one already in the cart, else the combo's starting products.
   useEffect(() => {

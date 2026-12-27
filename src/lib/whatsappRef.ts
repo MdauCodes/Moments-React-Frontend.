@@ -4,6 +4,9 @@
 // Opening the chat always comes first: nothing here may delay or block it.
 import { REF_ALPHABET, REF_LENGTH, newRefCode, postContactClick } from "@/lib/contactClick";
 import { googleConversion } from "@/lib/googleConversions";
+import { isTrackedPath } from "@/lib/googleTag";
+import { metaContact } from "@/lib/metaEvents";
+import { ABOUT_ATTR, readTapAbout } from "@/lib/tapContext";
 
 export { REF_ALPHABET, newRefCode };
 
@@ -33,16 +36,29 @@ export function addRef(href: string, code: string): string | null {
   return `${url.origin}${url.pathname}?text=${encodeURIComponent(`${text} (Ref: ${code})`.trim())}`;
 }
 
-/** The address to open for a WhatsApp link: with a code when it counts, otherwise unchanged. */
-export function trackedWhatsAppHref(href: string): string {
+/** Counting one thing must not stop another, or lose the code from the message. */
+function safely(count: () => void): void {
+  try {
+    count();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** The address to open for a WhatsApp link: with a code when it counts, otherwise unchanged. Every tap goes through
+ *  here, so this is the only place a WhatsApp contact is counted. `about` is the link's own details, if it has any. */
+export function trackedWhatsAppHref(href: string, about?: string | null): string {
   try {
     const pathname = window.location.pathname;
     if (STAFF_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return href;
     const code = newRefCode();
     const tracked = addRef(href, code);
     if (!tracked) return href;
-    postContactClick("WHATSAPP", pathname, code);
-    googleConversion("whatsapp");
+    safely(() => postContactClick("WHATSAPP", pathname, code, readTapAbout(about)));
+    safely(() => googleConversion("whatsapp"));
+    safely(() => {
+      if (isTrackedPath(pathname)) metaContact("whatsapp");
+    });
     return tracked;
   } catch {
     return href;
@@ -61,7 +77,7 @@ export function installWhatsAppRefs(doc: Document = document): () => void {
     if (e.type === "auxclick" && (e as MouseEvent).button !== 1) return;
     const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
     if (!link) return;
-    const next = trackedWhatsAppHref(link.href);
+    const next = trackedWhatsAppHref(link.href, link.getAttribute(ABOUT_ATTR));
     if (next !== link.href) link.href = next;
   };
   doc.addEventListener("click", onClick, true);

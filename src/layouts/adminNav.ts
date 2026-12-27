@@ -40,6 +40,7 @@ import {
   PlusCircle,
   type LucideIcon,
   RefreshCcw,
+  MessageCircle,
 } from "lucide-react";
 
 import { hasAnyPerm, PERM, type PermissionCode } from "@/lib/permissions";
@@ -85,6 +86,7 @@ export const navSections: NavSection[] = [
     label: "Orders",
     items: [
       { label: "All Orders", to: "/admin/orders", icon: ShoppingCart, requiresAny: [PERM.ORDER_VIEW] },
+      { label: "WhatsApp taps", to: "/admin/whatsapp-taps", icon: MessageCircle, requiresAny: [PERM.ORDER_MANAGE_ALL] },
       { label: "Pickup", to: "/admin/board/pickup", icon: CheckCircle2, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
       { label: "Manual Delivery", to: "/admin/board/manual-delivery", icon: PackageCheck, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
       { label: "CBD / Hand Delivery", to: "/admin/board/hand-delivery", icon: Building2, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },

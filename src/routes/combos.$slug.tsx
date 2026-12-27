@@ -20,6 +20,7 @@ import { isRefusal,
   type ComboDetail, type ComboFigures, type LineInput,
 } from "@/lib/combos";
 import { swapHeadline } from "@/lib/comboSwapRules";
+import { useTapContext } from "@/lib/tapContext";
 
 const ENDED_TEXT = "This combo has ended";
 const NOT_AVAILABLE_TEXT = "This combo is not available";
@@ -128,6 +129,15 @@ function ComboDetailPage() {
   const blocked = unavailable != null || slots.some((s) => !s.inStock || !s.packSold) || !sellable || figures == null;
   const cannotAdd = blocked || priceError != null;
   const blockedText = unavailable ?? (slots.some((s) => !s.packSold) ? "A pack in this combo is no longer sold." : blockReason ?? "A product is out of stock. Swap it to add this combo.");
+
+  // An editable combo's lines live in EditableCombo, which answers for itself. Lines are sent only once changed.
+  useTapContext(() => {
+    if (detail?.combo.editable) return null;
+    const start: LineInput[] = (detail?.items ?? []).map((i) => ({ comboItemId: i.comboItemId, productId: i.productId, packQuantity: i.packQuantity ?? 1, quantity: i.quantity }));
+    const now = linesOf(slots);
+    const edited = slots.length > 0 && JSON.stringify(now) !== JSON.stringify(start);
+    return { source: "COMBO", combos: [{ slug, ...(edited ? { lines: now } : {}) }] };
+  });
 
   // Amounts and swaps are priced by the store a moment after the last change (a few quick taps make one call).
   const sig = JSON.stringify(linesOf(slots));

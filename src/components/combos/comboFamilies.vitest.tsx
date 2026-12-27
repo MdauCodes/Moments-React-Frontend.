@@ -60,6 +60,7 @@ describe("family card", () => {
     expect(card.querySelector("a[href='/combos/cafe-start']")).toBeTruthy();
     expect(screen.queryByTestId("free-delivery-tag")).toBeNull();
     expect(decodeURIComponent(screen.getByTestId("card-whatsapp").getAttribute("href") ?? "")).toContain("(Starter)");
+    expect(screen.getByTestId("card-whatsapp").getAttribute("data-tap-about")).toContain('"source":"COMBO"');
   });
   it("shows no switch for a single combo", () => {
     render(<MemoryRouter><ComboListCard card={CAFE[0]} /></MemoryRouter>);

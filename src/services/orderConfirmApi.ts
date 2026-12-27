@@ -128,7 +128,39 @@ export interface ContactCodeInfo {
   channel: string | null;
   campaign: string | null;
   clickedAt: string | null;
+  path: string | null;
+  source: string | null;
+  items: TapLine[];
+  valueKes: number | null;
+  /** False when some lines are missing from the value. */
+  valueComplete: boolean | null;
+  outcome: TapOutcome | null;
+  orderReference: string | null;
 }
+
+export type TapOutcome = "SOLD" | "NOT_SOLD" | "NO_MESSAGE";
+
+/** One thing a tap was about, as the store priced it. */
+export interface TapLine {
+  type: string;
+  name: string;
+  pack: string | null;
+  quantity: number;
+  lineTotalKes: number | null;
+}
+
+export function readTapLines(raw: unknown): TapLine[] {
+  return (Array.isArray(raw) ? raw : []).map((l: any) => ({
+    type: String(l?.type ?? "PRODUCT"),
+    name: String(l?.name ?? "Item"),
+    pack: text(l?.pack),
+    quantity: num(l?.quantity) ?? 1,
+    lineTotalKes: num(l?.lineTotalKes),
+  }));
+}
+
+/** "2 x Kraft tub, Carton of 300" */
+export const tapLineText = (l: TapLine) => `${l.quantity} x ${[l.name, l.pack].filter(Boolean).join(", ")}`;
 
 export async function getContactCode(code: string): Promise<ContactCodeInfo> {
   const res = await adminFetch(`/api/v1/admin/marketing/contact-code/${encodeURIComponent(code)}`);
@@ -139,5 +171,12 @@ export async function getContactCode(code: string): Promise<ContactCodeInfo> {
     channel: text(data.channel),
     campaign: text(data.campaign),
     clickedAt: text(data.clickedAt),
+    path: text(data.path),
+    source: text(data.source),
+    items: readTapLines(data.items),
+    valueKes: num(data.valueKes),
+    valueComplete: typeof data.valueComplete === "boolean" ? data.valueComplete : null,
+    outcome: text(data.outcome) as TapOutcome | null,
+    orderReference: text(data.orderReference),
   };
 }
