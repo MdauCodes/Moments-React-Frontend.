@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ShoppingCart } from "lucide-react";
 import { ksh } from "@/lib/comboSaving";
@@ -42,13 +42,28 @@ export function ComboPageButton({ action, price, testId, viewTestId, className =
  *  clear for the WhatsApp button). While it is there the page gets room at its very end
  *  (styles.css, data-combo-bar), so it never sits on the last content or the footer. Sheets open above it. */
 export function ComboPageBar({ children }: { children: ReactNode }) {
+  const barRef = useRef<HTMLDivElement>(null);
+  // The cookie question reads this height and sits above the bar, so "Add to cart" is never hidden (0 when the bar is).
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const style = document.documentElement.style;
+    const sync = () => style.setProperty("--combo-bar-height", `${el.getBoundingClientRect().height}px`);
+    sync();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      style.removeProperty("--combo-bar-height");
+    };
+  }, []);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.comboBar = "on";
     return () => { delete root.dataset.comboBar; };
   }, []);
   return (
-    <div className="fixed inset-x-0 z-40 border-t border-border bg-background px-4 py-3 md:pl-56 lg:hidden" style={{ bottom: "var(--bottom-nav-height, 0px)" }} data-testid="sticky-bar">
+    <div ref={barRef} className="fixed inset-x-0 z-40 border-t border-border bg-background px-4 py-3 md:pl-56 lg:hidden" style={{ bottom: "var(--bottom-nav-height, 0px)" }} data-testid="sticky-bar">
       {children}
     </div>
   );

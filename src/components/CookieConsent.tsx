@@ -89,8 +89,8 @@ export function CookieConsent() {
          the things that are not. */
       data-mpk-overlay="cookie-consent"
       className="fixed inset-x-0 z-[120] px-2 pb-2 sm:px-5 sm:pb-5 pointer-events-none"
-      /* Sits above the phone tab bar, so its WhatsApp button can be used before a choice is made. */
-      style={{ bottom: "var(--bottom-nav-height, 0px)" }}
+      /* Sits above the phone tab bar and a combo page's "Add to cart" bar, so both can be used before a choice is made. */
+      style={{ bottom: "calc(var(--bottom-nav-height, 0px) + var(--combo-bar-height, 0px))" }}
     >
       {/* Phone: a short bar (about a sixth of the screen) so the price and the Add buttons stay
           visible. From sm up it is the fuller card with the title and the icon. */}
