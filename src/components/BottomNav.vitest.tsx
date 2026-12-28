@@ -25,6 +25,15 @@ describe("bottom bar", () => {
     expect(within(bar).queryByRole("link", { name: /Track/ })).toBeNull();
   });
 
+  it("has a WhatsApp tab to the shop's number", () => {
+    show("/");
+    const bar = screen.getByRole("navigation", { name: "Primary" });
+    const chat = within(bar).getByRole("link", { name: "Chat with us on WhatsApp" });
+    expect(chat.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/254700000000\?text=Hi/);
+    expect(chat.textContent).toBe("WhatsApp");
+    expect([...bar.children].map((el) => el.textContent)).toEqual(["Home", "Shop", "Combos", "Cart", "WhatsApp", "More"]);
+  });
+
   it("puts Track order first in More", () => {
     show("/");
     fireEvent.click(screen.getByRole("button", { name: "More" }));

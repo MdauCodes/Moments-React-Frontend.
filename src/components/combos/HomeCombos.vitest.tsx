@@ -84,6 +84,7 @@ describe("home combos", () => {
     expect(f.textContent).not.toContain("Straw");
     expect(within(f).getByRole("link", { name: "See what is inside Coffee Shop Small Combo" }).getAttribute("href")).toBe("/combos/coffee");
     expect(within(f).getByTestId("home-whatsapp").textContent).toBe("Ask");
+    expect(JSON.parse(within(f).getByTestId("home-whatsapp").getAttribute("data-tap-about")!)).toMatchObject({ source: "COMBO", combos: [{ slug: expect.any(String) }] });
     fireEvent.click(screen.getByRole("button", { name: "Add this combo to cart" }));
     await waitFor(() => expect(addCombo).toHaveBeenCalledWith("coffee"));
   });

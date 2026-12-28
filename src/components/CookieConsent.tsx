@@ -84,11 +84,13 @@ export function CookieConsent() {
       aria-label="Cookie consent"
       /* Purely a marker for the engagement gate (components/engagement/EngagementPrompts.tsx):
          while a consent choice is still outstanding, no optional marketing prompt may open on
-         top of it. Nothing about this banner's timing, wording, placement or behaviour changes —
+         top of it. Nothing about this banner's timing, wording or behaviour changes —
          it is a legal element and stays exactly as it is; it simply now takes precedence over
          the things that are not. */
       data-mpk-overlay="cookie-consent"
-      className="fixed inset-x-0 bottom-0 z-[120] px-2 pb-2 sm:px-5 sm:pb-5 pointer-events-none"
+      className="fixed inset-x-0 z-[120] px-2 pb-2 sm:px-5 sm:pb-5 pointer-events-none"
+      /* Sits above the phone tab bar and a combo page's "Add to cart" bar, so both can be used before a choice is made. */
+      style={{ bottom: "calc(var(--bottom-nav-height, 0px) + var(--combo-bar-height, 0px))" }}
     >
       {/* Phone: a short bar (about a sixth of the screen) so the price and the Add buttons stay
           visible. From sm up it is the fuller card with the title and the icon. */}

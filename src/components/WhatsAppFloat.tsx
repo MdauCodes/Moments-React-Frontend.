@@ -1,5 +1,4 @@
 import { randomWhatsAppNumber } from "@/data/products";
-import { metaContact } from "@/lib/metaEvents";
 import { openWhatsApp } from "@/lib/whatsappRef";
 
 export function WhatsAppFloat() {
@@ -8,7 +7,6 @@ export function WhatsAppFloat() {
     // Picked fresh on every click (not once per page load) so repeat
     // visitors don't all keep landing on the same line.
     const href = `https://wa.me/${randomWhatsAppNumber()}?text=${text}`;
-    metaContact("whatsapp");
     openWhatsApp(href, "noopener,noreferrer");
   };
 

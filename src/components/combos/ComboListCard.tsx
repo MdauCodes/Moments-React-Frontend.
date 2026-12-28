@@ -6,6 +6,7 @@ import { swapHeadline } from "@/lib/comboSwapRules";
 import { FamilySizeSwitch } from "@/components/combos/FamilySizeSwitch";
 import { useSiteConfig } from "@/contexts/SiteConfigContext";
 import { qualifiesFreeDelivery, sizeLabel, whatsappAskHref } from "@/lib/comboFamilies";
+import { aboutAttr } from "@/lib/tapContext";
 import { ComboPicture } from "@/components/combos/ComboPicture";
 import { NewPill } from "@/components/combos/NewPill";
 import { ComboNamesLine } from "@/components/combos/ComboNamesLine";
@@ -63,7 +64,7 @@ export function ComboListCard({ card, siblings, className = "" }: { card: ComboC
         <Link to={`/combos/${c.slug}`} className="inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-full bg-[#1f6b45] px-5 text-sm font-bold text-white hover:brightness-110" aria-label={`See this combo: ${c.name}`}>
           See this combo
         </Link>
-        <a href={whatsappAskHref(whatsappNumber, c)} target="_blank" rel="noopener noreferrer" aria-label={`Ask on WhatsApp about ${c.name}`} data-testid="card-whatsapp"
+        <a {...aboutAttr({ source: "COMBO", combos: [{ slug: c.slug }] })} href={whatsappAskHref(whatsappNumber, c)} target="_blank" rel="noopener noreferrer" aria-label={`Ask on WhatsApp about ${c.name}`} data-testid="card-whatsapp"
           className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-[#25d366]/60 bg-white px-4 text-sm font-bold text-[#128c7e] hover:bg-[#25d366]/10">
           <MessageCircle className="h-4 w-4" aria-hidden="true" />Ask
         </a>

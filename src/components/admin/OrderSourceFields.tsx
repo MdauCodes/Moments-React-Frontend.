@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { parseRefCode } from "@/lib/whatsappRef";
-import { getContactCode, type ContactCodeInfo } from "@/services/orderConfirmApi";
+import { ksh } from "@/lib/comboSaving";
+import { getContactCode, tapLineText, type ContactCodeInfo } from "@/services/orderConfirmApi";
 
 export type ContactVia = "" | "WHATSAPP" | "PHONE" | "WALK_IN" | "OTHER";
 
@@ -10,6 +11,32 @@ interface Props {
   onContactVia: (v: ContactVia) => void;
   code: string;
   onCode: (v: string) => void;
+}
+
+/** What the customer was looking at when they tapped, and any order that already has the code. */
+function CodeDetails({ info }: { info: ContactCodeInfo }) {
+  const items = info.items ?? [];
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground" data-testid="code-details">
+      {info.path && <p>Page: {info.path}</p>}
+      {items.length > 0 && (
+        <ul>
+          {items.map((l, i) => (
+            <li key={i}>{tapLineText(l)}</li>
+          ))}
+        </ul>
+      )}
+      {info.valueKes != null && (
+        <p>
+          Value: {ksh(info.valueKes)}
+          {info.valueComplete === false ? " (part of the price is not known)" : ""}
+        </p>
+      )}
+      {info.orderReference && (
+        <p className="font-semibold text-foreground">Already used on order {info.orderReference}</p>
+      )}
+    </div>
+  );
 }
 
 /** How the customer reached us, and the code from their WhatsApp message with where it came from. */
@@ -63,6 +90,7 @@ export function OrderSourceFields({ contactVia, onContactVia, code, onCode }: Pr
                   ? "Code not found. Check it with the customer's message."
                   : `Source found: ${answer.info.channel ?? "not available"}${answer.info.campaign ? `, campaign ${answer.info.campaign}` : ""}${answer.info.clickedAt ? `, clicked ${new Date(answer.info.clickedAt).toLocaleString("en-KE")}` : ""}`}
       </p>
+      {answer?.info?.found && <CodeDetails info={answer.info} />}
     </div>
   );
 }

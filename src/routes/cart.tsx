@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { openWhatsApp } from "@/lib/whatsappRef";
+import { useTapContext } from "@/lib/tapContext";
+import { cartWhatsAppMessage } from "@/lib/cartMessage";
 import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -186,17 +188,27 @@ function CartPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useTapContext(() => ({
+    source: "CART",
+    items: items.map((it) => ({
+      productId: it.productId,
+      tierId: it.tierId ?? null,
+      packQuantity: it.collectionQuantity ?? it.packQuantity ?? 1,
+      quantity: it.quantity,
+    })),
+    combos: combos.map((g) => ({
+      slug: g.slug,
+      lines: g.lines.map((l) => ({
+        comboItemId: l.comboItemId ?? null,
+        productId: l.productId,
+        packQuantity: l.packQuantity ?? 1,
+        quantity: l.quantity,
+      })),
+    })),
+  }));
+
   function handleWhatsApp() {
-    const lines = items.map((it, i) =>
-      `${i + 1}. ${it.productName} — Qty ${it.quantity}, Size ${it.size}, Material ${it.material}, Finish ${it.finish}`,
-    ).join("\n");
-    const comboLines = combos.map((g, j) => {
-      const total = g.result?.totalToPay ?? g.lines.reduce((s, l) => s + l.lineTotal, 0);
-      const inside = g.lines.map((l) => `   ${l.productName}, ${(l.packQuantity ?? 1) > 1 ? `${l.quantity} x pack of ${l.packQuantity}` : `Qty ${l.quantity}`}`).join("\n");
-      return `${items.length + j + 1}. Combo ${g.name}, total to pay ${fmt(total)}\n${inside}`;
-    });
-    const all = [lines, ...comboLines].filter(Boolean).join("\n");
-    const message = `Hi Moments Packaging, I'd like to enquire about a custom quote:\n\n${all}\n\nSubtotal: ${fmt(cartTotal)} (shipping calculated at checkout)\n\nCould you confirm pricing and lead time?`;
+    const message = cartWhatsAppMessage(items, combos, cartTotal);
     openWhatsApp(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`);
   }
 

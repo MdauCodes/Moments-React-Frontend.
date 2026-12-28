@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { installTapRetry } from "@/lib/contactClick";
 import { installContactClicks } from "@/lib/googleConversions";
 import { installWhatsAppRefs } from "@/lib/whatsappRef";
 
@@ -7,5 +8,6 @@ import { installWhatsAppRefs } from "@/lib/whatsappRef";
 export function WhatsAppRefCapture() {
   useEffect(() => installWhatsAppRefs(), []);
   useEffect(() => installContactClicks(), []);
+  useEffect(() => installTapRetry(), []);
   return null;
 }
