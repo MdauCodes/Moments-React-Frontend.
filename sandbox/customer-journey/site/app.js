@@ -1,4 +1,4 @@
-// Practice copy of the Moments Packaging customer journey. Everything here is pretend:
+// Practice copy of the Moments Packaging customer journey (the staff side is in staff.js). Everything here is pretend:
 // no server, no database, no payment, no message. Only the map pictures and fonts come from the internet.
 'use strict';
 const PRODUCTS = [
@@ -20,6 +20,7 @@ const fresh = () => ({
   step: 'shop', qty: { cups: 1, boxes: 1, bags: 1 }, name: '', phone: '', email: '', tried: false, bad: false,
   way: null, address: null, typed: '', hand: false, near: null, nearName: '', mine: false, refused: false, unknown: '', area: null, anyway: false, view: 'list', locker: null, closed: null, town: '', courier: '',
   pay: 'ready', at: 0, problem: false, tools: false, notes: true, tuma: true, loc: 'Kilimani', closing: false,
+  side: 'customer', orders: null, mine: null, open: '', tab: 'all', ask: '', size: '',
 });
 let S = fresh();
 const $ = (id) => document.getElementById(id), app = $('app');
@@ -140,7 +141,7 @@ const TRACK = {
 };
 const kind = () => (S.way === 'tuma' && S.hand ? 'hand' : S.way);
 const MSG = {
-  'Paid': () => ['Moments Packaging', `Thank you${S.name ? ', ' + esc(S.name.split(' ')[0]) : ''}. We received ${kes(goods() + fee())} for order TEST-1001. ${esc(wayWords())}.`],
+  'Paid': () => ['Moments Packaging', `Thank you${S.name ? ', ' + esc(S.name.split(' ')[0]) : ''}. We received ${esc(mine().paidFor)}.`],
   'Ready to collect': () => ['Moments Packaging', 'Your order is ready to collect at Weithaga Building, Ukwala Road.'],
   'Rider booked': () => ['Moments Packaging', 'A TumaBoda rider is booked for your order. You can follow it on this page.'],
   'On the way to you': () => ['Moments Packaging', 'Your order is on the way to ' + esc(S.address?.name) + '.'],
@@ -149,11 +150,11 @@ const MSG = {
   'Sent with the courier': () => ['Moments Packaging', `Your parcel to ${esc(S.town)} is with the courier.`],
   'Collected': () => ['Moments Packaging', 'You have collected your order. Thank you.'], 'Delivered': () => ['Moments Packaging', 'Your order was delivered. Thank you.'], 'Received': () => ['Moments Packaging', 'Your order was received. Thank you.'],
 };
-P.track = () => { const T = TRACK[kind()], now = T[S.at], last = S.at === T.length - 1;
+P.track = () => { mine(); const T = TRACK[kind()], now = T[S.at], last = S.at === T.length - 1;
   const got = T.slice(0, S.at + 1).filter((t) => MSG[t]).reverse();
   return `<div class="two"><div><h1>${S.at === 0 ? 'Thank you, your order is in' : 'Your order'}</h1><p class="sub">Order TEST-1001 · ${esc(wayWords())}</p><div class="plain"><ol class="track">${T.map((t, i) => `<li class="${i < S.at ? 'done' : i === S.at && !S.problem ? 'now' : i === S.at ? 'done' : ''}">${t}</li>`).join('')}${S.problem ? '<li class="now">Not collected in 3 days, coming back to us</li>' : ''}</ol>
 ${S.problem ? '<div class="box warn"><b>Your parcel is on its way back to our shop</b>We will call you to agree the next step.</div>' : now === 'In the locker' ? `<div class="box"><b>Collect from ${esc(S.locker.name)}</b>${esc(S.locker.address)}. Use the code Chui sent you. Please collect it within 3 days.<div class="row"><a class="btn" target="_blank" rel="noopener" href="${directions(S.locker)}">Directions</a></div></div>` : ''}</div>
-<div class="box warn"><b>Practice: move the order on</b>In real life our team, TumaBoda or Chui does this.<div class="row">${last || S.problem ? '<button class="btn f" data-do="restart">Start again</button>' : `<button class="btn f" data-do="next">Next: ${T[S.at + 1]}</button>`}${now === 'In the locker' && !S.problem ? '<button class="btn" data-do="problem">Not collected in 3 days</button>' : ''}</div></div></div>
+<div class="box warn"><b>Practice: move the order on</b>In real life our team, TumaBoda or Chui does this.<div class="row">${last || S.problem ? '<button class="btn f" data-do="restart">Start again</button>' : `<button class="btn f" data-do="next">Next: ${T[S.at + 1]}</button>`}${now === 'In the locker' && !S.problem ? '<button class="btn" data-do="problem">Not collected in 3 days</button>' : ''}<button class="btn" data-do="side" data-v="staff">See this order as staff</button></div></div></div>
 <div><h2 style="margin-top:6px">Messages the customer gets</h2><p class="d">Examples only. Nothing is sent.</p>${got.map((t) => { const [who, text] = MSG[t](); return `<div class="msg"><small>${who}</small>${text}</div>`; }).join('')}${note('The customer can always see where the order is, and hears from us at each change that matters to them.')}</div></div>`; };
 
 /* ---------- ready-made cases, for showing the journey ---------- */
@@ -169,11 +170,12 @@ const CASES = {
   manual: ['Manual delivery', { step: 'delivery', way: 'manual', town: 'Nakuru' }], pay: ['Payment', { step: 'pay', ...chosen }], waiting: ['M-Pesa request', { step: 'pay', ...chosen, pay: 'wait' }], cancelled: ['Payment cancelled', { step: 'pay', ...chosen, pay: 'cancelled' }],
   paid: ['Order received', { step: 'track', ...chosen }], inlocker: ['In the locker', { step: 'track', ...chosen, at: 3 }], notcollected: ['Not collected', { step: 'track', ...chosen, at: 3, problem: true }], collected: ['Collected', { step: 'track', ...chosen, at: 4 }],
 };
-const openCase = (k) => { S = { ...fresh(), notes: S.notes, ...WHO, ...CASES[k][1] }; };
+const openCase = (k) => { const c = CASES[k] || STAFF_CASES[k]; S = { ...fresh(), notes: S.notes, ...WHO, ...c[1] }; if (c[2]) c[2](openOrder()); };
 
 /* ---------- what each button does ---------- */
 const locate = () => (S.loc === 'refused' ? null : S.loc);
 const DO = {
+  ...STAFF_DO,
   go: (v) => { if (v !== 'contact' || goods()) S.step = v; }, more: (v) => { S.qty[v]++; }, less: (v) => { S.qty[v] = Math.max(0, S.qty[v] - 1); },
   example: () => Object.assign(S, WHO, { tried: false }), contactNext: () => { S.tried = true; if (S.name.trim() && phoneOk() && (!S.email || emailOk())) Object.assign(S, { step: 'items', tried: false }); },
   way: (v) => Object.assign(S, { way: v, refused: false, unknown: '' }), hand: (v) => { S.hand = !!v; }, tumaBack: () => { S.tuma = true; },
@@ -185,16 +187,18 @@ const DO = {
   pick: (v) => Object.assign(S, { locker: LK[v], closed: null }), unpick: () => { S.locker = null; },
   toPay: () => { if (fee() !== null) Object.assign(S, { step: 'pay', pay: 'ready' }); },
   request: () => { if (S.closing && S.way === 'locker') Object.assign(S, { step: 'delivery', closed: S.locker, near: [S.locker.lat, S.locker.lon], nearName: S.locker.name, mine: false, anyway: false, locker: null, closing: false }); else S.pay = 'wait'; },
-  paid: () => Object.assign(S, { step: 'track', at: 0, problem: false }), payAs: (v) => { S.pay = v; }, next: () => { S.at++; }, problem: () => { S.problem = true; }, restart: () => { S = { ...fresh(), notes: S.notes }; },
+  paid: () => Object.assign(S, { step: 'track', at: 0, problem: false, mine: null }), payAs: (v) => { S.pay = v; }, next: () => { S.at++; S.mine = null; }, problem: () => { S.problem = true; S.mine = null; }, restart: () => { S = { ...fresh(), notes: S.notes, side: S.side }; },
   tools: () => { S.tools = !S.tools; }, notes: () => { S.notes = !S.notes; }, tumaSet: (v) => { S.tuma = !!v; if (!v && S.address?.cbd) S.hand = true; }, locSet: (v) => { S.loc = v; }, closing: () => { S.closing = !S.closing; }, case: (v) => { openCase(v); },
 };
 const STAY = ['more', 'less', 'tools', 'notes', 'tumaSet', 'locSet', 'closing', 'hand', 'view', 'next', 'problem', 'example', 'contactNext'];
 
 function draw() {
   const on = (b) => (b ? 'on' : ''), chip = (d, v, t, b) => `<button data-do="${d}" data-v="${v}" class="${on(b)}" aria-pressed="${!!b}">${t}</button>`;
-  $('bar').innerHTML = `<div class="barrow"><span><b>TEST.</b> Practice page. No order, payment or message is real.</span><button data-do="tools" aria-expanded="${S.tools}">${S.tools ? 'Close' : 'Try cases'}</button></div>${S.tools ? `<div class="tools"><div><div><b>Jump to</b><div class="chips">${Object.entries(CASES).map(([k, c]) => chip('case', k, c[0])).join('')}</div></div>
+  const staff = S.side === 'staff', side = (v, t) => `<button data-do="side" data-v="${v}" class="${on(S.side === v)}" aria-pressed="${S.side === v}">${t}</button>`;
+  $('bar').innerHTML = `<div class="barrow"><span><b>TEST.</b> Practice page. No order, payment or message is real.</span><span class="sides">${side('customer', 'Customer')}${side('staff', 'Staff')}</span><button data-do="tools" aria-expanded="${S.tools}">${S.tools ? 'Close' : 'Try cases'}</button></div>${S.tools ? `<div class="tools"><div>${[['Customer: jump to', CASES], ['Staff: jump to', STAFF_CASES]].map(([t, list]) => `<div><b>${t}</b><div class="chips">${Object.entries(list).map(([k, c]) => chip('case', k, c[0])).join('')}</div></div>`).join('')}
 <div><b>TumaBoda</b><div class="chips">${chip('tumaSet', '1', 'Available', S.tuma)}${chip('tumaSet', '', 'Not available', !S.tuma)}</div></div><div><b>When “Use my location” is tapped</b><div class="chips">${chip('locSet', 'Kilimani', 'Customer is in Kilimani', S.loc === 'Kilimani')}${chip('locSet', 'Nakuru', 'Customer is in Nakuru', S.loc === 'Nakuru')}${chip('locSet', 'refused', 'Customer refuses', S.loc === 'refused')}</div></div>
 <div><b>Other</b><div class="chips">${chip('closing', '', 'The locker closes just before payment', S.closing)}${chip('notes', '', 'Show the reasons', S.notes)}${chip('restart', '', 'Start again')}</div></div></div></div>` : ''}`;
+  $('steps').hidden = staff; document.body.classList.toggle('staff', staff); if (staff) { $('basket').textContent = 'Staff pages (example)'; app.innerHTML = staffPage(); return; }
   const order = ['shop', 'contact', 'items', 'delivery', 'pay', 'track'], i = order.indexOf(S.step);
   $('steps').innerHTML = ['Basket', 'Details', 'Items', 'Delivery', 'Pay', 'Track'].map((t, n) => `<span class="${n < i ? 'done' : n === i ? 'now' : ''}">${t}</span>`).join('');
   const count = Object.values(S.qty).reduce((a, b) => a + b, 0); $('basket').textContent = `Basket: ${count} ${count === 1 ? 'pack' : 'packs'}`;
@@ -213,7 +217,8 @@ document.addEventListener('click', (e) => {
   const what = b.dataset.do, before = S.step, v = b.dataset.v ?? '';
   DO[what](v); if (what === 'case') S.tools = false; draw();
   const again = document.querySelector(`[data-do="${what}"][data-v="${CSS.escape(v)}"]`) || document.querySelector(`[data-do="${what}"]`);
-  if (S.step !== before || what === 'case' || what === 'restart') scrollTo(0, 0);
+  if (S.side === 'staff' || what === 'side') { if (['side', 'tab', 'open', 'case', 'restart', 'step', 'sendAs'].includes(what)) scrollTo(0, 0); }
+  else if (S.step !== before || what === 'case' || what === 'restart') scrollTo(0, 0);
   else if (!STAY.includes(what)) { const open = document.querySelector('.panel, .c.on'); if (open) scrollTo(0, scrollY + open.getBoundingClientRect().top - 70); }
   if (again) again.focus({ preventScroll: true });
 });
@@ -233,7 +238,7 @@ document.addEventListener('keydown', (e) => {
   if (['name', 'phone', 'email'].includes(k) && S.step === 'contact') { DO.contactNext(); draw(); }
 });
 let w = wide(); addEventListener('resize', () => { if (wide() !== w) { w = wide(); draw(); } });
-const see = new URLSearchParams(location.search); if (see.has('plain')) S.notes = false; if (CASES[see.get('see')]) openCase(see.get('see'));
+const see = new URLSearchParams(location.search); if (see.has('plain')) S.notes = false; if (CASES[see.get('see')] || STAFF_CASES[see.get('see')]) openCase(see.get('see'));
 draw();
 // Only for taking pictures: start the page at the opened choice.
-if (see.has('focus') && S.way && S.step === 'delivery') { document.querySelector('header').hidden = true; $('steps').hidden = true; const o = document.querySelector(wide() ? 'h1' : '.c.on'); app.style.marginTop = -(o.offsetTop - $('bar').offsetHeight - 14) + 'px'; }
+if (see.has('focus') && S.side === 'customer' && S.way && S.step === 'delivery') { document.querySelector('header').hidden = true; $('steps').hidden = true; const o = document.querySelector(wide() ? 'h1' : '.c.on'); app.style.marginTop = -(o.offsetTop - $('bar').offsetHeight - 14) + 'px'; }

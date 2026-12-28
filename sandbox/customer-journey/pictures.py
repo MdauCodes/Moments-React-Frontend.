@@ -5,7 +5,7 @@ from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 out = os.path.abspath(sys.argv[1]); pics = os.path.join(out, 'pictures'); os.makedirs(pics, exist_ok=True)
 exe = sorted(glob.glob(os.environ['LOCALAPPDATA'] + '/ms-playwright/chromium_headless_shell-*/*/*headless*shell*.exe'))[-1]
-P = [  # case, title, what to say about it
+P = [  # customer side: case, title, what to say about it
  ('basket', 'Basket', 'The customer starts from the basket, as today.'),
  ('details', 'Details', 'Name, phone and email, asked once. The page says that a locker needs an email.'),
  ('items', 'Check items', 'A last look at the items before choosing delivery.'),
@@ -29,13 +29,33 @@ P = [  # case, title, what to say about it
  ('notcollected', 'If it is not collected in 3 days', 'The parcel comes back to us and we call the customer.'),
  ('collected', 'Collected', 'The journey is finished.'),
 ]
+STAFF = [
+ ('board', 'Staff: all orders', 'Every order on one board, with a label for how it goes out. Orders that need a person are marked.'),
+ ('attention', 'Staff: what needs attention', 'Only the orders where a person must do something, and what it is.'),
+ ('chuiboard', 'Staff: the Chui Delivery board', 'Chui orders have their own board beside TumaBoda, because their steps are different.'),
+ ('neworder', 'Staff: a new locker order', 'Check the payment, then prepare the order, as for any other order.'),
+ ('packed', 'Staff: packed, choose the size', 'The page suggests a size. Staff decide once it is packed.'),
+ ('confirm', 'Staff: book with Chui', 'A second question before booking, because Chui charges for each parcel and it cannot be cancelled here.'),
+ ('booked', 'Staff: print the label', 'After booking, print the label and hand the parcel to Chui.'),
+ ('toobig', 'Staff: when it may be too big', 'A warning, not a block. Staff call the customer and send it another way.'),
+ ('noanswer', 'Staff: when Chui does not answer', 'Staff check with Chui first, so the parcel is never paid for twice.'),
+ ('lockershut', 'Staff: when the locker has closed', 'Nothing is booked. Staff call the customer and choose another locker.'),
+ ('waiting2', 'Staff: not collected after 2 days', 'Staff are told in time to remind the customer.'),
+ ('cameback', 'Staff: when a parcel comes back', 'Call the customer, then book again or send it another way.'),
+ ('tumapack', 'Staff: a TumaBoda order', 'Marking it ready books the rider at once, so it is packed first.'),
+ ('tumafail', 'Staff: when no rider is booked', 'The order says so. Staff try again or send it another way.'),
+ ('handout', 'Staff: hand delivery in the CBD', 'Our own team carries it, so staff mark each step.'),
+ ('courier', 'Staff: manual delivery', 'Staff agree the courier and the cost with the customer, then mark each step.'),
+ ('shopready', 'Staff: pickup at the shop', 'Call the customer, then hand the order over.'),
+]
+STAFF_CASES = [p[0] for p in STAFF]; P += STAFF
 TALL = ('pickup', 'door', 'cbd', 'out', 'down', 'lockers', 'areas', 'nakuru', 'chosen', 'closed', 'manual', 'inlocker', 'notcollected', 'collected', 'four')
 url = f'file:///{here}/site/index.html?plain&focus&see='
 def shoot(job):
     n, case, size, w, h, scale = job
     subprocess.run([exe, '--hide-scrollbars', f'--force-device-scale-factor={scale}', f'--window-size={w},{h}', '--virtual-time-budget=9000', f'--screenshot={pics}\\{n:02d}-{case}-{size}.png', url + case], capture_output=True, timeout=240)
 if len(sys.argv) < 3:
-    jobs = [(n, p[0], *s) for n, p in enumerate(P, 1) for s in (('phone', 390, 1130 if p[0] in TALL else 844, 2), ('computer', 1280, 1180 if p[0] in ('lockers', 'closed') else 860, 1.5))]
+    jobs = [(n, p[0], *s) for n, p in enumerate(P, 1) for s in (('phone', 390, 1130 if p[0] in TALL or p[0] in STAFF_CASES else 844, 2), ('computer', 1280, 1180 if p[0] in ('lockers', 'closed', 'toobig', 'board', 'cameback', 'lockershut') else 860, 1.5))]
     with ThreadPoolExecutor(3) as ex: list(ex.map(shoot, jobs))
 def src(n, case, size):
     i = Image.open(f'{pics}/{n:02d}-{case}-{size}.png').convert('RGB'); b = io.BytesIO(); i.save(b, 'JPEG', quality=88); return 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()
@@ -47,16 +67,17 @@ doc = f'''<meta charset="utf-8"><title>Moments Packaging: checkout and delivery 
 section{{width:297mm;height:209.5mm;padding:12mm 14mm;page-break-after:always;position:relative;overflow:hidden;background:#fdfaf3}}section:last-child{{page-break-after:auto}}
 h1{{font:600 30pt/1.2 Georgia,serif;color:#1a472a;margin:8mm 0 3mm}}h2{{font:600 20pt/1.2 Georgia,serif;color:#1a472a;margin:0}}p{{margin:1.5mm 0 5mm;max-width:250mm}}
 .s{{display:flex;gap:10mm;align-items:flex-start}}.s img{{border:.4mm solid #cfc3b3;display:block}}.ph{{height:153mm;border-radius:5mm}}.co{{max-width:186mm;max-height:153mm;border-radius:2mm}}
-.f{{display:flex;flex-wrap:wrap;align-items:center;gap:2mm;margin:0 0 7mm}}.f b{{width:52mm}}.f span{{background:#fff;border:.4mm solid #1a472a;border-radius:3mm;padding:2mm 3mm}}.f i{{font-style:normal;color:#b4532a}}
+.f{{display:flex;flex-wrap:wrap;align-items:center;gap:2mm;margin:0 0 5mm}}.f b{{width:52mm}}.f span{{background:#fff;border:.4mm solid #1a472a;border-radius:3mm;padding:2mm 3mm}}.f i{{font-style:normal;color:#b4532a}}
 footer{{position:absolute;bottom:5mm;left:14mm;right:14mm;font-size:8.5pt;color:#6b6459;display:flex;justify-content:space-between}}</style>
-<section><img src="{logo}" style="height:20mm"><h1>Checkout and delivery: the customer journey</h1><p>How a customer goes from the basket to receiving the order, with Chui lockers as a new choice. This is a recommendation. Nothing here is live.</p>
+<section><img src="{logo}" style="height:20mm"><h1>Checkout and delivery: customer and staff</h1><p>How a customer goes from the basket to receiving the order, with Chui lockers as a new choice, and then what staff do.</p><p> This is a recommendation. Nothing here is live.</p>
 <div class="f"><b>Every order</b>{flow(['Basket', 'Details', 'Check items', 'Choose delivery', 'Pay', 'Follow the order'])}</div>
 <div class="f"><b>1. Pick up at our shop</b>{flow(['No delivery fee', 'We call when ready', 'Collected'])}</div>
 <div class="f"><b>2. TumaBoda to the door</b>{flow(['Price by location', 'Rider booked', 'On the way', 'Delivered'])}</div>
 <div class="f"><b>&nbsp;&nbsp;&nbsp;&nbsp;In the CBD, by hand</b>{flow(['KES 150, free from KES 5,000', 'On the way', 'Delivered'])}</div>
 <div class="f"><b>3. Chui smart locker</b>{flow(['KES 249 flat', 'Choose a locker', 'On the way', 'Code from Chui', 'Collected within 3 days'])}</div>
 <div class="f"><b>4. Manual delivery</b>{flow(['Outside Nairobi', 'Courier agreed by phone', 'Customer pays the courier', 'Received'])}</div>
-<p style="font-size:10pt;color:#6b6459">Locker names and places come from Chui's list. Product prices, TumaBoda prices and the customer are examples.</p><footer><span>Moments Packaging, customer journey</span><span>29 December 2026</span></footer></section>'''
+<div class="f"><b>Staff, for a locker</b>{flow(['Check payment', 'Pack', 'Choose size', 'Book with Chui', 'Label, hand over', 'Follow it'])}</div>
+<p style="font-size:10pt;color:#6b6459">Locker names and places come from Chui's list. Product prices, TumaBoda prices and the customer are examples.</p><footer><span>Moments Packaging, customer and staff journeys</span><span>29 December 2026</span></footer></section>'''
 for n, (c, t, d) in enumerate(P, 1):
     doc += f'<section><h2>{e(t)}</h2><p>{e(d)}</p><div class="s"><img class="ph" src="{src(n, c, "phone")}"><img class="co" src="{src(n, c, "computer")}"></div><footer><span>Practice page, not live</span><span>{n} of {len(P)}</span></footer></section>'
 tmp = os.path.join(here, 'flow-tmp.html'); open(tmp, 'w', encoding='utf-8').write(doc)
