@@ -6,7 +6,7 @@ vi.mock("@/services/chuiApi", () => ({ chuiApi: api }));
 vi.mock("@/services/commerceApi", () => ({ getOrder: vi.fn().mockResolvedValue({ order: undefined }) }));
 vi.mock("@/components/admin/GenericNextActionButton", () => ({ GenericNextActionButton: () => null }));
 vi.mock("@/lib/adminErrorToast", () => ({ reportAdminError: vi.fn() }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { message: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
 import { ChuiLockerPanel } from "@/components/admin/ChuiLockerPanel";
 
@@ -39,13 +39,19 @@ describe("ChuiLockerPanel", () => {
     await waitFor(() => expect(api.book).toHaveBeenCalledWith("o1", "L"));
   });
 
-  it("with no answer from Chui, checks with the same size and offers no new booking", async () => {
+  it("with no answer from Chui, only asks, and books again only after a confirm", async () => {
     api.panel.mockResolvedValue(panel([parcel({ state: "BOOKING", answerMissing: true, size: "S" })]));
+    api.check.mockResolvedValue(panel([parcel({ state: "BOOKING", answerMissing: true, size: "S", lastError: "Chui has no parcel for this order. You can book it again." })]));
     api.book.mockResolvedValue(panel([parcel({ size: "S" })]));
     show();
     await screen.findByText("Chui did not answer. We do not know yet if the parcel was booked.");
     expect(bookButton()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Check with Chui" }));
+    await screen.findByText("Chui has no parcel for this order. You can book it again.");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Book it again" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Book it again" }));
+    expect(api.book).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, book it" }));
     await waitFor(() => expect(api.book).toHaveBeenCalledWith("o1", "S"));
   });
 

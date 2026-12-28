@@ -6,6 +6,8 @@ const CALL_YOU = ["COMING_BACK", "RETURNED", "PARCEL_PROBLEM"];
 export function LockerNote({ order }: { order: CustomerOrder }) {
   if (order.fulfillmentType !== "CHUI_LOCKER") return null;
   const status = order.statusV2 ?? "";
+  // Without the email, the store sends no locker name, so there may be nothing to say.
+  if (!order.chuiLockerName && status !== "IN_LOCKER" && !CALL_YOU.includes(status)) return null;
   return (
     <div className="mt-4 rounded-xl border border-border bg-background/60 p-3 text-sm">
       <p className="text-xs uppercase tracking-widest text-muted-foreground">Parcel locker</p>

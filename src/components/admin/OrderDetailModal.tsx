@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ComboOrderBadge } from "@/components/admin/ComboOrderBadge";
 import { ComboThumb } from "@/components/admin/combos/ComboThumb";
 import { groupOrderLines } from "@/lib/combos";
@@ -66,6 +66,7 @@ function statusLabel(raw: string | undefined | null): string {
  */
 export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   const [order, setOrder] = useState<OrderRecord | null>(null);
+  const shownOrder = useRef<OrderRecord | null>(null);
   const [loading, setLoading] = useState(false);
   const [staffNotes, setStaffNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
@@ -125,7 +126,12 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
       if (document.visibilityState !== "visible") return;
       getOrder(orderId)
         .then((res) => {
-          if (res.order) setOrder(res.order);
+          const fresh = res.order;
+          if (!fresh) return;
+          // Locker orders only: lines the store itself wrote must reach the notes box, or the next save would erase them.
+          const before = shownOrder.current ?? undefined;
+          setStaffNotes((draft) => keepServerNotes(draft, before, fresh));
+          setOrder(fresh);
         })
         .catch(() => {
           // Silent — this is a background convenience refresh, not a user-initiated action;
@@ -136,11 +142,14 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   }, [orderId]);
 
   const o = order as (OrderRecord & Record<string, any>) | null;
+  shownOrder.current = order;
 
   const canClose = !o || o.fulfillmentType !== "TUMABODA_DELIVERY" || tumaBodaOrderIsReadyOrBeyond(o);
 
   function handleOrderUpdated(updated: OrderRecord) {
-    setStaffNotes((draft) => keepServerNotes(draft, o ?? undefined, updated));
+    // What is shown now, not when the button was pressed: the refresh above may have come in between.
+    const before = shownOrder.current ?? undefined;
+    setStaffNotes((draft) => keepServerNotes(draft, before, updated));
     setOrder(updated);
     setSelectedStatus(updated.status);
     onChanged?.();
@@ -412,7 +421,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                         {o.deliveryFeeAmount != null ? formatKes(o.deliveryFeeAmount) : "Not yet arranged"}
                         <DeliveryFeeStatusBadge status={o.deliveryFeeStatus ?? "UNPAID"} />
                       </span>
-                    ) : o.fulfillmentType === "PICKUP" ? (
+                    ) : o.fulfillmentType === "PICKUP" && !(Number(o.shippingFee) > 0) ? (
                       "Free (pickup)"
                     ) : Number(o.shippingFee) === 0 ? (
                       "Free"

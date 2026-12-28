@@ -120,6 +120,25 @@ export function ChuiLockerPanel({
     });
   }
 
+  /** Only asks. It never books, so nothing is charged. */
+  async function askChui() {
+    await act("check", async () => {
+      const next = await chuiApi.check(order.id);
+      if (next.parcels[0]?.answerMissing) toast.message("Chui has no parcel for this order.");
+      else toast.success("Chui has the parcel");
+      return next;
+    });
+  }
+
+  async function settle(outcome: ChuiParcelState, note: string) {
+    await act("settle", async () => {
+      const next = await chuiApi.settle(order.id, outcome, note);
+      if (next.parcels[0]?.state === outcome) toast.success("Saved");
+      else toast.message("Chui does have this parcel, so it is kept.");
+      return next;
+    });
+  }
+
   function printLabel() {
     // Opened before the request, or the browser blocks the new tab.
     const tab = window.open("", "_blank");
@@ -184,7 +203,7 @@ export function ChuiLockerPanel({
           <div className="border-t pt-2">
             <Row label="State" value={parcel.stateLabel} bold />
             <Row label="Our number" value={parcel.ourNumber} />
-            <Row label="Chui number" value={parcel.chuiNumber ?? "None yet"} />
+            <Row label="Chui number" value={<span className="break-all">{parcel.chuiNumber ?? "None yet"}</span>} />
             <Row label="Size" value={sizeName(parcel.size)} />
             <Row label="Booked" value={parcel.bookedAt ? `${when(parcel.bookedAt)}${parcel.bookedBy ? ` by ${parcel.bookedBy}` : ""}` : "Not yet"} />
             {parcel.inLockerSince && <Row label="In locker since" value={when(parcel.inLockerSince)} />}
@@ -203,11 +222,32 @@ export function ChuiLockerPanel({
 
         {parcel?.answerMissing && (
           <div className="border-t pt-2">
-            <div className={warning}>Chui did not answer. We do not know yet if the parcel was booked.</div>
-            {open && parcel.size && (
-              <button type="button" className="admin-btn admin-btn-primary" disabled={!!busy} onClick={() => void book(parcel.size!)}>
-                {spin("book")}Check with Chui
-              </button>
+            <div className={warning}>{parcel.lastError ?? "Chui did not answer. We do not know yet if the parcel was booked."}</div>
+            {!confirming ? (
+              <div className="flex gap-2">
+                <button type="button" className="admin-btn admin-btn-primary" disabled={!!busy} onClick={() => void askChui()}>
+                  {spin("check")}Check with Chui
+                </button>
+                {open && parcel.size && (
+                  <button type="button" className="admin-btn admin-btn-ghost" disabled={!!busy} onClick={() => setConfirming(true)}>
+                    Book it again
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div>
+                <p className="mb-2 text-xs">
+                  Chui is asked first, and a parcel it already has is kept. If it has none, one is booked now. Chui charges for every parcel booked.
+                </p>
+                <div className="flex gap-2">
+                  <button type="button" className="admin-btn admin-btn-primary" disabled={!!busy} onClick={() => void book(parcel.size!)}>
+                    {spin("book")}Yes, book it
+                  </button>
+                  <button type="button" className="admin-btn admin-btn-ghost" disabled={!!busy} onClick={() => setConfirming(false)}>
+                    Not now
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -279,7 +319,7 @@ export function ChuiLockerPanel({
             key={parcel.id + parcel.state}
             answerMissing={parcel.answerMissing}
             busy={!!busy}
-            onSave={(outcome, note) => void act("settle", () => chuiApi.settle(order.id, outcome, note), "Saved")}
+            onSave={(outcome, note) => void settle(outcome, note)}
           />
         )}
 

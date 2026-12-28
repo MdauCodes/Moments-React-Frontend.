@@ -354,7 +354,7 @@ function OrderDetailPage() {
               <h2 className="font-display text-lg">Summary</h2>
               <dl className="mt-4 space-y-2 text-sm">
                 <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{fmt(order.subtotal)}</dd></div>
-                <div className="flex justify-between"><dt className="text-muted-foreground">Shipping</dt><dd>{order.fulfillmentType === "MANUAL_DELIVERY" ? "Paid to courier" : order.fulfillmentType === "PICKUP" ? "Free (pickup)" : order.shippingFee === 0 ? "Free" : fmt(order.shippingFee)}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">Shipping</dt><dd>{order.shippingFee > 0 ? fmt(order.shippingFee) : order.fulfillmentType === "MANUAL_DELIVERY" ? "Paid to courier" : order.fulfillmentType === "PICKUP" ? "Free (pickup)" : "Free"}</dd></div>
                 {savings.comboSaving > 0 && <div className="flex justify-between text-accent" data-testid="order-combo-saving"><dt>Combo saving</dt><dd>-{fmt(savings.comboSaving)}</dd></div>}
                 {savings.other > 0 && <div className="flex justify-between text-accent" data-testid="order-other-discount"><dt>{savings.otherLabel}</dt><dd>-{fmt(savings.other)}</dd></div>}
                 <div className="border-t border-border pt-2 flex justify-between font-semibold"><dt>Total</dt><dd>{fmt(order.total)}</dd></div>
@@ -407,9 +407,11 @@ function OrderDetailPage() {
                         Nairobi stage / office: {order.courierStageOrOffice}
                       </p>
                     )}
-                    <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                      Transport cost is paid directly to the sacco on collection — not included in your order total.
-                    </p>
+                    {!(order.shippingFee > 0) && (
+                      <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                        Transport cost is paid directly to the sacco on collection — not included in your order total.
+                      </p>
+                    )}
                   </>
                 ) : order.fulfillmentType === "PICKUP" ? (
                   <p className="text-muted-foreground text-xs">
