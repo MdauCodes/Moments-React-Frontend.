@@ -6,6 +6,7 @@ import { GenericNextActionButton } from "@/components/admin/GenericNextActionBut
 import { TumaBodaOtpChip } from "@/components/admin/TumaBodaOtpCard";
 import { BOARD_COLUMNS, resolveBoardColumnKey, isExceptionStatus, tumaBodaHasMovedPastPickup } from "@/lib/fulfillmentBoardColumns";
 import type { FulfillmentModeKey } from "@/lib/fulfillmentModes";
+import { riderMayBeBooked } from "@/lib/adminErrorToast";
 import type { OrderRecord } from "@/services/commerceMock";
 
 /** Human-readable sub-status for a TumaBoda card — the raw webhook status (accepted/
@@ -22,6 +23,7 @@ import type { OrderRecord } from "@/services/commerceMock";
  *  Verification queue), not a call to action. */
 function tumaBodaSubLabel(order: OrderRecord & Record<string, any>): string | null {
   if (!order.tumabodaDeliveryId) {
+    if (riderMayBeBooked(order.tumabodaBookingFailureReason)) return "Rider may be booked — check on TumaBoda";
     return order.tumabodaBookingFailureReason ? "Booking failed — needs retry" : "Booking rider…";
   }
   if (!order.tumabodaStatus) return null;

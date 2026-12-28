@@ -12,7 +12,7 @@ import { resolveStatusDisplay } from "@/lib/orderStatusV2";
 import { tumaBodaHasMovedPastPickup } from "@/lib/fulfillmentBoardColumns";
 import { formatKes, formatDate } from "@/components/admin/commerceUi";
 import { retryTumaBodaDelivery, restartTumaBodaDelivery, rerouteToManualDelivery, getOrder, checkTumaBodaStatusNow } from "@/services/commerceApi";
-import { reportAdminError } from "@/lib/adminErrorToast";
+import { reportAdminError, riderMayBeBooked } from "@/lib/adminErrorToast";
 import type { OrderRecord } from "@/services/commerceMock";
 
 /** Order.status has reached READY_FOR_DISPATCH — the order has been marked ready, even if
@@ -224,13 +224,17 @@ export function TumaBodaFulfillmentPanel({
         {readyOrBeyond && !o.tumabodaDeliveryId && (
           <>
             <div className="mb-2 rounded-md border border-dashed bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {o.tumabodaBookingFailureReason
-                ? `Booking failed: ${o.tumabodaBookingFailureReason}`
-                : "Payment succeeded but the TumaBoda delivery hasn't been created yet."}{" "}
-              No rider has been summoned for this order.{" "}
-              {o.tumabodaAutoRetryExhausted
-                ? "Automatic retry has given up after repeated failures — this now needs a manual retry."
-                : "This retries automatically on a backoff schedule — this panel updates on its own if that succeeds, no need to keep clicking Retry."}
+              {riderMayBeBooked(o.tumabodaBookingFailureReason) ? o.tumabodaBookingFailureReason : (
+                <>
+                  {o.tumabodaBookingFailureReason
+                    ? `Booking failed: ${o.tumabodaBookingFailureReason}`
+                    : "Payment succeeded but the TumaBoda delivery hasn't been created yet."}{" "}
+                  No rider has been summoned for this order.{" "}
+                  {o.tumabodaAutoRetryExhausted
+                    ? "Automatic retry has given up after repeated failures — this now needs a manual retry."
+                    : "This retries automatically on a backoff schedule — this panel updates on its own if that succeeds, no need to keep clicking Retry."}
+                </>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button className="admin-btn admin-btn-ghost" disabled={retryBusy} onClick={handleRetry}>

@@ -63,6 +63,10 @@ export function reportAdminError(err: unknown, context: string): void {
   });
 }
 
+/** The store says this when TumaBoda gave no clear answer to a grouped booking: a rider may be coming, so staff check first.
+ *  The words are the store's own (TumaBodaGroupBookingService). */
+export const riderMayBeBooked = (reason: string | null | undefined): boolean => !!reason?.includes("may already be booked");
+
 /**
  * TumaBoda booking failed for this order (see Order.tumabodaBookingFailureReason on the
  * backend) — a business-logic failure embedded in an otherwise-200 response, not a thrown
@@ -78,8 +82,8 @@ export function reportTumaBodaBookingFailure(reference: string, reason: string):
     `When: ${nairobiTimestamp()} (Nairobi)`,
   ].join("\n");
 
-  toast.error(`TumaBoda booking failed — ${reference}`, {
-    description: `${reason} — no rider has been summoned for this order. Retry from the order detail page.`,
+  toast.error(riderMayBeBooked(reason) ? `Check on TumaBoda — ${reference}` : `TumaBoda booking failed — ${reference}`, {
+    description: riderMayBeBooked(reason) ? reason : `${reason} — no rider has been summoned for this order. Retry from the order detail page.`,
     duration: 30000,
     action: {
       label: "Forward to Developer",
