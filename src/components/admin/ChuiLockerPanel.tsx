@@ -99,7 +99,7 @@ export function ChuiLockerPanel({
       }
       if (done) toast.success(done);
     } catch (err) {
-      reportAdminError(err, "Parcel locker");
+      reportAdminError(err, "Chui Delivery");
       await load();
     } finally {
       await refreshOrder();
@@ -164,7 +164,7 @@ export function ChuiLockerPanel({
   if (!panel) {
     return (
       <>
-        <Section title="Parcel locker">
+        <Section title="Chui Delivery">
           {loadError ? (
             <>
               <div className={warning}>{loadError}</div>
@@ -189,7 +189,7 @@ export function ChuiLockerPanel({
 
   return (
     <>
-      <Section title="Parcel locker">
+      <Section title="Chui Delivery">
         <Row label="Locker" value={panel.lockerName ?? "Not chosen"} />
         {panel.lockerAddress && <Row label="Address" value={panel.lockerAddress} />}
         {!panel.lockerOpen && (

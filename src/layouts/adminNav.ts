@@ -94,7 +94,7 @@ export const navSections: NavSection[] = [
       { label: "Manual Delivery", to: "/admin/board/manual-delivery", icon: PackageCheck, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
       { label: "CBD / Hand Delivery", to: "/admin/board/hand-delivery", icon: Building2, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
       { label: "TumaBoda", to: "/admin/board/tumaboda", icon: ScanLine, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
-      { label: "Parcel locker", to: "/admin/board/locker", icon: Package, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
+      { label: "Chui Delivery", to: "/admin/board/locker", icon: Package, requiresAny: [PERM.ORDER_VERIFY_PAYMENT, PERM.ORDER_PREPARE, PERM.ORDER_DISPATCH, PERM.ORDER_MANAGE_ALL] },
     ],
   },
   {
@@ -114,8 +114,8 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Delivery Settings", to: "/admin/delivery-settings", icon: MapPin, requiresAny: [PERM.SETTINGS_MANAGE] },
       { label: "Delivery Zones", to: "/admin/delivery-zones", icon: Truck, requiresAny: [PERM.SETTINGS_MANAGE] },
-      { label: "Parcel Lockers", to: "/admin/chui-lockers", icon: Package, adminOnly: true },
-      { label: "Locker Test", to: CHUI_TEST_PATH, icon: Package, adminOnly: true },
+      { label: "Chui Delivery Settings", to: "/admin/chui-lockers", icon: Package, adminOnly: true },
+      { label: "Chui Delivery Test", to: CHUI_TEST_PATH, icon: Package, adminOnly: true },
       { label: "TumaBoda Settlements", to: "/admin/tumaboda-settlements", icon: HandCoins, requiresAny: [PERM.SETTINGS_MANAGE] },
     ],
   },

@@ -311,7 +311,7 @@ export function DispatchChecklist({ order, onClose, onDispatched }: Props) {
               )}
 
               {isLocker && !isDispatched && (
-                <p style={{ fontSize: 12, margin: 0 }}>Parcel locker order. Book its parcel from the order page.</p>
+                <p style={{ fontSize: 12, margin: 0 }}>Chui Delivery order. Book its parcel from the order page.</p>
               )}
 
               {/* Rider verification — TumaBoda orders only */}

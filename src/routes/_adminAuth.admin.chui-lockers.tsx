@@ -13,9 +13,9 @@ const SYSTEM_WORDS = { LIVE: "The real Chui", TEST: "Chui test system", PRETEND:
 function ChuiLockersPage() {
   const { isAdmin } = useAuth();
   const [reloadKey, setReloadKey] = useState(0);
-  if (!isAdmin) return <AdminLayout title="Parcel Lockers"><Forbidden resource="parcel locker settings" /></AdminLayout>;
+  if (!isAdmin) return <AdminLayout title="Chui Delivery Settings"><Forbidden resource="Chui Delivery settings" /></AdminLayout>;
   return (
-    <AdminLayout title="Parcel Lockers" onReload={() => setReloadKey((k) => k + 1)}>
+    <AdminLayout title="Chui Delivery Settings" onReload={() => setReloadKey((k) => k + 1)}>
       <Settings reloadKey={reloadKey} />
     </AdminLayout>
   );
@@ -34,7 +34,7 @@ function Settings({ reloadKey }: { reloadKey: number }) {
   }
 
   useEffect(() => {
-    chuiApi.settings().then(show).catch((err) => reportAdminError(err, "Failed to load parcel locker settings"));
+    chuiApi.settings().then(show).catch((err) => reportAdminError(err, "Failed to load Chui Delivery settings"));
   }, [reloadKey]);
 
   async function save() {
@@ -43,7 +43,7 @@ function Settings({ reloadKey }: { reloadKey: number }) {
       show(await chuiApi.saveSettings(enabled, fee.trim() === "" ? null : Number(fee)));
       toast.success("Saved");
     } catch (err) {
-      reportAdminError(err, "Failed to save parcel locker settings");
+      reportAdminError(err, "Failed to save Chui Delivery settings");
     } finally {
       setBusy(null);
     }
@@ -75,7 +75,7 @@ function Settings({ reloadKey }: { reloadKey: number }) {
           <div className="admin-panel" style={{ padding: 20, display: "grid", gap: 12, justifyItems: "start" }}>
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
               <input type="checkbox" role="switch" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-              Parcel lockers on
+              Chui Delivery on
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               Fee (KES)

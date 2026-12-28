@@ -392,7 +392,7 @@ function AdminOrderDetailPage() {
                   </div>
                   <div style={{ marginTop: 4, fontSize: 13 }}>
                     {order.fulfillmentType === "CHUI_LOCKER"
-                      ? `Parcel locker: ${order.chuiLockerName ?? "not chosen"}`
+                      ? `Chui Delivery: ${order.chuiLockerName ?? "not chosen"}`
                       : String(order.fulfillmentType).replace(/_/g, " ")}
                   </div>
                 </>

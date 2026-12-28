@@ -37,7 +37,7 @@ const ALLOWED: Partial<Record<ChuiParcelState, ChuiTestStep[]>> = {
 
 function ChuiTestPageRoute() {
   const { isAdmin } = useAuth();
-  if (!isAdmin) return <AdminLayout title="Locker Test"><Forbidden resource="the locker test page" /></AdminLayout>;
+  if (!isAdmin) return <AdminLayout title="Chui Delivery Test"><Forbidden resource="the Chui Delivery test page" /></AdminLayout>;
   return <TestPage />;
 }
 
@@ -64,7 +64,7 @@ function TestPage() {
     try {
       await run();
     } catch (err) {
-      reportAdminError(err, "Locker test");
+      reportAdminError(err, "Chui Delivery test");
     } finally {
       setBusy(false);
     }
@@ -73,7 +73,7 @@ function TestPage() {
   const update = (run: () => Promise<ChuiTestPage>) => void act(async () => setPage(await run()));
 
   return (
-    <AdminLayout title="Locker Test" onReload={() => setReloadKey((k) => k + 1)}>
+    <AdminLayout title="Chui Delivery Test" onReload={() => setReloadKey((k) => k + 1)}>
       {!page && !failed ? (
         <div className="admin-empty">Loading…</div>
       ) : !page || !page.available ? (

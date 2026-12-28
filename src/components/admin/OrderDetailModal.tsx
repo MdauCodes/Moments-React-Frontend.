@@ -481,7 +481,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                         : o.fulfillmentType === "PICKUP"
                           ? "Pickup at shop"
                           : o.fulfillmentType === "CHUI_LOCKER"
-                            ? `Parcel locker: ${o.chuiLockerName ?? "not chosen"}`
+                            ? `Chui Delivery: ${o.chuiLockerName ?? "not chosen"}`
                           : "TumaBoda delivery"
                     }
                   />

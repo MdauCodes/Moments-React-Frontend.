@@ -170,7 +170,7 @@ export function customerStatusLabel(
   return resolveStatusDisplay(fulfillmentType, statusV2)?.label ?? null;
 }
 
-/** Readable delivery type, e.g. for receipts. */
+/** Readable delivery type for customers, e.g. on receipts. Staff pages say "Chui Delivery". */
 export function fulfillmentWords(fulfillmentType: string): string {
   return fulfillmentType === "CHUI_LOCKER" ? "Parcel locker" : fulfillmentType.replace(/_/g, " ");
 }

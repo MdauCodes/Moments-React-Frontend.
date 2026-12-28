@@ -66,7 +66,7 @@ export const FULFILLMENT_MODES: Record<FulfillmentModeKey, FulfillmentModeConfig
     ],
   },
   CHUI_LOCKER: {
-    label: "Parcel locker",
+    label: "Chui Delivery",
     icon: Package,
     Panel: ChuiLockerPanel,
     statusOrder: [
