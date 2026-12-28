@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The browser itself refuses any call to a server: only map pictures and fonts may load from outside. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
+<meta name="robots" content="noindex,nofollow">
+<title>TEST: Moments Packaging customer journey</title>
+<link rel="icon" href="img/logo.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bar"></div>
+<header><img src="img/logo.png" alt="Moments Packaging"><span id="basket"></span></header>
+<nav id="steps" aria-label="Steps"></nav>
+<main id="app"></main>
+<script src="vendor/leaflet.js"></script>
+<script src="lockers.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
