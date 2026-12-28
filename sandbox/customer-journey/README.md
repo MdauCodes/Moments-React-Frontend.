@@ -9,7 +9,23 @@ It is separate from the real shop: do not merge this branch into `main`.
 - **Direct links:** `index.html?see=lockers` (the names are in `CASES` in `site/app.js`). Add `&plain` to hide the reasons.
 - **Check it:** `bash check.sh` clicks through the journeys in a hidden browser.
 - **Pictures and PDF:** `python pictures.py <folder>`.
-- **Put it online:** build the `Dockerfile` with the settings `PRACTICE_USER` and `PRACTICE_PASSWORD`. It will not start without them.
-  Health check: `/health`. About 20 MB of memory. Not tried in Docker yet.
+- **Check the password step:** `bash check-password.sh`.
 
 Locker names and places are real (Chui's list, December 2026; three unclear ones are left out). Prices of products and TumaBoda, areas it reaches, and messages are examples.
+
+## Put it online (Coolify, on the present server)
+
+Address: `https://moments-practice.158.220.99.163.sslip.io`. It already points at the server, so no DNS record is needed, and it is outside momentspackaging.com.
+Not tried in Docker yet: the first build on the server is the first try. If something is wrong the page stays closed; it cannot open without a password.
+
+1. Coolify > Projects > **Add**, a new project named `Moments practice page`, so it stays apart from the live shop.
+2. In it: **New resource > Private repository (with GitHub App)** > `moments-coolify` > `Moments-React-Frontend.` > branch **`sandbox/customer-journey`** (not `main`).
+3. Build pack **Dockerfile**, base directory **`/sandbox/customer-journey`**, Dockerfile location `/Dockerfile`, port **80**. Name it `moments-practice-page`.
+4. Domain: the address above, starting with `https://`.
+5. Environment variables: `PRACTICE_USER` (letters and numbers) and `PRACTICE_PASSWORD` (12 characters or more, a new one used nowhere else).
+   For both, switch **"Available at Buildtime" off** (keep Runtime on), so the password is not stored in the built image. If the password has a `$`, also switch on "Is Literal".
+6. Resource limits: memory `64m`, CPUs `0.25`. Advanced: auto deploy off.
+7. **Deploy.** It should turn healthy in a minute or two.
+8. Check: `bash check-online.sh`. Then open the address on a phone and sign in.
+
+To take it offline: **Stop** in Coolify. Nothing else depends on it. To change the password: change the setting, then Restart (Redeploy if it stays the same).

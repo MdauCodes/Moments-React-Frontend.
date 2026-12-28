@@ -1,0 +1,5 @@
+*
+!nginx.conf
+!10-password.sh
+!site
+site/check-run.*
