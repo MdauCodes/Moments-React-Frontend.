@@ -28,6 +28,9 @@ vi.mock("@/components/AddressAutocompleteInput", () => ({
       <button type="button" onClick={() => onSelect({ county: null, description: "Unknown Place", latitude: -1.26, longitude: 36.8 })}>
         Mock destination without county
       </button>
+      <button type="button" onClick={() => onSelect({ county: "Kiambu", description: "Kiambu pin", latitude: -1.17, longitude: 36.83 })}>
+        Mock Kiambu destination
+      </button>
       <button type="button" onClick={() => onSelect({ county: "Nairobi", description: "Westlands", latitude: -1.26, longitude: 36.8 })}>
         Mock destination
       </button>
@@ -420,6 +423,11 @@ it("asks M-Pesa for the store's own total when it differs, as for a test account
   expect(m.stk.mock.calls[0][3]).toBe(1001);
 });
 
+function chooseCounty(name: string) {
+  const box = screen.getByPlaceholderText("Select county…");
+  fireEvent.change(box, { target: { value: name } });
+  fireEvent.click(screen.getAllByRole("button", { name })[0]);
+}
 const chosen = (way: string) => card(way).getAttribute("aria-pressed");
 const typeTown = (v: string) => fireEvent.change(screen.getByLabelText("Destination town"), { target: { value: v } });
 
@@ -503,4 +511,92 @@ it.each([[true, 3], [false, 4]])("restaurant member %s sees %i choices", async (
   await waitFor(() => expect(screen.getAllByTestId(/^way-/)).toHaveLength(count as number));
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.getAllByTestId(/^way-/)).toHaveLength(count as number);
+});
+
+async function stuckOrder() {
+  m.reopen = 409;
+  await lockerToPayment();
+  m.stk.mockResolvedValueOnce({ success: false, errorCode: "LOCKER_CLOSED" });
+  payNow();
+  await screen.findByRole("button", { name: "Start a new order" });
+}
+
+it("lets the shopper leave an unpaid order that cannot be re-opened, and order again", async () => {
+  await stuckOrder();
+  click(/^Start a new order$/);
+  await screen.findByText("Your unpaid order R is left. Nothing more is sent for it.");
+  click(/^Yes, start a new order$/);
+  await screen.findByText(/Prestige Plaza has just closed\. Please choose/);
+  expect(document.body.textContent).not.toContain("Nothing was charged");
+  expect(localStorage.getItem("mpk_pending_checkouts_v2")).toBeNull();
+  chooseNearKilimani();
+  pick("Chaka Road Mall");
+  await toPayment();
+  payNow();
+  await waitFor(() => expect(m.place).toHaveBeenCalledTimes(2));
+  expect(m.place.mock.calls[1][0].idempotencyKey).not.toBe(m.place.mock.calls[0][0].idempotencyKey);
+});
+
+it.each(["PROCESSING", "SUCCESS", "UNKNOWN"])("does not leave the order when its payment is %s", async (status) => {
+  await stuckOrder();
+  m.status.mockResolvedValue({ status });
+  click(/^Start a new order$/);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Start a new order" })).toBeNull());
+  expect(screen.queryByText(/is left\./)).toBeNull();
+  expect(screen.getByText(/wait for the M-Pesa message/)).toBeTruthy();
+  expect(localStorage.getItem("mpk_pending_checkouts_v2")).not.toBeNull();
+});
+
+const savedDetails = (extra: object) => localStorage.setItem("mpk_guest_checkout_details_v1", JSON.stringify({
+  name: "Test Person", email: "a@example.com", county: "Nakuru", city: "Nakuru", collectorName: "Jane Wanjiru",
+  expiresAt: Date.now() + 60000, ...extra,
+}));
+
+it("opens an older CBD order without a courier on the TumaBoda card", async () => {
+  savedDetails({ fulfillment: "MANUAL_DELIVERY", county: "Nairobi", resolvedAddress: { county: "Nairobi", description: "Kimathi Street", latitude: -1.2841, longitude: 36.8233, placeId: null } });
+  await delivery();
+  fireEvent.click(await screen.findByText("Use these"));
+  expect(chosen("tuma")).toBe("true");
+  expect(screen.getByText("Kimathi Street")).toBeTruthy();
+});
+
+it("restores a saved manual order that has no pin", async () => {
+  savedDetails({ fulfillment: "MANUAL_DELIVERY", courierType: "MATATU", courierServiceName: "2NK" });
+  await delivery();
+  fireEvent.click(await screen.findByText("Use these"));
+  expect(chosen("manual")).toBe("true");
+  expect(screen.getByDisplayValue("2NK")).toBeTruthy();
+  expect(summary()).toContain("You pay the courier");
+});
+
+it.each([["2NK", true], ["", false]])("returns a pinless manual draft with company '%s' to payment: %s", async (company, paying) => {
+  draft({
+    fulfillment: "MANUAL_DELIVERY", lockerCode: "", detailsConfirmed: true, city: "Nakuru", county: "Nakuru",
+    collectorName: "Jane Wanjiru", courierType: "MATATU", courierServiceName: company,
+  });
+  mount();
+  if (paying) await screen.findByText(/^Pay .*with M-Pesa/);
+  else await screen.findByText("Tap a choice, or tap More info to read about it first.");
+});
+
+it("keeps the county picked by hand when the rider address has none", async () => {
+  await delivery();
+  fireEvent.click(card("tuma"));
+  click(/Pick your county instead/);
+  chooseCounty("Nairobi");
+  await screen.findByText(/pin your exact/, undefined, { timeout: 6000 });
+  click(/Mock destination without county/);
+  expect(screen.queryByText("Confirm your county")).toBeNull();
+  expect(screen.queryByText("County")).toBeNull();
+});
+
+it("clears an untouched courier suggestion when the county is changed by hand", async () => {
+  m.suggestion = { courierType: "MATATU", courierServiceName: "2NK", source: "HISTORY" };
+  await delivery();
+  fireEvent.click(card("manual"));
+  typeTown("Nyeri");
+  await screen.findByDisplayValue("2NK", undefined, { timeout: 6000 });
+  m.suggestion = null;
+  chooseCounty("Meru");
+  await waitFor(() => expect(screen.queryByDisplayValue("2NK")).toBeNull());
 });

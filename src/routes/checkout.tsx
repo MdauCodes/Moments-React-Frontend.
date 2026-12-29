@@ -325,6 +325,9 @@ function CheckoutModal() {
   const [lockersOff, setLockersOff] = useState(false);
   const [lockerNotice, setLockerNotice] = useState("");
   const restaurantMember = useRestaurantMember(isAuthenticated);
+  // Set while a refused locker order cannot be re-opened and no payment is open for it: offers a way past it.
+  const [stuck, setStuck] = useState<{ reason: LockerRefusal; name: string } | null>(null);
+  const [confirmNewOrder, setConfirmNewOrder] = useState(false);
   const lockerOffer = lockersOff || restaurantMember !== false ? null : lockers.offer;
   const lockersKnown = lockers.loaded && restaurantMember !== null;
   const locker = lockerOffer?.lockers.find((l) => l.code === lockerCode) ?? null;
@@ -792,6 +795,7 @@ function CheckoutModal() {
 
   function editManualCounty(next: string) {
     forgetPin();
+    clearUntouchedCourierSuggestion();
     setCounty(next);
     if (city.trim() && city.trim() === lastCityGuessRef.current) setCity("");
   }
@@ -994,10 +998,14 @@ function CheckoutModal() {
       if (d.collectorName) setCollectorName(d.collectorName);
       if (d.lockerCode) setLockerCode(d.lockerCode);
       if (d.step === "contact" || d.step === "confirm" || d.step === "delivery") setStep(d.step);
-      // Same rule as the saved-details shortcut: a delivery choice only counts with its address.
-      if (d.detailsConfirmed && (d.fulfillment === "PICKUP" || (d.fulfillment === "CHUI_LOCKER" ? d.lockerCode : d.fulfillment && d.resolvedAddress))) {
-        setDetailsConfirmed(true);
-      }
+      // Back to payment only with everything that choice needs; otherwise the form.
+      const manualComplete = !!(d.city?.trim() && d.county?.trim() && hasFullName(d.collectorName ?? "")
+        && (d.courierType === "HAND_DELIVERY" ? d.resolvedAddress : d.courierType && d.courierServiceName?.trim()));
+      const complete = d.fulfillment === "PICKUP" ? true
+        : d.fulfillment === "CHUI_LOCKER" ? !!d.lockerCode
+        : d.fulfillment === "MANUAL_DELIVERY" ? manualComplete
+        : !!(d.fulfillment && d.resolvedAddress);
+      if (d.detailsConfirmed && complete) setDetailsConfirmed(true);
     }
     setDraftReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1085,7 +1093,10 @@ function CheckoutModal() {
       // Only offer the one-tap shortcut when there's actually a full delivery mode to restore —
       // PICKUP needs nothing further, a delivery mode needs its resolved address too (see the
       // type's own comment on why this can be absent for older saved blobs).
-      if (saved.fulfillment === "PICKUP" || (saved.fulfillment === "CHUI_LOCKER" ? saved.lockerCode : saved.fulfillment && saved.resolvedAddress)) {
+      // A manual order can also do with a town alone (one typed by hand, with no map pin).
+      if (saved.fulfillment === "PICKUP" || (saved.fulfillment === "CHUI_LOCKER"
+        ? saved.lockerCode
+        : saved.fulfillment && (saved.resolvedAddress || (saved.fulfillment === "MANUAL_DELIVERY" && saved.city)))) {
         setSavedGuestShortcut(saved);
       }
     } catch {
@@ -1351,16 +1362,20 @@ function CheckoutModal() {
     } else if (saved.fulfillment === "CHUI_LOCKER") {
       setFulfillment("CHUI_LOCKER");
       setLockerCode(saved.lockerCode ?? "");
-    } else if (saved.resolvedAddress) {
-      setResolvedAddress(saved.resolvedAddress);
-      setAddressText(saved.resolvedAddress.description);
+    } else if (saved.resolvedAddress || saved.fulfillment === "MANUAL_DELIVERY") {
+      if (saved.resolvedAddress) {
+        setResolvedAddress(saved.resolvedAddress);
+        setAddressText(saved.resolvedAddress.description);
+      }
       setCounty(saved.county || "");
       if (saved.city) setCity((prev) => prev || saved.city || "");
       if (saved.address) setAddress((prev) => prev || saved.address || "");
       if (saved.collectorName) setCollectorName((prev) => prev || saved.collectorName || "");
-      const { latitude, longitude } = saved.resolvedAddress;
-      if (saved.fulfillment !== "MANUAL_DELIVERY") setFulfillment("TUMABODA_DELIVERY");
-      else if (saved.courierType === "HAND_DELIVERY" && latitude != null && longitude != null && isWithinNairobiCbd(latitude, longitude)) {
+      const { latitude, longitude } = saved.resolvedAddress ?? {};
+      const inCbd = latitude != null && longitude != null && isWithinNairobiCbd(latitude, longitude);
+      // Older records did not keep the courier: a CBD address then opens on the TumaBoda card, where both ways are.
+      if (saved.fulfillment !== "MANUAL_DELIVERY" || (inCbd && !saved.courierType)) setFulfillment("TUMABODA_DELIVERY");
+      else if (saved.courierType === "HAND_DELIVERY" && inCbd) {
         chooseByHand(true);
       } else {
         setFulfillment("MANUAL_DELIVERY");
@@ -1421,6 +1436,7 @@ function CheckoutModal() {
     if (fulfillment === "CHUI_LOCKER" && !orderId && !locker) return;
     if (!isValidKenyanPhone(phone)) { setPhoneError(true); return; }
     paymentBusy.current = true;
+    setStuck(null);
     setErrorMsg(null);
     setErrorRaw(null);
     setPayState("sending");
@@ -1627,8 +1643,9 @@ function CheckoutModal() {
           enterWaiting(placedId, placedRef);
           return;
         }
-        // "retry" means the store has not cancelled it: keep it.
+        // "retry" means the store has not cancelled it: keep it, but leave a way to start afresh.
         released = action === "closed";
+        if (action === "retry") setStuck({ reason, name: gone?.name ?? "" });
       }
       if (!released) {
         // The order stands and a prompt may have gone out for it, so nothing is claimed about money.
@@ -1674,6 +1691,45 @@ function CheckoutModal() {
     }
     setDetailsConfirmed(false);
     setPayState("idle");
+  }
+
+  async function askNewOrder() {
+    if (!orderId || paymentBusy.current || reopening) return;
+    setReopening(true);
+    const action = resumeActionFor(await orderStore.getPaymentStatus(orderId));
+    setReopening(false);
+    // Open, paid or unknown: the order stays, with the words that say to wait.
+    if (action === "retry" || action === "closed") setConfirmNewOrder(true);
+    else setStuck(null);
+  }
+
+  function startNewOrder() {
+    if (!orderId || !stuck) return;
+    const { reason, name: lockerName } = stuck;
+    paymentEpoch.current++;
+    clearAllTimers();
+    clearPendingCheckout(orderId);
+    setOrderId(null);
+    setOrderRef(null);
+    setOrderClosed(false);
+    setConfirmNewOrder(false);
+    setStuck(null);
+    placedOrderTotal.current = agreedOrderTotal.current = agreedComboTotal.current = null;
+    idempotencyKey.current = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
+    setLockerCode("");
+    setClosedLocker(null);
+    if (reason === "LOCKERS_UNAVAILABLE") {
+      setLockersOff(true);
+      setFulfillment(null);
+      setLockerNotice("Parcel lockers are not available right now. Please choose another way.");
+    } else {
+      setLockerNotice(`${lockerName || "That locker"} has just closed. Please choose another locker or another way.`);
+      lockers.reload();
+    }
+    setStep("delivery");
+    setDetailsConfirmed(false);
+    setPayState("idle");
+    if (items.length === 0 && combos.length === 0) toast.error("Please add your items to the cart again.");
   }
 
   function payNewTotal() {
@@ -2120,7 +2176,7 @@ function CheckoutModal() {
       </div>
 
       {/* Body */}
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 overflow-y-auto overflow-x-hidden">
         <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-10">
           <RewardDeliveryBanners topOffsetClassName="top-[104px]" />
           <div className={`mb-4 ${REWARD_BANNER_SPACER_CLASS}`} aria-hidden="true" />
@@ -2322,7 +2378,7 @@ function CheckoutModal() {
                         ? "Pick up at our shop"
                         : savedGuestShortcut.fulfillment === "CHUI_LOCKER"
                           ? `Chui locker: ${lockerOffer?.lockers.find((l) => l.code === savedGuestShortcut.lockerCode)?.name}`
-                          : savedGuestShortcut.resolvedAddress?.description}
+                          : savedGuestShortcut.resolvedAddress?.description ?? savedGuestShortcut.city}
                     </p>
                   </div>
                   <button
@@ -2499,7 +2555,7 @@ function CheckoutModal() {
                                       longitude: gpsFallback.longitude,
                                       county: gpsFallback.county,
                                     });
-                                    setCounty(gpsFallback.county ?? "");
+                                    if (gpsFallback.county) setCounty(gpsFallback.county);
                                     setGpsFallback(null);
                                   }}
                                   onReject={() => setGpsFallback(null)}
@@ -2514,7 +2570,7 @@ function CheckoutModal() {
                                     onChange={setAddressText}
                                     onSelect={(addr) => {
                                       setResolvedAddress(addr);
-                                      setCounty(addr.county ?? "");
+                                      if (addr.county) setCounty(addr.county);
                                     }}
                                     id="rider-search"
                                     placeholder="e.g. Yaya Centre or Westlands"
@@ -3361,7 +3417,26 @@ function CheckoutModal() {
                     >
                       <ArrowLeft className="h-4 w-4" /> {orderClosed ? "Get my cart back" : orderId ? "Cancel unpaid order and edit" : "Edit order details"}
                     </button>
+                    {stuck && orderId && (
+                      <button type="button" disabled={reopening} onClick={askNewOrder}
+                        className="inline-flex min-h-11 items-center rounded-full border border-border px-5 py-3 text-sm font-semibold">
+                        Start a new order
+                      </button>
+                    )}
                   </div>
+                  {confirmNewOrder && (
+                    <div role="alertdialog" aria-labelledby="new-order-title" className="mt-4 max-w-md rounded-2xl border border-border bg-card p-4">
+                      <p id="new-order-title" className="text-sm">Your unpaid order {orderRef} is left. Nothing more is sent for it.</p>
+                      <div className="mt-3 flex flex-wrap justify-center gap-2">
+                        <button type="button" onClick={startNewOrder} className="min-h-11 rounded-full px-5 text-sm font-semibold text-white" style={{ backgroundColor: BRAND }}>
+                          Yes, start a new order
+                        </button>
+                        <button type="button" onClick={() => setConfirmNewOrder(false)} className="min-h-11 rounded-full border border-border px-5 text-sm font-semibold">
+                          Keep this order
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

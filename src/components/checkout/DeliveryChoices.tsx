@@ -12,7 +12,7 @@ const plain = "inline-flex min-h-11 items-center justify-center rounded-full px-
 function Picture({ way, big }: { way: (typeof WAYS)[number]; big?: boolean }) {
   return (
     <span className={`relative block overflow-hidden bg-secondary ${big ? "h-36 w-full shrink-0" : "h-[88px] w-[88px] rounded-xl md:h-32 md:w-full md:rounded-none"}`}>
-      <img src={way.picture} alt="" className={`h-full w-full object-cover ${way.way === "tuma" ? "object-[78%_50%]" : ""}`} />
+      <img src={way.picture} alt="" className={`h-full w-full object-cover ${way.way === "tuma" ? "object-[78%_50%]" : way.way === "locker" ? "object-bottom" : ""}`} />
       {way.logo && (
         <img src={way.logo} alt="TumaBoda" className={`absolute bottom-2 left-2 rounded-md bg-white p-1 ${big ? "h-12" : "hidden h-10 md:block"}`} />
       )}
