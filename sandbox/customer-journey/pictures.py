@@ -71,9 +71,15 @@ TALL = ('pickup', 'door', 'cbd', 'out', 'down', 'lockers', 'areas', 'nakuru', 'c
 url = f'file:///{here}/site/index.html?plain&focus&see='
 def shoot(job):
     n, case, size, w, h, scale = job
-    subprocess.run([exe, '--hide-scrollbars', f'--force-device-scale-factor={scale}', f'--window-size={w},{h}', '--virtual-time-budget=9000', f'--screenshot={pics}\\{n:02d}-{case}-{size}.png', url + case], capture_output=True, timeout=240)
+    to = f'{pics}/{n:02d}-{case}-{size}.png'
+    if os.path.exists(to): return  # to take one again, delete it first
+    for _ in range(3):  # the hidden browser sometimes hangs: stop it and try again
+        try: subprocess.run([exe, '--hide-scrollbars', f'--force-device-scale-factor={scale}', f'--window-size={w},{h}', '--virtual-time-budget=5000', '--screenshot=' + to.replace('/', '\\'), url + case], capture_output=True, timeout=45)
+        except subprocess.TimeoutExpired: continue
+        if os.path.exists(to): return
+    raise SystemExit('no picture: ' + to)
 if len(sys.argv) < 3:
-    jobs = [(n, p[0], *s) for n, p in enumerate(P, 1) for s in (('phone', 390, 1130 if p[0] in TALL or p[0] in STAFF_CASES else 844, 2), ('computer', 1280, 1180 if p[0] in ('lockers', 'closed', 'toobig', 'board', 'cameback', 'lockershut', 'money', 'rchanged') else 860, 1.5))]
+    jobs = [(n, p[0], *s) for n, p in enumerate(P, 1) for s in (('phone', 390, 1130 if p[0] in TALL or p[0] in STAFF_CASES else 844, 2), ('computer', 1280, 1500 if p[0] in ('lockers', 'closed') else 1180 if p[0] in ('pickup', 'door', 'cbd', 'out', 'down', 'areas', 'nakuru', 'chosen', 'manual', 'toobig', 'board', 'cameback', 'lockershut', 'money', 'rchanged') else 860, 1.5))]
     with ThreadPoolExecutor(3) as ex: list(ex.map(shoot, jobs))
 def src(n, case, size):
     i = Image.open(f'{pics}/{n:02d}-{case}-{size}.png').convert('RGB'); b = io.BytesIO(); i.save(b, 'JPEG', quality=88); return 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()
