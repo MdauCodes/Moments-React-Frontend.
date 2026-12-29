@@ -190,8 +190,11 @@ export function TumaBodaFulfillmentPanel({
 
   async function handleReroute() {
     if (!window.confirm(
-      `Switch order ${order.reference} to Manual Delivery? The delivery fee already charged at ` +
-      `checkout will carry over as paid — no new charge — but TumaBoda will no longer be involved.`
+      `Switch order ${order.reference} to Manual Delivery? ` +
+      (o.deliveryFeeAmount && o.deliveryFeeStatus !== "PAID" // a restaurant's fee asked for on its own: the store keeps it owed
+        ? `The delivery fee is not paid yet and stays owed. `
+        : `The delivery fee already charged at checkout will carry over as paid, with no new charge. `) +
+      `TumaBoda will no longer be involved.`
     )) return;
     setRerouteBusy(true);
     try {
