@@ -13,6 +13,8 @@ export interface SiteConfig {
    *  authoritative source for what's actually charged. */
   cbdHandDeliveryFeeKes: number;
   cbdFreeDeliveryThresholdKes: number;
+  /** True once the store itself has given both figures above; before that they are only the defaults. */
+  cbdDeliveryFeesLoaded?: boolean;
 }
 
 const DEFAULTS: SiteConfig = {
@@ -89,6 +91,7 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
           businessKraPin: data?.businessKraPin ?? DEFAULTS.businessKraPin,
           cbdHandDeliveryFeeKes: Number(data?.cbdHandDeliveryFeeKes) || DEFAULTS.cbdHandDeliveryFeeKes,
           cbdFreeDeliveryThresholdKes: Number(data?.cbdFreeDeliveryThresholdKes) || DEFAULTS.cbdFreeDeliveryThresholdKes,
+          cbdDeliveryFeesLoaded: !!Number(data?.cbdHandDeliveryFeeKes) && !!Number(data?.cbdFreeDeliveryThresholdKes),
         });
       })
       .catch(() => {

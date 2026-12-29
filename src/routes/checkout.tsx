@@ -708,7 +708,7 @@ function CheckoutModal() {
     resolvedAddress && resolvedAddress.latitude != null && resolvedAddress.longitude != null
       ? isWithinNairobiCbd(resolvedAddress.latitude, resolvedAddress.longitude)
       : false;
-  const { cbdHandDeliveryFeeKes, cbdFreeDeliveryThresholdKes } = useSiteConfig();
+  const { cbdHandDeliveryFeeKes, cbdFreeDeliveryThresholdKes, cbdDeliveryFeesLoaded } = useSiteConfig();
   // Matches CheckoutService's own subtotal >= threshold check exactly — shown here so the
   // customer sees "free" up front instead of a fee number that the actual charge then contradicts.
   const qualifiesForFreeCbdDelivery = cartTotal >= cbdFreeDeliveryThresholdKes;
@@ -2306,7 +2306,7 @@ function CheckoutModal() {
 
               <div>
                 <h2 className="font-display text-2xl text-foreground">How would you like to receive your order?</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Choose one of the {lockerOffer ? "four" : "three"} options.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Tap a choice, or tap More info to read about it first.</p>
               </div>
 
               {/* One-tap shortcut for a returning guest — see applySavedGuestDetails. Only shown
@@ -2353,7 +2353,11 @@ function CheckoutModal() {
               <DeliveryChoices
                 way={way}
                 onChoose={chooseWay}
-                lockerFee={lockerFee}
+                facts={{
+                  lockerFee,
+                  lockerCount: lockerOffer?.lockers.length ?? 0,
+                  handDelivery: cbdDeliveryFeesLoaded ? { feeKes: cbdHandDeliveryFeeKes, freeFromKes: cbdFreeDeliveryThresholdKes } : null,
+                }}
                 panels={{
                   pickup: (
                     <div ref={pickupSectionRef} className="text-sm text-muted-foreground">
