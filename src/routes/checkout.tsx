@@ -14,9 +14,7 @@ import {
   XCircle,
   ShieldCheck,
   Loader2,
-  Store,
   Truck,
-  PackageCheck,
   ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -49,15 +47,18 @@ import { buildReceiptPdfBlob } from "@/lib/pdf";
 import type { CustomerOrder } from "@/services/orderStore";
 import { metaInitiateCheckout } from "@/lib/metaEvents";
 import { googleBeginCheckout } from "@/lib/googleEvents";
-import { getDeliveryPartner } from "@/data/deliveryPartners";
 import { OutsideHoursNotice } from "@/components/OutsideHoursNotice";
 import { cleanOutsideHoursMessage } from "@/lib/outsideHours";
 import { mpesaFailureAdvice } from "@/lib/mpesaFailure";
 import { carryRiderPhone, isValidKenyanPhone, normalizePhone } from "@/lib/kenyanPhone";
 import { isStoreCreditChanged, STORE_CREDIT_CHANGED, storeCreditLine } from "@/lib/issueItems";
 import { focusFirstError } from "@/lib/formFocus";
-
-const tumaBodaPartner = getDeliveryPartner("tumaboda");
+import { DeliveryChoices, DeliverySummary, kesWords, type DeliveryWay } from "@/components/checkout/DeliveryChoices";
+import { emailLooksRight, LockerPicker } from "@/components/checkout/LockerPicker";
+import { TumaBodaPanel } from "@/components/checkout/TumaBodaPanel";
+import { useLockerOffer } from "@/components/checkout/useLockerOffer";
+import { isLockerRefusal, LockerRefusedError, type LockerRefusal } from "@/lib/lockerClosedError";
+import type { PublicLocker } from "@/services/chuiLockersApi";
 
 /**
  * Generates the tax invoice PDF client-side (same renderer as the self-serve download on the
@@ -189,6 +190,7 @@ type SavedGuestCheckoutDetails = {
   address?: string;
   postalCode?: string;
   collectorName?: string;
+  lockerCode?: string;
   fulfillment?: FulfillmentType;
   resolvedAddress?: ResolvedAddress | null;
 };
@@ -308,14 +310,19 @@ function CheckoutModal() {
       : Math.random().toString(36).slice(2) + Date.now().toString(36),
   );
 
-  // Fulfillment — null until the customer makes the pickup-vs-delivery choice; for "delivery",
-  // it then resolves to TUMABODA_DELIVERY or MANUAL_DELIVERY automatically based on coverage
-  // (see the effect below), or MANUAL_DELIVERY explicitly if they can't find their address.
+  // The delivery choice. null until a card is tapped. Hand delivery in the CBD is MANUAL_DELIVERY with the
+  // HAND_DELIVERY courier type, and sits inside the TumaBoda card (see `way` below).
   const [fulfillment, setFulfillment] = useState<FulfillmentType | null>(null);
-  // Top-level gate: has the customer chosen "have it delivered" at all yet? Distinct from
-  // `fulfillment` because "delivery chosen, but not yet resolved to Manual vs TumaBoda" is a
-  // real intermediate state (waiting on county + coverage check).
-  const [wantsDelivery, setWantsDelivery] = useState<boolean | null>(null);
+  // Chui parcel lockers, only when the store says they are offered.
+  const [lockerCode, setLockerCode] = useState("");
+  const [closedLocker, setClosedLocker] = useState<PublicLocker | null>(null);
+  const lockers = useLockerOffer();
+  // Set when the store says lockers were switched off since the page loaded; a locker refusal that the picker cannot
+  // word itself is said above the choices.
+  const [lockersOff, setLockersOff] = useState(false);
+  const [lockerNotice, setLockerNotice] = useState("");
+  const lockerOffer = lockersOff ? null : lockers.offer;
+  const locker = lockerOffer?.lockers.find((l) => l.code === lockerCode) ?? null;
   const [courierType, setCourierType] = useState<CourierType | "">("");
   const [courierServiceName, setCourierServiceName] = useState("");
   const [courierStageOrOffice, setCourierStageOrOffice] = useState("");
@@ -362,7 +369,6 @@ function CheckoutModal() {
   // sentinel value stuffed into `county`, so it can't collide with a real county string.
   const [showCountyFallback, setShowCountyFallback] = useState(false);
   const [locatingMe, setLocatingMe] = useState(false);
-  const [courierInfoExpanded, setCourierInfoExpanded] = useState(false);
   const [manualDeliveryInfoExpanded, setManualDeliveryInfoExpanded] = useState(false);
   // Raw device fix from "Use my current location" — held here for explicit confirmation (GPS can
   // be wrong: indoors, VPN, stale cache) rather than being silently trusted or silently dropped
@@ -377,10 +383,9 @@ function CheckoutModal() {
   } | null>(null);
   const [quoteChecking, setQuoteChecking] = useState(false);
   const [quoteUnavailable, setQuoteUnavailable] = useState(false);
-  // Shown (dismissibly) when TumaBoda can't take the delivery because its credit is short: the
-  // customer keeps their pinned address and simply sees the other options.
-  const [tumabodaNote, setTumabodaNote] = useState<string | null>(null);
-
+  // Bumped by "Try again": re-runs the coverage check and the quote for the same address.
+  const [tumaRetry, setTumaRetry] = useState(0);
+  const [coverageFailed, setCoverageFailed] = useState(false);
   // Gates the two sub-views of the "delivery" step: fulfillment/courier details form, then (once
   // confirmed) the payment screen — kept as its own separate step for clarity (found live:
   // merging it into one long scrolling page read as more cluttered, not more compact).
@@ -604,6 +609,7 @@ function CheckoutModal() {
   const deliverySearchSectionRef = useRef<HTMLDivElement>(null);
   const coverageResultSectionRef = useRef<HTMLDivElement>(null);
   const manualSection2Ref = useRef<HTMLElement>(null);
+  const lockerSectionRef = useRef<HTMLDivElement>(null);
   // Lets "Edit" on the collapsed Manual Delivery Section 1 summary reopen the full field set
   // without clearing the destination town that's already there.
   const [manualSection1ForceOpen, setManualSection1ForceOpen] = useState(false);
@@ -708,18 +714,25 @@ function CheckoutModal() {
   useEffect(() => {
     if (!county.trim()) {
       setCovered(null);
+      setCoverageFailed(false);
+      setCoverageChecking(false);
       return;
     }
     let cancelled = false;
     setCoverageChecking(true);
+    setCoverageFailed(false);
     const t = setTimeout(async () => {
       try {
         const res = await fetch(apiUrl(`/api/v1/public/delivery-coverage?county=${encodeURIComponent(county.trim())}`));
         if (cancelled) return;
+        if (!res.ok) throw new Error("coverage check failed");
         const data = await res.json();
         setCovered(!!data.covered);
       } catch {
-        if (!cancelled) setCovered(null);
+        if (!cancelled) {
+          setCovered(null);
+          setCoverageFailed(true);
+        }
       } finally {
         if (!cancelled) setCoverageChecking(false);
       }
@@ -729,21 +742,52 @@ function CheckoutModal() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [county]);
+  }, [county, tumaRetry]);
 
-  // Once "have it delivered" is chosen, resolve fulfillment automatically from the coverage
-  // check: first resolution picks TumaBoda (covered) or Manual (not covered); if the customer
-  // then changes county away from a covered area, correct back to Manual so they're never left
-  // on an option that just disappeared. Doesn't fight a manual override the other way (e.g. the
-  // "can't find your address, switch to Courier" escape hatch below) — that's a deliberate choice,
-  // not a resolution artifact, so it's left alone unless the county itself changes.
-  useEffect(() => {
-    if (wantsDelivery !== true) return;
-    if (covered === true && fulfillment === null) setFulfillment("TUMABODA_DELIVERY");
-    else if (covered === false && fulfillment === null) setFulfillment("MANUAL_DELIVERY");
-    else if (covered === false && fulfillment === "TUMABODA_DELIVERY") setFulfillment("MANUAL_DELIVERY");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [covered, wantsDelivery]);
+  // A card stays chosen until the customer taps another: nothing here switches it for them. Hand delivery is the
+  // one exception, since it only exists for a CBD address.
+  const way: DeliveryWay | null =
+    fulfillment === "PICKUP" ? "pickup"
+    : fulfillment === "TUMABODA_DELIVERY" ? "tuma"
+    : fulfillment === "CHUI_LOCKER" ? "locker"
+    : fulfillment === "MANUAL_DELIVERY" ? (courierType === "HAND_DELIVERY" ? "tuma" : "manual")
+    : null;
+
+  function clearHandDelivery() {
+    if (courierType !== "HAND_DELIVERY") return;
+    setCourierType("");
+    setCourierServiceName("");
+  }
+
+  function chooseWay(next: DeliveryWay) {
+    if (next === way) return;
+    clearHandDelivery();
+    setClosedLocker(null);
+    setLockerNotice("");
+    setFulfillment(next === "pickup" ? "PICKUP" : next === "tuma" ? "TUMABODA_DELIVERY" : next === "locker" ? "CHUI_LOCKER" : "MANUAL_DELIVERY");
+  }
+
+  function chooseByHand(byHand: boolean) {
+    if (byHand) {
+      setFulfillment("MANUAL_DELIVERY");
+      setCourierType("HAND_DELIVERY");
+      setCourierServiceName("Moments Packaging (in-house)");
+    } else {
+      clearHandDelivery();
+      setFulfillment("TUMABODA_DELIVERY");
+    }
+  }
+
+  function changeDeliveryAddress() {
+    setResolvedAddress(null);
+    setAddressText("");
+    setGpsFallback(null);
+    setCounty("");
+    setShowCountyFallback(false);
+    // Only clear an untouched auto-fill guess — a town the customer typed or edited themselves is left alone.
+    if (city.trim() && city.trim() === lastCityGuessRef.current) setCity("");
+    clearUntouchedCourierSuggestion();
+  }
 
   // Manual Delivery's own "Destination town" field used to always start blank, even when the
   // customer had already searched and picked a real address up above (just one that wasn't
@@ -812,7 +856,8 @@ function CheckoutModal() {
   // Accordion-style auto-scroll for the delivery step — see useScrollIntoViewOnComplete's own
   // Javadoc-style comment above. One call per stage; each only fires once per completion.
   useScrollIntoViewOnComplete(fulfillment === "PICKUP", pickupSectionRef);
-  useScrollIntoViewOnComplete(wantsDelivery === true, deliverySearchSectionRef);
+  useScrollIntoViewOnComplete(way === "tuma", deliverySearchSectionRef);
+  useScrollIntoViewOnComplete(Boolean(closedLocker), lockerSectionRef);
   useScrollIntoViewOnComplete(Boolean(resolvedAddress) || showCountyFallback, coverageResultSectionRef);
   useScrollIntoViewOnComplete(
     fulfillment === "MANUAL_DELIVERY" && city.trim().length > 0 && hasFullName(collectorName),
@@ -821,19 +866,19 @@ function CheckoutModal() {
 
   // Live delivery-fee preview — fires whenever the resolved pin changes, so the customer sees
   // the real fee before committing rather than only finding out at final checkout. Fails
-  // CLOSED on any error: TumaBoda is auto-dropped back to Manual Delivery, never left showing a
-  // guessed or stale fee. contactReady is just `name` — the quote request needs no phone number
+  // CLOSED on any error: no fee is shown, payment stays blocked, and the card offers another way. contactReady is just `name` — the quote request needs no phone number
   // at all (the M-Pesa phone isn't even collected until the later payment screen).
   const contactReady = Boolean(name.trim());
   useEffect(() => {
     // cartTotal drops to 0 the moment a successful order clears the cart (see the payment-success
     // handler below), while this page is still mounted for its 1.2s redirect delay — without this
     // guard, that transient zero total re-fires a quote request TumaBoda correctly rejects
-    // (goodsValueKes must be positive), which then flips fulfillment to Manual Delivery and pops
-    // an error toast right after the customer just saw a success state.
-    if (fulfillment !== "TUMABODA_DELIVERY" || !resolvedAddress || !contactReady || cartTotal <= 0) {
+    // (goodsValueKes must be positive).
+    if (way !== "tuma" || covered !== true || !resolvedAddress || !contactReady || cartTotal <= 0) {
       setQuotePreview(null);
       setQuoteUnavailable(false);
+      // A check cancelled half way never reaches its own "done".
+      setQuoteChecking(false);
       return;
     }
     let cancelled = false;
@@ -862,22 +907,11 @@ function CheckoutModal() {
         } else {
           setQuotePreview(null);
           setQuoteUnavailable(true);
-          setFulfillment("MANUAL_DELIVERY");
-          if (data.reason === "CREDIT") {
-            setTumabodaNote(
-              data.message ||
-                "TumaBoda delivery can't take new orders right now. Manual Delivery and Pickup are both available.",
-            );
-          } else {
-            toast.error(data.message || "TumaBoda delivery isn't available right now — switched to Manual Delivery.");
-          }
         }
       } catch {
         if (cancelled) return;
         setQuotePreview(null);
         setQuoteUnavailable(true);
-        setFulfillment("MANUAL_DELIVERY");
-        toast.error("TumaBoda delivery isn't available right now — switched to Manual Delivery.");
       } finally {
         if (!cancelled) setQuoteChecking(false);
       }
@@ -887,7 +921,7 @@ function CheckoutModal() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fulfillment, resolvedAddress, cartTotal, contactReady]);
+  }, [way, covered, resolvedAddress, cartTotal, contactReady, tumaRetry]);
 
   // Payment state
   const [payState, setPayState] = useState<PayState>("idle");
@@ -934,9 +968,12 @@ function CheckoutModal() {
       if (d.courierServiceName) setCourierServiceName(d.courierServiceName);
       if (d.courierStageOrOffice) setCourierStageOrOffice(d.courierStageOrOffice);
       if (d.collectorName) setCollectorName(d.collectorName);
+      if (d.lockerCode) setLockerCode(d.lockerCode);
       if (d.step === "contact" || d.step === "confirm" || d.step === "delivery") setStep(d.step);
       // Same rule as the saved-details shortcut: a delivery choice only counts with its address.
-      if (d.detailsConfirmed && (d.fulfillment === "PICKUP" || (d.fulfillment && d.resolvedAddress))) setDetailsConfirmed(true);
+      if (d.detailsConfirmed && (d.fulfillment === "PICKUP" || (d.fulfillment === "CHUI_LOCKER" ? d.lockerCode : d.fulfillment && d.resolvedAddress))) {
+        setDetailsConfirmed(true);
+      }
     }
     setDraftReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -961,10 +998,10 @@ function CheckoutModal() {
     saveCheckoutDraft({
       owner: viewer.owner, step, detailsConfirmed, name, email, phone, payerEdited: payerEdited.current, tumabodaPhone, city, county,
       address, postalCode, addressText, resolvedAddress, fulfillment, courierType, courierServiceName,
-      courierStageOrOffice, collectorName,
+      courierStageOrOffice, collectorName, lockerCode,
     });
   }, [draftReady, step, detailsConfirmed, name, email, phone, tumabodaPhone, city, county, address, postalCode, addressText,
-      resolvedAddress, fulfillment, courierType, courierServiceName, courierStageOrOffice, collectorName]);
+      resolvedAddress, fulfillment, courierType, courierServiceName, courierStageOrOffice, collectorName, lockerCode]);
 
   const timersRef = useRef<{
     poll?: ReturnType<typeof setTimeout>;
@@ -1024,7 +1061,7 @@ function CheckoutModal() {
       // Only offer the one-tap shortcut when there's actually a full delivery mode to restore —
       // PICKUP needs nothing further, a delivery mode needs its resolved address too (see the
       // type's own comment on why this can be absent for older saved blobs).
-      if (saved.fulfillment === "PICKUP" || (saved.fulfillment && saved.resolvedAddress)) {
+      if (saved.fulfillment === "PICKUP" || (saved.fulfillment === "CHUI_LOCKER" ? saved.lockerCode : saved.fulfillment && saved.resolvedAddress)) {
         setSavedGuestShortcut(saved);
       }
     } catch {
@@ -1074,6 +1111,7 @@ function CheckoutModal() {
         idempotencyKey.current = pending.checkoutKey;
         placedOrderTotal.current = agreedOrderTotal.current = pending.total;
         setFulfillment((prev) => prev ?? ((pending.fulfillment as FulfillmentType | undefined) ?? null));
+        setLockerCode((prev) => prev || pending.lockerCode || "");
         setStep("delivery");
         setDetailsConfirmed(true);
         if (action === "closedPaid") {
@@ -1173,7 +1211,17 @@ function CheckoutModal() {
       toast.error("Please choose pickup or delivery");
       return false;
     }
-    if (fulfillment !== "PICKUP" && !county.trim()) {
+    if (fulfillment === "CHUI_LOCKER") {
+      if (!locker) {
+        toast.error("Choose a locker to continue");
+        return false;
+      }
+      if (!emailLooksRight(email)) {
+        toast.error("Enter your email, needed for a locker");
+        return false;
+      }
+    }
+    if (fulfillment !== "PICKUP" && fulfillment !== "CHUI_LOCKER" && !county.trim()) {
       toast.error("Please select where you'd like your order delivered");
       return false;
     }
@@ -1181,6 +1229,10 @@ function CheckoutModal() {
     // gate, an order could be placed and paid as "Fulfilled by TumaBoda" with no way for the
     // backend to actually create the delivery (createTumaBodaDelivery silently skips when
     // deliveryLat/Lng are null), leaving a paid order with no rider ever dispatched.
+    if (fulfillment === "TUMABODA_DELIVERY" && (covered === false || coverageFailed || quoteUnavailable)) {
+      toast.error("TumaBoda cannot take this delivery. Choose another way to receive your order.");
+      return false;
+    }
     if (fulfillment === "TUMABODA_DELIVERY" && !resolvedAddress) {
       toast.error("Please pin your exact delivery address so we can book your TumaBoda rider");
       return false;
@@ -1260,12 +1312,8 @@ function CheckoutModal() {
     }
   }
 
-  // One-tap "Use my saved details" — restores a returning guest's last checkout in a single
-  // action instead of them re-picking Pickup/Delivery and re-searching an address they've already
-  // given us before. Deliberately does NOT force the old fulfillment mode back for a delivery
-  // order: only the resolved address/county are restored, and the existing coverage-check +
-  // auto-resolve effects pick TumaBoda vs Manual fresh from that — coverage can genuinely change
-  // between visits, so re-deciding it is more correct than trusting a stale prior choice.
+  // One-tap "Use my saved details" — restores a returning guest's last choice and address (or locker) in a single
+  // action. Coverage and the price are still checked afresh.
   function applySavedGuestDetails() {
     const saved = savedGuestShortcut;
     if (!saved) return;
@@ -1275,16 +1323,22 @@ function CheckoutModal() {
     setTumabodaPhone((prev) => prev || riderNumber(saved));
     if (saved.postalCode) setPostalCode((prev) => prev || saved.postalCode || "");
     if (saved.fulfillment === "PICKUP") {
-      setWantsDelivery(false);
       setFulfillment("PICKUP");
+    } else if (saved.fulfillment === "CHUI_LOCKER") {
+      setFulfillment("CHUI_LOCKER");
+      setLockerCode(saved.lockerCode ?? "");
     } else if (saved.resolvedAddress) {
-      setWantsDelivery(true);
       setResolvedAddress(saved.resolvedAddress);
       setAddressText(saved.resolvedAddress.description);
       if (saved.county) setCounty(saved.county);
       if (saved.city) setCity((prev) => prev || saved.city || "");
       if (saved.address) setAddress((prev) => prev || saved.address || "");
       if (saved.collectorName) setCollectorName((prev) => prev || saved.collectorName || "");
+      const { latitude, longitude } = saved.resolvedAddress;
+      if (saved.fulfillment !== "MANUAL_DELIVERY") setFulfillment("TUMABODA_DELIVERY");
+      // Our own team only brings CBD orders, so a saved manual order there was a hand delivery.
+      else if (latitude != null && longitude != null && isWithinNairobiCbd(latitude, longitude)) chooseByHand(true);
+      else setFulfillment("MANUAL_DELIVERY");
     }
     setSavedGuestShortcut(null);
   }
@@ -1333,6 +1387,7 @@ function CheckoutModal() {
     // fulfillment is only null before the customer reaches this point — handleDeliveryDetailsSubmit
     // already validated it's set before detailsConfirmed (and thus the Pay button) is reachable.
     if (!fulfillment || paymentBusy.current || reopening || (!orderId && !readyToPay)) return;
+    if (fulfillment === "CHUI_LOCKER" && !orderId && !locker) return;
     if (!isValidKenyanPhone(phone)) { setPhoneError(true); return; }
     paymentBusy.current = true;
     setErrorMsg(null);
@@ -1340,6 +1395,8 @@ function CheckoutModal() {
     setPayState("sending");
     const phoneNormalized = normalizePhone(phone);
 
+    // A locker order carries the locker only: no address, pin or rider details left over from another choice.
+    const toLocker = fulfillment === "CHUI_LOCKER";
     const deliveryLocationText =
       fulfillment === "TUMABODA_DELIVERY" ? resolvedAddress?.description ?? "" : address.trim();
 
@@ -1378,10 +1435,10 @@ function CheckoutModal() {
             // Pickup has no delivery address to speak of, but the customer may have optionally
             // shared their own area/county (supply-chain/procurement insight only — never used
             // for fulfillment, since they still collect in person regardless).
-            address: fulfillment === "PICKUP" ? "" : deliveryLocationText,
-            city: city.trim(),
-            county: county.trim(),
-            postalCode: postalCode.trim() || undefined,
+            address: fulfillment === "PICKUP" || toLocker ? "" : deliveryLocationText,
+            city: toLocker ? "" : city.trim(),
+            county: toLocker ? "" : county.trim(),
+            postalCode: toLocker ? undefined : postalCode.trim() || undefined,
           },
           shippingFee,
           paymentMethod: paymentGateway,
@@ -1394,8 +1451,9 @@ function CheckoutModal() {
           etrRequested,
           documentsEmail: etrRequested ? documentsEmail.trim() : undefined,
           taxInvoiceKraPin: taxInvoiceKraPin.trim() || undefined,
-          dropoffLat: fulfillment !== "PICKUP" ? resolvedAddress?.latitude ?? undefined : undefined,
-          dropoffLng: fulfillment !== "PICKUP" ? resolvedAddress?.longitude ?? undefined : undefined,
+          dropoffLat: fulfillment !== "PICKUP" && !toLocker ? resolvedAddress?.latitude ?? undefined : undefined,
+          dropoffLng: fulfillment !== "PICKUP" && !toLocker ? resolvedAddress?.longitude ?? undefined : undefined,
+          chuiLockerCode: toLocker ? lockerCode : undefined,
           tumabodaContactPhone:
             fulfillment === "TUMABODA_DELIVERY" ? normalizePhone(tumabodaPhone) : undefined,
           ...(fulfillment === "MANUAL_DELIVERY" && courierType
@@ -1418,6 +1476,7 @@ function CheckoutModal() {
           savePendingCheckout({
             orderId: id, orderRef: ref, checkoutKey: idempotencyKey.current,
             total: placedOrderTotal.current ?? total, fulfillment: fulfillment ?? undefined, owner: viewer.owner,
+            lockerCode: toLocker ? lockerCode : undefined,
           });
         }
         trackFunnelStep("ORDER_PLACED", { orderReference: ref });
@@ -1465,6 +1524,10 @@ function CheckoutModal() {
       const init = await orderStore.startMpesaStk(id, phoneNormalized, paymentGateway, actual ?? total);
 
       if (!init.success) {
+        if (isLockerRefusal(init.errorCode)) {
+          await backFromLocker(init.errorCode, id, ref ?? "");
+          return;
+        }
         // The store refuses when its total is not the one shown ("... total for this order is KES 1,234.00, not ..."): nothing was sent.
         const refused = /total for this order is KES\s*([\d,]+(?:\.\d+)?)/i.exec(init.message ?? "");
         const refusedTotal = refused ? Number(refused[1].replace(/,/g, "")) : NaN;
@@ -1489,6 +1552,10 @@ function CheckoutModal() {
         setPayState("idle");
         return;
       }
+      if (err instanceof LockerRefusedError) {
+        await backFromLocker(err.reason, null);
+        return;
+      }
       if (err instanceof ComboPriceChangedError) {
         // Nothing was charged and no M-Pesa prompt was sent. Show the new figures and wait for the customer to agree.
         setComboConflict(err.conflict);
@@ -1507,6 +1574,71 @@ function CheckoutModal() {
     } finally {
       paymentBusy.current = false;
     }
+  }
+
+  /** Back to the delivery step after the store refused the locker. Nothing was charged. An order that already exists
+   *  is first re-opened, so it is never paid or reused: the next order gets a new key. */
+  async function backFromLocker(reason: LockerRefusal, placedId: string | null, placedRef = "") {
+    const gone = locker;
+    const said = reason === "LOCKERS_UNAVAILABLE"
+      ? "Parcel lockers are not available right now. Nothing was charged. Please choose another way."
+      : `${gone?.name ?? "That locker"} has just closed. Nothing was charged.`;
+    if (placedId) {
+      const res = await apiFetch("/api/v1/cart/reopen", {
+        method: "POST", auth: true, session: true, json: { orderId: placedId, checkoutKey: idempotencyKey.current },
+      }).catch(() => null);
+      // A refused re-open may also mean a payment is open or already in: never drop the order without asking.
+      let released = !!res?.ok;
+      if (res && !res.ok && res.status < 500) {
+        const latest = await orderStore.getPaymentStatus(placedId);
+        const action = resumeActionFor(latest);
+        if (action === "waiting" || settles(action)) {
+          enterWaiting(placedId, placedRef);
+          return;
+        }
+        released = action === "retry" || action === "closed";
+      }
+      if (!released) {
+        // Not known whether the order was released: keep it, and leave the shopper the button that tries again.
+        setErrorMsg(`${said} Tap "Cancel unpaid order and edit" to choose again.`);
+        setPayState("failed");
+        return;
+      }
+      paymentEpoch.current++;
+      clearAllTimers();
+      clearPendingCheckout(placedId);
+      setOrderId(null);
+      setOrderRef(null);
+      setOrderClosed(false);
+      if (res?.ok) {
+        await refreshCart();
+        setAppliedRedemption(null);
+        setAppliedPromo(null);
+      } else if (items.length === 0 && combos.length === 0) {
+        // Nothing on screen to order again from, and the store cannot give it back.
+        toast.error(`${said} Please add your items to the cart again.`);
+        navigate("/cart", { replace: true });
+        return;
+      }
+      // Otherwise (an order the store cannot re-open) the basket on screen stays and is ordered afresh.
+    }
+    // A total agreed for the refused order must not be expected of the next one.
+    placedOrderTotal.current = agreedOrderTotal.current = agreedComboTotal.current = null;
+    idempotencyKey.current = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
+    setLockerCode("");
+    if (reason === "LOCKERS_UNAVAILABLE") {
+      setLockersOff(true);
+      setFulfillment(null);
+      setClosedLocker(null);
+      setLockerNotice(said);
+    } else {
+      setClosedLocker(gone);
+      // The picker says it with the locker's name; without the name it is said above the choices.
+      setLockerNotice(gone ? "" : said);
+      lockers.reload();
+    }
+    setDetailsConfirmed(false);
+    setPayState("idle");
   }
 
   function payNewTotal() {
@@ -1608,11 +1740,12 @@ function CheckoutModal() {
             const toSave: SavedGuestCheckoutDetails = {
               name, email, phone, tumabodaPhone, city, county, address, postalCode, collectorName,
               fulfillment: fulfillment ?? undefined,
+              lockerCode: fulfillment === "CHUI_LOCKER" ? lockerCode : undefined,
             };
             // Only worth restoring for a delivery mode if there's a real resolved address to go
             // with it — without one (e.g. the "pick your county instead" escape hatch), the
             // one-tap shortcut would have nothing to actually skip past.
-            if (fulfillment && fulfillment !== "PICKUP" && resolvedAddress) {
+            if (fulfillment && fulfillment !== "PICKUP" && fulfillment !== "CHUI_LOCKER" && resolvedAddress) {
               toSave.resolvedAddress = resolvedAddress;
             }
             rememberCheckout(toSave);
@@ -1698,8 +1831,11 @@ function CheckoutModal() {
   // geofence fee/free-threshold) — everywhere else under Manual Delivery, the fee really is
   // agreed by phone after placement, so it correctly stays out of this total.
   const isHandDelivery = fulfillment === "MANUAL_DELIVERY" && courierType === "HAND_DELIVERY";
+  const lockerFee = lockerOffer?.fee ?? null;
   const shippingFee =
-    fulfillment === "TUMABODA_DELIVERY" && quotePreview?.mode === "UPFRONT"
+    fulfillment === "CHUI_LOCKER"
+      ? locker ? lockerFee ?? 0 : 0
+      : fulfillment === "TUMABODA_DELIVERY" && quotePreview?.mode === "UPFRONT"
       ? quotePreview.feeKes
       : isHandDelivery && !qualifiesForFreeCbdDelivery
         ? cbdHandDeliveryFeeKes
@@ -1724,7 +1860,8 @@ function CheckoutModal() {
     items.map(i => [i.id, i.lineTotal]), cartTotal, promoEligibleSubtotal, shippingFee, fulfillment,
     appliedPromo?.code, appliedRedemption?.points, isAuthenticated, email, couponPass?.token, retryTotals]);
   const canQuote = detailsConfirmed && !cartSaving && !orderId && !cartEmpty && cartChecked && !storeCartFailed
-    && (fulfillment !== "TUMABODA_DELIVERY" || (!!quotePreview && !quoteChecking));
+    && (fulfillment !== "TUMABODA_DELIVERY" || (!!quotePreview && !quoteChecking))
+    && (fulfillment !== "CHUI_LOCKER" || !!locker);
   useEffect(() => {
     if (!canQuote) return;
     let cancelled = false;
@@ -1769,7 +1906,9 @@ function CheckoutModal() {
   const shippingLabel =
     fulfillment === "PICKUP"
       ? "Pickup at shop"
-      : fulfillment === "TUMABODA_DELIVERY"
+      : fulfillment === "CHUI_LOCKER"
+        ? locker ? `Chui locker: ${locker.name}` : "Chui locker"
+        : fulfillment === "TUMABODA_DELIVERY"
         ? "Fulfilled by TumaBoda"
         : isHandDelivery
           ? "Hand delivery by our own team"
@@ -1777,7 +1916,9 @@ function CheckoutModal() {
   const shippingValue =
     fulfillment === "PICKUP"
       ? "Free"
-      : fulfillment === "TUMABODA_DELIVERY"
+      : fulfillment === "CHUI_LOCKER"
+        ? locker && lockerFee !== null ? fmt(lockerFee) : "Pending"
+        : fulfillment === "TUMABODA_DELIVERY"
         ? quotePreview
           ? quotePreview.mode === "POD"
             ? `${fmt(quotePreview.feeKes)} on delivery`
@@ -1799,7 +1940,40 @@ function CheckoutModal() {
     ["--brand-ring" as string]: BRAND,
     paddingTop: "var(--launch-banner-h, 0px)",
   } as React.CSSProperties;
-  const deliveryChoiceMade = fulfillment === "PICKUP" || wantsDelivery === true;
+  // What the delivery step shows under the choices, and what the button still waits for.
+  const waitingFor =
+    way === "locker" ? (!locker ? "Choose a locker to continue" : !emailLooksRight(email) ? "Enter your email to continue" : null)
+    : way === "manual" ? (!city.trim() ? "Enter your town to continue" : null)
+    : way === "tuma" && !resolvedAddress && !county.trim() ? "Choose your address to continue"
+    : null;
+  const deliveryWords =
+    way === "pickup" ? "No delivery fee"
+    : way === "manual" ? (city.trim() ? "You pay the courier" : "Choose above")
+    : way === "locker" ? (locker && lockerFee !== null ? kesWords(lockerFee) : "Choose above")
+    : isHandDelivery ? (shippingFee ? kesWords(shippingFee) : "Free")
+    : quotePreview ? (quotePreview.mode === "POD" ? `${kesWords(quotePreview.feeKes)} on delivery` : kesWords(quotePreview.feeKes))
+    : "Choose above";
+
+  // A remembered locker is dropped once the store's list is in and does not have it (or lockers are not offered).
+  useEffect(() => {
+    if (!lockers.loaded || !draftReady || resuming || orderId || fulfillment !== "CHUI_LOCKER") return;
+    if (lockerOffer && (!lockerCode || locker)) return;
+    setLockerCode("");
+    if (!lockerOffer) setFulfillment(null);
+    setDetailsConfirmed(false);
+  }, [lockers.loaded, lockerOffer, draftReady, resuming, orderId, fulfillment, lockerCode, locker]);
+  // A restored payment screen whose TumaBoda price cannot be had would sit with Pay disabled: go back to the card,
+  // which says why and offers Try again and the other ways.
+  useEffect(() => {
+    if (!detailsConfirmed || orderId || resuming || payState !== "idle" || fulfillment !== "TUMABODA_DELIVERY") return;
+    if (covered === false || coverageFailed || quoteUnavailable) setDetailsConfirmed(false);
+  }, [detailsConfirmed, orderId, resuming, payState, fulfillment, covered, coverageFailed, quoteUnavailable]);
+  // The address moved out of the CBD while hand delivery was chosen: back to the rider, and its fee goes.
+  useEffect(() => {
+    if (orderId || resuming || !draftReady || !isHandDelivery || isCbd) return;
+    clearHandDelivery();
+    setFulfillment("TUMABODA_DELIVERY");
+  }, [orderId, resuming, draftReady, isHandDelivery, isCbd]);
 
   // After every hook (React needs the same hooks on every render).
   if ((waitingForStore || resuming) && payState === "idle") {
@@ -2093,27 +2267,30 @@ function CheckoutModal() {
               </button>
 
               <div>
-                <h2 className="font-display text-2xl text-foreground">How Would You Like to Receive Your Order?</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Choose your preferred option to see the details we need.</p>
+                <h2 className="font-display text-2xl text-foreground">How would you like to receive your order?</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Choose one of the {lockerOffer ? "four" : "three"} options.</p>
               </div>
 
               {/* One-tap shortcut for a returning guest — see applySavedGuestDetails. Only shown
                   before anything's been chosen yet, so it can't linger after it's no longer
-                  relevant. */}
-              {savedGuestShortcut && !deliveryChoiceMade && !resolvedAddress && !showCountyFallback && (
+                  relevant. A saved locker is only offered while it is still in the store's list. */}
+              {savedGuestShortcut && !fulfillment && !resolvedAddress && !showCountyFallback
+                && (savedGuestShortcut.fulfillment !== "CHUI_LOCKER" || lockerOffer?.lockers.some((l) => l.code === savedGuestShortcut.lockerCode)) && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: BRAND, backgroundColor: `${BRAND}0d` }}>
                   <div className="min-w-0">
                     <p className="font-medium text-foreground">Use your details from last time?</p>
                     <p className="truncate text-xs text-muted-foreground">
                       {savedGuestShortcut.fulfillment === "PICKUP"
                         ? "Pick up at our shop"
-                        : savedGuestShortcut.resolvedAddress?.description}
+                        : savedGuestShortcut.fulfillment === "CHUI_LOCKER"
+                          ? `Chui locker: ${lockerOffer?.lockers.find((l) => l.code === savedGuestShortcut.lockerCode)?.name}`
+                          : savedGuestShortcut.resolvedAddress?.description}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={applySavedGuestDetails}
-                    className="shrink-0 rounded-full px-4 py-2 text-xs font-semibold text-white"
+                    className="min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-semibold text-white"
                     style={{ backgroundColor: BRAND }}
                   >
                     Use these
@@ -2121,68 +2298,70 @@ function CheckoutModal() {
                 </div>
               )}
 
-              {/* Step 1 of this page: pickup vs. delivery, always asked first — everything else
-                  below reveals progressively based on this and, for delivery, the destination.
-                  Collapses to a one-line summary once chosen, same accordion pattern as the
-                  address/Manual-Delivery stages below, so the page doesn't keep showing a
-                  decision that's already made. */}
-              {deliveryChoiceMade ? (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/60 p-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Delivery method</p>
-                    <p className="truncate font-medium text-foreground">
-                      {fulfillment === "PICKUP" ? "Pick up at our shop" : "Have it delivered"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setWantsDelivery(null);
-                      setFulfillment(null);
-                      setResolvedAddress(null);
-                      setAddressText("");
-                      setGpsFallback(null);
-                      setCounty("");
-                      setShowCountyFallback(false);
-                      if (city.trim() && city.trim() === lastCityGuessRef.current) setCity("");
-                      clearUntouchedCourierSuggestion();
-                    }}
-                    className="shrink-0 text-xs font-semibold underline underline-offset-2"
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : (
-                // Reaching this branch already means neither choice is made yet (that's what
-                // !deliveryChoiceMade means), so neither card can legitimately be "active" here —
-                // the collapsed summary above takes over as soon as one is.
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <FulfillmentCard
-                    active={false}
-                    onClick={() => {
-                      setWantsDelivery(false);
-                      setFulfillment("PICKUP");
-                    }}
-                    icon={<Store className="h-5 w-5" />}
-                    title="Pick Up at Our Shop"
-                    desc="Collect your order directly from our shop — no delivery fee."
-                  />
-                  <FulfillmentCard
-                    active={false}
-                    onClick={() => {
-                      setWantsDelivery(true);
-                      setFulfillment(null);
-                    }}
-                    icon={<Truck className="h-5 w-5" />}
-                    title="Have It Delivered"
-                    desc="Tell us where you'd like your order delivered, and we'll show you the available delivery options."
-                  />
-                </div>
+              {(lockerNotice || (closedLocker && !lockerOffer)) && (
+                <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                  {lockerNotice || `${closedLocker!.name} has just closed. Nothing was charged. Please choose another way to receive your order.`}
+                </p>
               )}
 
-              {wantsDelivery === true && (
-                <div ref={deliverySearchSectionRef} className="space-y-4">
-                  {!resolvedAddress && !showCountyFallback && (
+              <div ref={lockerSectionRef}>
+              <DeliveryChoices
+                way={way}
+                onChoose={chooseWay}
+                lockerFee={lockerFee}
+                panels={{
+                  pickup: (
+                    <div ref={pickupSectionRef} className="text-sm text-muted-foreground">
+                      <p className="font-semibold text-foreground">Moments Packaging shop</p>
+                      <p>Weithaga Building, along Ukwala Road, OTC, Nairobi CBD</p>
+                      <a
+                        className="my-2 inline-flex min-h-11 items-center rounded-full border border-primary/40 px-4 font-semibold text-primary"
+                        href="https://www.google.com/maps/dir/?api=1&destination=Moments%20Packaging%20(K)%20Ltd%2C%20Ukwala%20Road%2C%20Nairobi"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Get directions
+                      </a>
+                  No delivery fee — we'll prepare your order and call you when it's ready for pickup at our shop.
+                  <label className="mt-3 flex cursor-not-allowed items-center gap-2.5 rounded-xl border border-dashed border-border bg-background/50 px-3 py-2.5 opacity-60">
+                    <input type="checkbox" disabled className="h-4 w-4 rounded border-border" />
+                    <span className="text-xs">
+                      <span className="font-medium">Pay in cash at pickup</span>
+                      <span className="ml-1.5 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                        Coming soon
+                      </span>
+                    </span>
+                  </label>
+
+                  {/* Purely for supply-chain/procurement insight — never used for fulfillment,
+                      since a pickup order is collected in person regardless of where the
+                      customer lives. Deliberately optional and skippable, not framed as a
+                      requirement, same weight as choosing to enter it or not. */}
+                  <div className="mt-3 rounded-xl border border-dashed border-border bg-background/50 p-3">
+                    <p className="text-xs font-medium text-foreground">
+                      Optional: where are you located?
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Helps us stock what your area needs — doesn't affect your pickup, and you're
+                      welcome to skip it.
+                    </p>
+                    <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+                      <input
+                        className={inputCls}
+                        placeholder="Area / town (e.g. Kilimani)"
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                      />
+                      <CountySelect value={county} onChange={setCounty} placeholder="County (optional)" />
+                    </div>
+                  </div>
+                    </div>
+                  ),
+                  tuma: (
+                    <div ref={deliverySearchSectionRef}>
+                      <div ref={coverageResultSectionRef}>
+                        <TumaBodaPanel
+                          search={
                     <div>
                       {!gpsFallback && (
                         <>
@@ -2237,231 +2416,24 @@ function CheckoutModal() {
                         </button>
                       </div>
                     </div>
-                  )}
-
-                  {(resolvedAddress || showCountyFallback) && (
-                    <div ref={coverageResultSectionRef} className="space-y-4">
-                      {/* County wasn't attached to the resolved address (TumaBoda's live proxy
-                          didn't have a close-enough seeded-area match) or the customer skipped
-                          straight to the county fallback above — confirm it before checking
-                          coverage, rather than guessing. */}
-                      {!county.trim() && (
-                        <div>
-                          <label className={labelCls}>
-                            {resolvedAddress ? "Confirm your county" : "County"} <span className="text-destructive">*</span>
-                          </label>
-                          <CountySelect value={county} onChange={setCounty} placeholder="Select county…" />
-                        </div>
-                      )}
-
-                      {coverageChecking && (
-                        <p className="text-xs text-muted-foreground">Checking delivery options for your area…</p>
-                      )}
-
-                      {/* Nairobi CBD only: a real choice between our own hand delivery and TumaBoda,
-                          shown before either card so it reads as a decision, not an afterthought.
-                          Only appears while TumaBoda is still the (default, unconfirmed) resolution —
-                          once the customer's explicitly picked Manual Delivery some other way, this
-                          stays out of their way. */}
-                      {isCbd && covered === true && fulfillment === "TUMABODA_DELIVERY" && (
-                        <div className="rounded-2xl border border-border bg-card p-4 text-sm">
-                          <p className="mb-3 font-semibold text-foreground">
-                            Nairobi CBD — how should this be delivered?
-                          </p>
-                          <div className="space-y-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFulfillment("MANUAL_DELIVERY");
-                                setCourierType("HAND_DELIVERY");
-                                setCourierServiceName("Moments Packaging (in-house)");
-                              }}
-                              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3 text-left transition hover:border-foreground/30 hover:bg-secondary"
-                            >
-                              <span className="flex items-center gap-3">
-                                <PackageCheck className="h-5 w-5 shrink-0" style={{ color: BRAND }} />
-                                <span>
-                                  <span className="block text-sm font-semibold text-foreground">
-                                    Hand delivery by our own team
-                                  </span>
-                                  <span className="block text-xs text-muted-foreground">
-                                    {cbdHandDeliveryLabel}
-                                  </span>
-                                </span>
-                              </span>
-                              <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                            </button>
-                            <div className="flex items-center gap-2 rounded-xl border border-transparent px-4 py-1 text-xs text-muted-foreground">
-                              <Truck className="h-3.5 w-3.5 shrink-0" />
-                              Or keep the TumaBoda option shown below — its exact fee is quoted there.
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {tumabodaNote && fulfillment !== "TUMABODA_DELIVERY" && (
-                        <SoftNote message={tumabodaNote} onDismiss={() => setTumabodaNote(null)} />
-                      )}
-
-                      {/* Resolved TumaBoda path — branded per the client's explicit call. Covered
-                          areas default here; uncovered areas fall to Manual below instead. */}
-                      {covered === true && fulfillment === "TUMABODA_DELIVERY" && (
-                        <div className="relative overflow-hidden rounded-2xl border border-border text-sm">
-                          {/* Real photo, not a logo/icon — a rider actually delivering reads as trust
-                              far better than a mark, per the client's explicit call. Runs full-bleed
-                              behind the whole card (not just a header strip) so it reads as the card's
-                              background, not a thumbnail — the gradient keeps every line of text and
-                              every field beneath it legible regardless of how tall the card grows. */}
-                          {tumaBodaPartner && (
-                            <img
-                              src={tumaBodaPartner.photo}
-                              alt={`${tumaBodaPartner.name} rider delivering`}
-                              className="absolute inset-0 h-full w-full object-cover object-top"
-                            />
-                          )}
-                          <div
-                            className="absolute inset-0"
-                            style={
-                              tumaBodaPartner
-                                ? {
-                                    backgroundImage:
-                                      "linear-gradient(to bottom, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.12) 14%, transparent 30%, transparent 30%, color-mix(in oklab, var(--background) 70%, transparent) 42%, var(--background) 50%)",
-                                  }
-                                : { backgroundColor: "hsl(var(--secondary) / 0.3)" }
-                            }
-                          />
-                          <div className="relative">
-                          {tumaBodaPartner ? (
-                            // Extra top padding, not just the label's own height, so the photo gets a
-                            // genuinely clear, unobstructed band before the fade starts (per client
-                            // request — "clear at the top... fades as it goes downwards").
-                            <div className="flex items-center gap-2 p-4 pb-28 sm:pb-32">
-                              <span className="font-semibold text-white drop-shadow-sm">Fulfilled by TumaBoda</span>
-                              <span
-                                className="rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                                style={{ color: BRAND }}
-                              >
-                                Doorstep
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2 p-4 pb-0">
-                              <Truck className="h-4 w-4" style={{ color: BRAND }} />
-                              <span className="font-semibold text-foreground">Fulfilled by TumaBoda</span>
-                              <span
-                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                                style={{ backgroundColor: `${BRAND}1a`, color: BRAND }}
-                              >
-                                Doorstep
-                              </span>
+                          }
+                          addressText={resolvedAddress ? resolvedAddress.description : showCountyFallback ? county.trim() : null}
+                          onChangeAddress={changeDeliveryAddress}
+                          countyPicker={county.trim() ? null : (
+                            <div>
+                              <label className={labelCls}>
+                                {resolvedAddress ? "Confirm your county" : "County"} <span className="text-destructive">*</span>
+                              </label>
+                              <CountySelect value={county} onChange={setCounty} placeholder="Select county…" />
                             </div>
                           )}
-                          <div className="px-4 pb-4">
-                          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-border bg-background/60 p-3 text-sm">
-                            <div className="min-w-0">
-                              <p className="text-xs uppercase tracking-wide text-muted-foreground">Your delivery address</p>
-                              <p className="truncate font-medium text-foreground">
-                                {resolvedAddress?.description ?? county.trim() ?? ""}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResolvedAddress(null);
-                                setAddressText("");
-                                setGpsFallback(null);
-                                setCounty("");
-                                setShowCountyFallback(false);
-                                // A prior address may have already resolved fulfillment (e.g. to
-                                // MANUAL_DELIVERY for an uncovered area) — without resetting this too,
-                                // the auto-resolve effect below (gated on fulfillment === null) never
-                                // fires again, so a second, covered address silently keeps the first
-                                // address's fulfillment instead of re-resolving to TumaBoda.
-                                setFulfillment(null);
-                              }}
-                              className="shrink-0 text-xs font-semibold underline underline-offset-2"
-                            >
-                              Change
-                            </button>
-                          </div>
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-muted-foreground">Tracked delivery to your doorstep.</p>
-                            <button
-                              type="button"
-                              onClick={() => setCourierInfoExpanded((v) => !v)}
-                              className="flex shrink-0 items-center gap-0.5 text-xs font-semibold text-foreground underline underline-offset-2"
-                            >
-                              {courierInfoExpanded ? "Less" : "More"}
-                              <ChevronDown
-                                className={`h-3 w-3 transition-transform ${courierInfoExpanded ? "rotate-180" : ""}`}
-                              />
-                            </button>
-                          </div>
-                          {courierInfoExpanded && (
-                            <p className="mt-1 text-muted-foreground">
-                              A TumaBoda rider picks up your order and brings it straight to the address you pin
-                              below. You'll see the exact delivery fee before you pay — pin your address to
-                              calculate it.
-                            </p>
-                          )}
-
-                          {resolvedAddress ? (
-                            <div className="mt-3 space-y-3">
-                              {/* Live delivery-fee preview — see the debounced quote effect above.
-                                  Mode-specific copy directly answers "when am I charged for this". */}
-                              <div className="rounded-xl border border-border bg-background/70 p-3 text-sm">
-                                {quoteChecking ? (
-                                  <p className="flex items-center gap-2 text-muted-foreground">
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Calculating delivery fee…
-                                  </p>
-                                ) : quotePreview ? (
-                                  quotePreview.mode === "POD" ? (
-                                    <p>
-                                      <span className="font-semibold text-foreground">
-                                        Pay {fmt(quotePreview.feeKes)} via M-Pesa
-                                      </span>{" "}
-                                      when your rider arrives — not charged now.
-                                    </p>
-                                  ) : (
-                                    <p>
-                                      <span className="font-semibold text-foreground">
-                                        {fmt(quotePreview.feeKes)} delivery fee
-                                      </span>{" "}
-                                      added to your total, paid now with the rest of your order.
-                                    </p>
-                                  )
-                                ) : quoteUnavailable ? (
-                                  <p className="text-destructive">
-                                    TumaBoda delivery isn't available right now for this address.
-                                  </p>
-                                ) : null}
-                              </div>
-                              {/* CBD already got its own dual-choice card above (Hand Delivery vs
-                                  TumaBoda) — this generic escape hatch is for every other
-                                  TumaBoda-covered area, so it doesn't duplicate that choice here. */}
-                              {!isCbd && (
-                                <button
-                                  type="button"
-                                  onClick={() => setFulfillment("MANUAL_DELIVERY")}
-                                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3 text-left transition hover:border-foreground/30 hover:bg-secondary"
-                                >
-                                  <span className="flex items-center gap-3">
-                                    <PackageCheck className="h-5 w-5 shrink-0" style={{ color: BRAND }} />
-                                    <span>
-                                      <span className="block text-sm font-semibold text-foreground">
-                                        Prefer a courier or sacco you arrange by phone?
-                                      </span>
-                                      <span className="block text-xs text-muted-foreground">
-                                        Switch to Manual Delivery instead of TumaBoda
-                                      </span>
-                                    </span>
-                                  </span>
-                                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="mt-3">
+                          checking={coverageChecking || quoteChecking}
+                          notReached={covered === false}
+                          down={coverageFailed || quoteUnavailable}
+                          onRetry={() => setTumaRetry((n) => n + 1)}
+                          quote={quotePreview}
+                          pin={resolvedAddress || covered !== true ? null : (
+                            <div>
                               <p className="mb-2 text-foreground/90">
                                 <span className="font-semibold text-destructive">Required:</span> pin your exact
                                 address so a rider can be sent to collect and deliver your order.
@@ -2497,29 +2469,62 @@ function CheckoutModal() {
                                     type="button"
                                     onClick={useMyLocation}
                                     disabled={locatingMe}
-                                    className="mt-2 text-xs font-semibold underline underline-offset-2 disabled:opacity-60"
+                                    className="mt-2 min-h-11 text-xs font-semibold underline underline-offset-2 disabled:opacity-60"
                                     style={{ color: BRAND }}
                                   >
                                     {locatingMe ? "Locating…" : "Use my current location"}
                                   </button>
                                 </>
                               )}
-                              <div className="mt-3 border-t border-border pt-3">
-                                <button
-                                  type="button"
-                                  onClick={() => setFulfillment("MANUAL_DELIVERY")}
-                                  className="text-xs font-semibold text-foreground underline underline-offset-2"
-                                >
-                                  Can't find your address? Switch to Courier delivery instead →
-                                </button>
-                              </div>
                             </div>
                           )}
-                          </div>
-                          </div>
-                        </div>
-                      )}
-
+                          lockersOffered={!!lockerOffer}
+                          onLockers={() => chooseWay("locker")}
+                          onManual={() => chooseWay("manual")}
+                          cbd={isCbd ? {
+                            byHand: isHandDelivery,
+                            feeKes: cbdHandDeliveryFeeKes,
+                            freeFromKes: cbdFreeDeliveryThresholdKes,
+                            free: qualifiesForFreeCbdDelivery,
+                            onPick: chooseByHand,
+                          } : null}
+                          handFields={
+                            <div className="space-y-3">
+                              <div>
+                                <label htmlFor="hand-town" className={labelCls}>Town or area</label>
+                                <input id="hand-town" className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} />
+                              </div>
+                              <div>
+                                <label htmlFor="hand-collector" className={labelCls}>Who will receive it? (full name)</label>
+                                <input id="hand-collector" className={inputCls} value={collectorName} onChange={(e) => setCollectorName(e.target.value)} placeholder="e.g. Jane Wanjiru" />
+                              </div>
+                              <div>
+                                <label htmlFor="hand-place" className={labelCls}>Building and floor (optional)</label>
+                                <input id="hand-place" className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} />
+                              </div>
+                            </div>
+                          }
+                        />
+                      </div>
+                    </div>
+                  ),
+                  locker: lockerOffer ? (
+                    <LockerPicker
+                      lockers={lockerOffer.lockers}
+                      chosen={locker}
+                      onChoose={(code) => {
+                        setLockerNotice("");
+                        setLockerCode(code);
+                        if (code) setClosedLocker(null);
+                      }}
+                      closed={closedLocker}
+                      email={email}
+                      onEmail={setEmail}
+                      onManual={() => chooseWay("manual")}
+                    />
+                  ) : null,
+                  manual: (
+                    <div className="space-y-4">
                 {fulfillment === "MANUAL_DELIVERY" && (
                   <div className="space-y-4">
                     {(resolvedAddress || county.trim()) && (
@@ -2532,24 +2537,7 @@ function CheckoutModal() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            // Same reset as the TumaBoda card's own "Change" button — clearing
-                            // fulfillment too is what lets the auto-resolve effect above pick a
-                            // fresh mode for whatever address/county comes next.
-                            setResolvedAddress(null);
-                            setAddressText("");
-                            setGpsFallback(null);
-                            setCounty("");
-                            setShowCountyFallback(false);
-                            setFulfillment(null);
-                            // Only clear an untouched auto-fill guess — a city the customer typed
-                            // or edited themselves is left alone even if it happens to still be
-                            // the same text.
-                            if (city.trim() && city.trim() === lastCityGuessRef.current) {
-                              setCity("");
-                            }
-                            clearUntouchedCourierSuggestion();
-                          }}
+                          onClick={changeDeliveryAddress}
                           className="shrink-0 text-xs font-semibold underline underline-offset-2"
                         >
                           Change
@@ -2586,7 +2574,7 @@ function CheckoutModal() {
                         fields are filled (destination town is often already auto-filled from the
                         address searched above) — "Edit" reopens the full field set without
                         clearing anything. */}
-                    {city.trim() && hasFullName(collectorName) && !manualSection1ForceOpen ? (
+                    {city.trim() && county.trim() && hasFullName(collectorName) && !manualSection1ForceOpen ? (
                       <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/60 p-3 text-sm">
                         <div className="min-w-0">
                           <p className="text-xs uppercase tracking-wide text-muted-foreground">Destination town</p>
@@ -2614,9 +2602,16 @@ function CheckoutModal() {
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div className="sm:col-span-2">
                             <label className={labelCls}>
+                              County <span className="text-destructive">*</span>
+                            </label>
+                            <CountySelect value={county} onChange={setCounty} placeholder="Select county…" />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className={labelCls}>
                               Destination town <span className="text-destructive">*</span>
                             </label>
                             <input
+                              aria-label="Destination town"
                               className={inputCls}
                               required
                               value={city}
@@ -2629,6 +2624,7 @@ function CheckoutModal() {
                               Who will collect it? (full name) <span className="text-destructive">*</span>
                             </label>
                             <input
+                              aria-label="Who will collect it? (full name)"
                               className={inputCls}
                               required
                               value={collectorName}
@@ -2669,47 +2665,6 @@ function CheckoutModal() {
 
                     {/* SECTION 2 — DISPATCH */}
                     <section ref={manualSection2Ref} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-                      {courierType === "HAND_DELIVERY" ? (
-                        // Nothing to pick here — it's our own team, not a third-party courier/sacco,
-                        // so there's no "which company" question to ask.
-                        <div className="flex items-start gap-3">
-                          <PackageCheck className="h-5 w-5 shrink-0" style={{ color: BRAND }} />
-                          <div>
-                            <h3 className="font-display text-lg text-foreground">Hand delivery by our own team</h3>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              {qualifiesForFreeCbdDelivery ? (
-                                <>
-                                  <span className="font-semibold text-foreground">Free</span> — your order
-                                  already qualifies ({fmt(cbdFreeDeliveryThresholdKes)}+). You won't be charged
-                                  anything for delivery.
-                                </>
-                              ) : (
-                                <>
-                                  <span className="font-semibold text-foreground">
-                                    {fmt(cbdHandDeliveryFeeKes)} delivery fee
-                                  </span>{" "}
-                                  — added to your total, paid now with the rest of your order. Free on orders of{" "}
-                                  {fmt(cbdFreeDeliveryThresholdKes)} or more.
-                                </>
-                              )}
-                            </p>
-                            {/* A sacco/courier picker doesn't make sense for a CBD hop — those exist
-                                for inter-town transport. TumaBoda is the only other real option here. */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFulfillment("TUMABODA_DELIVERY");
-                                setCourierType("");
-                                setCourierServiceName("");
-                              }}
-                              className="mt-2 text-xs font-semibold underline underline-offset-2"
-                            >
-                              Not what you wanted? Switch back to TumaBoda
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                      <>
                       <div className="mb-3 flex items-baseline justify-between gap-2">
                         <h3 className="font-display text-lg text-foreground">
                           2. Which delivery partner should send it from Nairobi?
@@ -2844,52 +2799,21 @@ function CheckoutModal() {
                           dispatch — we'll confirm by phone). It is separate from your product total below.
                         </div>
                       </div>
-                      </>
-                      )}
                     </section>
                   </div>
                 )}
                     </div>
-                  )}
-                </div>
-              )}
+                  ),
+                }}
+              />
+              </div>
 
-              {fulfillment === "PICKUP" && (
-                <div ref={pickupSectionRef} className="rounded-2xl border border-border bg-secondary/30 p-4 text-sm text-muted-foreground">
-                  No delivery fee — we'll prepare your order and call you when it's ready for pickup at our shop.
-                  <label className="mt-3 flex cursor-not-allowed items-center gap-2.5 rounded-xl border border-dashed border-border bg-background/50 px-3 py-2.5 opacity-60">
-                    <input type="checkbox" disabled className="h-4 w-4 rounded border-border" />
-                    <span className="text-xs">
-                      <span className="font-medium">Pay in cash at pickup</span>
-                      <span className="ml-1.5 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-                        Coming soon
-                      </span>
-                    </span>
-                  </label>
-
-                  {/* Purely for supply-chain/procurement insight — never used for fulfillment,
-                      since a pickup order is collected in person regardless of where the
-                      customer lives. Deliberately optional and skippable, not framed as a
-                      requirement, same weight as choosing to enter it or not. */}
-                  <div className="mt-3 rounded-xl border border-dashed border-border bg-background/50 p-3">
-                    <p className="text-xs font-medium text-foreground">
-                      Optional: where are you located?
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Helps us stock what your area needs — doesn't affect your pickup, and you're
-                      welcome to skip it.
-                    </p>
-                    <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-                      <input
-                        className={inputCls}
-                        placeholder="Area / town (e.g. Kilimani)"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                      />
-                      <CountySelect value={county} onChange={setCounty} placeholder="County (optional)" />
-                    </div>
-                  </div>
-                </div>
+              {way && (
+                <DeliverySummary
+                  products={cartTotal}
+                  delivery={deliveryWords}
+                  total={cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0)}
+                />
               )}
 
               {fulfillment && (
@@ -3000,7 +2924,7 @@ function CheckoutModal() {
                 className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:opacity-90 disabled:opacity-60"
                 style={{ backgroundColor: BRAND }}
               >
-                {cartSaving ? "Updating cart…" : "Continue to payment"} <ArrowRight className="h-4 w-4" />
+                {cartSaving ? "Updating cart…" : waitingFor ?? "Continue to payment"} <ArrowRight className="h-4 w-4" />
               </button>
             </form>
             {/* Full-bleed breakout — the rest of this step is capped at max-w-2xl for readable line
@@ -3532,7 +3456,7 @@ function GpsConfirmPrompt({
         <button
           type="button"
           onClick={onConfirm}
-          className="flex-1 rounded-full px-4 py-2 text-xs font-semibold text-white"
+          className="min-h-11 flex-1 rounded-full px-4 py-2 text-xs font-semibold text-white"
           style={{ backgroundColor: BRAND }}
         >
           Yes, deliver here
@@ -3540,73 +3464,11 @@ function GpsConfirmPrompt({
         <button
           type="button"
           onClick={onReject}
-          className="flex-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground hover:border-foreground/40"
+          className="min-h-11 flex-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground hover:border-foreground/40"
         >
           No, let me search
         </button>
       </div>
-    </div>
-  );
-}
-
-function FulfillmentCard({
-  active,
-  onClick,
-  icon,
-  title,
-  desc,
-  badge,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-  badge?: string;
-}) {
-  // A div, not a button — the whole-card-is-clickable pattern read as confusing (per the
-  // client's explicit feedback); a dedicated "Select" button at the bottom is the one thing
-  // that actually selects this option.
-  return (
-    <div
-      className={`flex h-full flex-col items-start gap-2 rounded-2xl border p-4 text-left transition ${
-        active ? "border-transparent bg-secondary shadow-sm ring-2" : "border-border bg-card"
-      }`}
-      style={active ? ({ ["--tw-ring-color" as string]: BRAND, color: "inherit" } as React.CSSProperties) : undefined}
-    >
-      <div className="flex w-full items-start justify-between gap-2">
-        <span
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full"
-          style={{
-            backgroundColor: active ? BRAND : "transparent",
-            color: active ? "#fff" : undefined,
-            border: active ? "none" : "1px solid var(--border)",
-          }}
-        >
-          {icon}
-        </span>
-        {badge && (
-          <span
-            className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-            style={{ backgroundColor: `${BRAND}1a`, color: BRAND }}
-          >
-            {badge}
-          </span>
-        )}
-      </div>
-      <span className="font-semibold text-foreground">{title}</span>
-      <span className="text-xs text-muted-foreground leading-snug">{desc}</span>
-      <button
-        type="button"
-        onClick={onClick}
-        aria-pressed={active}
-        className={`mt-auto min-h-[44px] w-auto self-start rounded-full px-5 py-2.5 text-xs font-semibold transition ${
-          active ? "text-white" : "bg-accent text-accent-foreground hover:bg-accent/90"
-        }`}
-        style={active ? { backgroundColor: BRAND } : undefined}
-      >
-        {active ? "Selected ✓" : title === "Pick Up at Our Shop" ? "Collect at shop" : "Deliver to me"}
-      </button>
     </div>
   );
 }

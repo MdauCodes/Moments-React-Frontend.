@@ -149,15 +149,12 @@ async function open(plain: number, count: number) {
 }
 async function payStep(delivery = false) {
   if (delivery) {
-    fireEvent.click(screen.getByText(/Have It Delivered/).parentElement!.querySelector("button")!);
+    fireEvent.click(screen.getByTestId("way-tuma"));
     click(/Mock destination/);
     await screen.findByPlaceholderText(phone);
     type(phone, "0114000000");
     await screen.findAllByText(/300/, {}, { timeout: 4000 });
-  } else
-    fireEvent.click(
-      screen.getByText(/Pick Up at Our Shop/).parentElement!.querySelector("button")!,
-    );
+  } else fireEvent.click(screen.getByTestId("way-pickup"));
   fireEvent.click(document.getElementById("dpa-consent")!);
   click(/Continue to payment/);
   screen.getByText("Phone (M-Pesa)");

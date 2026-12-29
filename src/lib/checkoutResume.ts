@@ -22,6 +22,8 @@ export interface PendingCheckout {
   total: number;
   /** The delivery choice (a type, not an address): the payment screen needs it to send the prompt again. */
   fulfillment?: string;
+  /** CHUI_LOCKER only: the chosen locker. */
+  lockerCode?: string;
   /** Who placed it (see Owners above). */
   owner?: string;
   savedAt: number;
@@ -47,6 +49,7 @@ export interface CheckoutDraft {
   courierServiceName?: string;
   courierStageOrOffice?: string;
   collectorName?: string;
+  lockerCode?: string;
   savedAt?: number;
 }
 

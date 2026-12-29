@@ -16,6 +16,7 @@
 // ----------------------------------------------------------------------------
 
 import { TotalChangedError } from "@/lib/totalChangedError";
+import { isLockerRefusal, LockerRefusedError } from "@/lib/lockerClosedError";
 import { apiUrl, apiFetch } from "@/config/api";
 import { authFetch, getAccessToken } from "@/contexts/AuthContext";
 import type { CartItem } from "@/contexts/CartContext";
@@ -200,6 +201,8 @@ export interface PlaceOrderInput {
    *  pin-drop/map component that would collect them is its own design pass, not built yet. */
   dropoffLat?: number;
   dropoffLng?: number;
+  /** CHUI_LOCKER only: the locker the customer chose. */
+  chuiLockerCode?: string;
   /** Building/apartment/landmark detail — sent separately from customer.address so it reaches
    *  TumaBoda as recipient.locationName rather than being merged into recipient.location. */
   landmarkDetail?: string;
@@ -433,6 +436,7 @@ export const orderStore = {
     if (input.collectorName) body.collectorName = input.collectorName;
     if (input.dropoffLat != null) body.dropoffLat = input.dropoffLat;
     if (input.dropoffLng != null) body.dropoffLng = input.dropoffLng;
+    if (input.chuiLockerCode) body.chuiLockerCode = input.chuiLockerCode;
     if (input.landmarkDetail) body.landmarkDetail = input.landmarkDetail;
     if (input.tumabodaContactPhone) body.tumabodaContactPhone = input.tumabodaContactPhone;
     if (input.customer.postalCode) body.postalCode = input.customer.postalCode;
@@ -467,6 +471,9 @@ export const orderStore = {
       // The combos cost something else now: nothing was charged; the page shows the new figures and asks first.
       const comboConflict = parseComboPriceConflict(res.status, err);
       if (comboConflict) throw new ComboPriceChangedError(comboConflict);
+      // The chosen locker (or all lockers) stopped taking parcels between choosing and paying.
+      const refusal = (err as any).error ?? (err as any).code;
+      if (res.status === 409 && isLockerRefusal(refusal)) throw new LockerRefusedError(refusal, (err as any).message);
       const actualTotal = Number((err as any).actualTotal);
       if (res.status === 409 && (err as any).code === "TOTAL_CHANGED" && Number.isFinite(actualTotal) && actualTotal > 0) {
         throw new TotalChangedError((err as any).message ?? "Your total changed.", actualTotal);
@@ -532,8 +539,8 @@ export const orderStore = {
     let message = `Payment initiation failed (${res.status})`;
 
     try {
-      const err = (await res.json()) as { errorCode?: string; message?: string };
-      errorCode = err.errorCode ?? errorCode;
+      const err = (await res.json()) as { errorCode?: string; error?: string; message?: string };
+      errorCode = err.errorCode ?? err.error ?? errorCode;
       message = err.message ?? message;
     } catch {
       /* non-JSON body */
