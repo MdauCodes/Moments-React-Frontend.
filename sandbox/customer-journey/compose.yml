@@ -1,0 +1,38 @@
+# The practice page on the server: /opt/moments-practice. Made-up data only, no database, no keys.
+# Stop and remove it: cd /opt/moments-practice && docker compose down
+name: moments-practice
+services:
+  page:
+    image: nginx:1.27-alpine
+    container_name: moments-practice-page
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 40
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 1m, max-file: "2" } }
+    volumes:
+      - ./conf:/etc/nginx/conf.d:ro
+      - ./site:/usr/share/nginx/html:ro
+    networks: [coolify]
+    healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"], interval: 30s, timeout: 3s, start_period: 5s }
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.services.moments-practice.loadbalancer.server.port=80
+      - traefik.http.routers.moments-practice.rule=Host(`moments-practice.158.220.99.163.sslip.io`)
+      - traefik.http.routers.moments-practice.entrypoints=https
+      - traefik.http.routers.moments-practice.tls.certresolver=letsencrypt
+      - traefik.http.routers.moments-practice.service=moments-practice
+      - traefik.http.routers.moments-practice.middlewares=moments-practice-gzip
+      - traefik.http.middlewares.moments-practice-gzip.compress=true
+      - traefik.http.routers.moments-practice-http.rule=Host(`moments-practice.158.220.99.163.sslip.io`)
+      - traefik.http.routers.moments-practice-http.entrypoints=http
+      - traefik.http.routers.moments-practice-http.service=moments-practice
+      - traefik.http.routers.moments-practice-http.middlewares=moments-practice-https
+      - traefik.http.middlewares.moments-practice-https.redirectscheme.scheme=https
+      - traefik.http.middlewares.moments-practice-https.redirectscheme.permanent=true
+networks:
+  coolify: { external: true }
