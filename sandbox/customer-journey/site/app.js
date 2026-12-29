@@ -73,15 +73,42 @@ P.items = () => `<div class="narrow"><h1>Check your items</h1><div class="plain 
 <div class="row"><button class="btn f w" data-do="go" data-v="delivery">Items are right, continue</button><button class="btn w" data-do="go" data-v="shop">Change items</button></div></div>`;
 
 const WAYS = [
-  ['pickup', 'shop', 'Pick up at our shop', 'Weithaga Building, Ukwala Road, OTC, Nairobi CBD', 'No delivery fee', ''],
-  ['tuma', 'bike', 'TumaBoda delivery to my doorstep', 'A rider brings it to your door. The price depends on your location.', 'Most convenient', 'By location'],
-  ['locker', 'lock', 'Chui delivery to a smart locker near you', 'Collect from a locker near you with a code Chui sends you.', 'Affordable', 'KES 249<small>flat fee</small>'],
-  ['manual', 'bus', 'Manual delivery', 'For someone outside Nairobi. We send it by courier or sacco.', 'Outside Nairobi', 'Paid to courier'],
+  ['pickup', 'way-pickup.svg', 'Pick up at our shop', 'Weithaga Building, Ukwala Road, OTC, Nairobi CBD', 'No delivery fee', '', 'Choose pickup'],
+  ['tuma', 'way-tuma.jpg', 'TumaBoda delivery to my doorstep', 'A rider brings it to your door. The price depends on your location.', 'Most convenient', 'By location', 'Choose TumaBoda'],
+  ['locker', 'way-locker.svg', 'Chui delivery to a smart locker near you', 'Collect from a locker near you with a code Chui sends you.', 'Affordable', 'KES 249<small>flat fee</small>', 'Choose a locker'],
+  ['manual', 'way-manual.svg', 'Manual delivery', 'For someone outside Nairobi. We send it by courier or sacco.', 'Outside Nairobi', 'Paid to courier', 'Choose manual delivery'],
 ];
+// The "More info" window. Chui: only what Chui itself publishes. Nothing is promised that Chui has not confirmed.
+const INFO = {
+  pickup: { steps: ['You pay, and we pack your order.', 'We call you when it is ready.', 'You collect it at our shop.'], facts: [['Price', 'No delivery fee'], ['Where', 'Weithaga Building, along Ukwala Road, OTC, Nairobi CBD'], ['Good for', 'Anyone near town, and large orders']], know: ['Please wait for our call before you come.'] },
+  tuma: { steps: ['You enter your address and see the exact price.', 'You pay, and we pack your order.', 'A TumaBoda rider brings it to your door.'], facts: [['Price', 'Depends on your location. You see it before you pay.'], ['Where', 'Nairobi and nearby. The page tells you at once if your address is too far.'], ['Good for', 'Getting it at your home, shop or office']], know: ['In the Nairobi CBD our own team can bring it for KES 150, or free on orders of KES 5,000 or more.', 'Keep your phone on, so the rider can reach you.'] },
+  locker: { steps: ['You choose a locker near you.', 'We pack your order and hand it to Chui.', 'Chui sends you a code when it is in the locker.', 'You open the locker with the code and take your parcel.'], facts: [['Price', 'KES 249, the same for every locker'], ['Where', `${LK.length} lockers in and around Nairobi`], ['Open', 'Most lockers are listed as open 24 hours'], ['Collect within', '3 days'], ['Largest parcel', '61 × 36.5 × 38 cm, up to 25 kg'], ['Good for', 'When you are not at home, or want to pay less for delivery']], know: ['We need your email for a locker.', 'If a large order does not fit, we call you to agree another way.', 'If your locker is full, Chui may use the nearest other one.', 'If it is not collected in 3 days, it may come back to our shop.'] },
+  manual: { steps: ['You tell us your town and the courier you like.', 'We call you to agree the courier and the cost.', 'We hand your order to the courier.', 'You pay the courier and receive your order.'], facts: [['Price', 'Paid to the courier. It is not in the total here.'], ['Where', 'Outside Nairobi, anywhere a courier or sacco goes'], ['Good for', 'Other towns, and places TumaBoda does not reach']], know: ['We agree the cost with you by phone before we send it.'] },
+};
+const waysPicture = (k, img) => `<span class="pic"><img src="img/${img}" alt="">${k === 'tuma' ? '<img class="lg" src="img/tumaboda-logo.svg" alt="TumaBoda">' : ''}</span>`;
+// The restaurant side: the same windows, with what is different for a restaurant.
+const R_INFO = { resto: ['tuma', 'TumaBoda to the restaurant'], restoPickup: ['pickup', 'Collect from the shop'], restoManual: ['manual', 'Courier'] };
+const forRestaurant = () => ({
+  resto: { steps: ['You pay for delivery by M-Pesa. The goods stay on your credit.', 'Moments checks and signs the order.', 'A TumaBoda rider brings it to your restaurant.'], facts: [['Price', `${kes(R_FEE)}, paid now by M-Pesa`], ['Good for', 'Getting stock without leaving the restaurant']], know: ['Delivery is never added to your credit.', 'Moments staff may change the delivery when that is quicker for you. We always tell you.'] },
+  restoPickup: { ...INFO.pickup, steps: ['You send the order on credit.', 'Moments signs it, and we call you when it is ready.', 'You collect it at our shop.'], facts: INFO.pickup.facts.slice(0, 2) },
+  restoManual: { ...INFO.manual, steps: ['You send the order on credit.', 'We call you to agree the courier and the cost.', 'You pay the courier and receive your order.'], facts: [['Price', 'Paid to the courier. It is not on your credit.'], ['Good for', 'Restaurants outside Nairobi']] },
+});
+function showInfo(key) {
+  const rest = R_INFO[key], k = rest ? rest[0] : key, action = [rest ? 'rWay' : 'way', key], way = WAYS.find((x) => x[0] === k), img = way[1], title = rest ? rest[1] : way[2], choose = rest ? 'Choose this' : way[6];
+  const i = rest ? forRestaurant()[key] : INFO[k], d = document.createElement('dialog');
+  d.className = 'info'; d.setAttribute('aria-labelledby', 'info-title');
+  d.innerHTML = `<div class="infotop">${waysPicture(k, img)}<button class="x" data-close aria-label="Close">×</button></div><div class="infobody"><h2 id="info-title">${title}</h2>
+<h3>How it works</h3><ol>${i.steps.map((s) => `<li>${s}</li>`).join('')}</ol><dl>${i.facts.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>
+<h3>Good to know</h3><ul>${i.know.map((s) => `<li>${s}</li>`).join('')}</ul></div><div class="infoend"><button class="btn f" data-close data-do="${action[0]}" data-v="${action[1]}">${choose}</button><button class="btn" data-close>Close</button></div>`;
+  // The window is outside the page part that is redrawn, so it takes itself away. A tap beside it closes it.
+  d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+  d.addEventListener('close', () => { d.remove(); if (document.activeElement === document.body) document.querySelector(`[data-info="${key}"]`)?.focus({ preventScroll: true }); });
+  document.body.append(d); d.showModal(); d.querySelector('.x').focus();
+}
 P.delivery = () => { const f = fee(), ready = f !== null;
   const wait = S.way === 'locker' ? (S.locker ? 'Enter your email to continue' : 'Choose a locker to continue') : S.way === 'manual' ? 'Enter your town to continue' : 'Choose your address to continue';
-  return `<h1>How would you like to receive your order?</h1><p class="sub">Choose one of the four options.</p>
-<div class="cards">${WAYS.map(([k, i, t, d, tag, price]) => `<div class="c ${S.way === k ? 'on' : ''}"><button class="h" aria-expanded="${S.way === k}" data-do="way" data-v="${k}"><span class="ic">${icon(i)}</span><span><span class="t">${t}</span><span class="d">${d}</span><span class="tag">${tag}</span></span><span class="p">${price}</span></button>${!wide() && S.way === k ? `<div class="body">${W[k]()}</div>` : ''}</div>`).join('')}</div>
+  return `<h1>How would you like to receive your order?</h1><p class="sub">Tap a choice, or tap More info to read about it first.</p>
+<div class="cards">${WAYS.map(([k, img, t, d, tag, price, choose]) => { const on = S.way === k; return `<div class="c ${on ? 'on' : ''}"><div class="h" data-card="${k}">${waysPicture(k, img)}<div class="ct"><h2 class="t">${t}</h2><span class="d">${d}</span><span class="tagline"><span class="tag">${tag}</span><span class="p">${price}</span></span></div><div class="acts"><button class="btn ${on ? 'chosen' : 'pickme'}" aria-pressed="${on}" data-do="way" data-v="${k}">${on ? '✓ Chosen' : choose}</button><button class="btn more" data-info="${k}" aria-label="More info: ${t}">More info</button></div></div>${!wide() && on ? `<div class="body">${W[k]()}</div>` : ''}</div>`; }).join('')}</div>
 ${wide() && S.way ? `<div class="panel">${W[S.way]()}</div>` : ''}
 ${S.way ? `<div class="end">${summary()}<div class="row"><button class="btn f w" data-do="toPay">${ready ? 'Continue to payment' : wait}</button></div></div>` : ''}
 ${note(S.way ? WHY[S.way] : 'All four choices are seen at once, each with its price, so nobody has to open one to learn what it costs.')}`; };
@@ -93,7 +120,7 @@ const WHY = {
 };
 const elsewhere = (first) => `<div class="row"><button class="btn ${first}" data-do="way" data-v="locker">See lockers near you</button><button class="btn" data-do="way" data-v="manual">Manual delivery</button></div>`;
 const W = {
-  pickup: () => `<b>Moments Packaging shop</b><p>Weithaga Building, along Ukwala Road, OTC, Nairobi CBD<br><span class="d">Monday to Saturday, 8:20am to 6pm. Closed on Sundays.</span></p><p>We call you when your order is ready to collect.</p><div class="row"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=Moments%20Packaging%20(K)%20Ltd%2C%20Ukwala%20Road%2C%20Nairobi">Get directions</a></div>`,
+  pickup: () => `<b>Moments Packaging shop</b><p>Weithaga Building, along Ukwala Road, OTC, Nairobi CBD</p><p>We call you when your order is ready to collect.</p><div class="row"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=Moments%20Packaging%20(K)%20Ltd%2C%20Ukwala%20Road%2C%20Nairobi">Get directions</a></div>`,
   tuma() {
     const a = S.address; let h = `<label for="addr">Where should we deliver?</label><input id="addr" type="text" autocomplete="off" data-in="typed" placeholder="e.g. Yaya Centre or Westlands" value="${esc(a ? a.name : S.typed)}"><div id="sug"></div><div class="row"><button class="btn" data-do="addrHere">Use my location</button></div>`;
     if (S.refused) h += '<div class="box"><b>We could not get your location</b>That is fine. Type your address above.</div>';
@@ -162,7 +189,7 @@ const WHO = { name: 'Amina Test', phone: '0712 345 678', email: 'amina@example.c
 const lockerNamed = (n) => LK.find((l) => l.name === n);
 const kil = { near: PLACES.Kilimani, nearName: 'Kilimani' }, chosen = { way: 'locker', ...kil, locker: lockerNamed('Prestige Plaza') };
 const CASES = {
-  basket: ['Basket', {}], details: ['Details', { step: 'contact', ...WHO }], items: ['Check items', { step: 'items' }], four: ['Four choices', { step: 'delivery' }], pickup: ['Pickup', { step: 'delivery', way: 'pickup' }],
+  basket: ['Basket', {}], details: ['Details', { step: 'contact', ...WHO }], items: ['Check items', { step: 'items' }], four: ['Four choices', { step: 'delivery' }], infotuma: ['More info: TumaBoda', { step: 'delivery', info: 'tuma' }], infolocker: ['More info: Chui locker', { step: 'delivery', info: 'locker' }], pickup: ['Pickup', { step: 'delivery', way: 'pickup' }],
   door: ['TumaBoda price', { step: 'delivery', way: 'tuma', address: ADDRESSES[0] }], cbd: ['CBD by hand', { step: 'delivery', way: 'tuma', address: ADDRESSES[2], hand: true }], cbdfree: ['CBD, free from 5,000', { step: 'delivery', way: 'tuma', address: ADDRESSES[2], hand: true, qty: { cups: 3, boxes: 2, bags: 2 } }],
   out: ['TumaBoda cannot reach', { step: 'delivery', way: 'tuma', address: ADDRESSES[4] }], down: ['TumaBoda not available', { step: 'delivery', way: 'tuma', address: ADDRESSES[0], tuma: false }],
   lockers: ['Lockers near Kilimani', { step: 'delivery', way: 'locker', ...kil }], lockermap: ['Locker map', { step: 'delivery', way: 'locker', ...kil, view: 'map' }], areas: ['Lockers by area', { step: 'delivery', way: 'locker' }], refused: ['Location refused', { step: 'delivery', way: 'locker', refused: true, loc: 'refused' }],
@@ -193,6 +220,7 @@ const DO = {
 const STAY = ['lowSet', 'more', 'less', 'tools', 'notes', 'tumaSet', 'locSet', 'closing', 'hand', 'view', 'next', 'problem', 'example', 'contactNext'];
 
 function draw() {
+  document.querySelectorAll('dialog.info').forEach((d) => d.remove()); if (S.info) { const k = S.info; S.info = null; setTimeout(() => showInfo(k)); }
   const on = (b) => (b ? 'on' : ''), chip = (d, v, t, b) => `<button data-do="${d}" data-v="${v}" class="${on(b)}" aria-pressed="${!!b}">${t}</button>`;
   const staff = S.side === 'staff', side = (v, t) => `<button data-do="side" data-v="${v}" class="${on(S.side === v)}" aria-pressed="${S.side === v}">${t}</button>`;
   $('bar').innerHTML = `<div class="barrow"><span><b>TEST.</b> Practice page. No order, payment or message is real.</span><span class="sides">${side('customer', 'Customer')}${side('restaurant', 'Restaurant')}${side('staff', 'Staff')}</span><button data-do="tools" aria-expanded="${S.tools}">${S.tools ? 'Close' : 'Try cases'}</button></div>${S.tools ? `<div class="tools"><div>${[['Customer: jump to', CASES], ['Restaurant: jump to', R_CASES], ['Staff: jump to', STAFF_CASES]].map(([t, list]) => `<div><b>${t}</b><div class="chips">${Object.entries(list).map(([k, c]) => chip('case', k, c[0])).join('')}</div></div>`).join('')}
@@ -217,7 +245,9 @@ function drawMap() {
   M.fitBounds([S.near, ...top.map((x) => [x.l.lat, x.l.lon])], { padding: [34, 34], animate: false });
 }
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-do]'); if (!b) return;
+  const info = e.target.closest('[data-info]'); if (info) return showInfo(info.dataset.info);
+  // The whole card can be tapped as well as its button.
+  const b = e.target.closest('[data-do]') || e.target.closest('[data-card]')?.querySelector('[data-do]'); if (!b) return;
   const what = b.dataset.do, before = S.step, v = b.dataset.v ?? '';
   DO[what](v); if (what === 'case') S.tools = false; draw();
   const again = document.querySelector(`[data-do="${what}"][data-v="${CSS.escape(v)}"]`) || document.querySelector(`[data-do="${what}"]`);

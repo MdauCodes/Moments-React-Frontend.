@@ -13,7 +13,7 @@ function sendToMoments() {
 }
 const R = {
   choose() {
-    const r = S.r, w = (k, t, d, price) => `<div class="c rcard ${r.way === k ? 'on' : ''}"><button class="rway" data-do="rWay" data-v="${k}" aria-pressed="${r.way === k}"><span><b>${t}</b><span class="d">${d}</span></span><b>${price}</b></button></div>`;
+    const r = S.r, w = (k, t, d, price) => `<div class="c rcard ${r.way === k ? 'on' : ''}" data-card="${k}"><div class="rway"><span><b>${t}</b><span class="d">${d}</span></span><b>${price}</b></div><div class="acts"><button class="btn ${r.way === k ? 'chosen' : 'pickme'}" data-do="rWay" data-v="${k}" aria-pressed="${r.way === k}" aria-label="Choose: ${t}">${r.way === k ? '✓ Chosen' : 'Choose'}</button><button class="btn more" data-info="${k}" aria-label="More info: ${t}">More info</button></div></div>`;
     return `<h1>Order on credit</h1><p class="sub">${R_NAME} orders goods now and pays for them later. Delivery is paid now.</p><div class="two"><div>
 ${w('resto', 'TumaBoda to the restaurant', 'Mpaka Road, Westlands', kes(R_FEE))}${low() ? lowNotice() : ''}${w('restoPickup', 'Collect from the shop', 'Ukwala Road, Nairobi CBD', 'No fee')}${w('restoManual', 'Courier', 'We agree the courier by phone. You pay the courier.', 'Paid to the courier')}</div>
 <div><div class="plain sum">${R_GOODS.map(([n, t, p]) => `<div><span>${n} × ${t}</span><span>${kes(n * p)}</span></div>`).join('')}<div class="tot"><span>Goods, on credit</span><span>${kes(rGoods())}</span></div><div><span>Delivery, by M-Pesa now</span><span>${r.way ? (r.way === 'resto' ? kes(R_FEE) : 'Nothing now') : 'Choose first'}</span></div></div>
