@@ -1,5 +1,5 @@
 // Practice copy of the Moments Packaging customer journey (the staff side is in staff.js). Everything here is pretend:
-// no server, no database, no payment, no message. Only the map pictures and fonts come from the internet.
+// no server, no database, no payment, no message. Only the fonts come from the internet. The restaurant side is in restaurant.js.
 'use strict';
 const PRODUCTS = [
   { id: 'cups', name: 'Paper cups with lids', pack: 'Pack of 50', price: 600 },
@@ -20,7 +20,7 @@ const fresh = () => ({
   step: 'shop', qty: { cups: 1, boxes: 1, bags: 1 }, name: '', phone: '', email: '', tried: false, bad: false,
   way: null, address: null, typed: '', hand: false, near: null, nearName: '', mine: false, refused: false, unknown: '', area: null, anyway: false, view: 'list', locker: null, closed: null, town: '', courier: '',
   pay: 'ready', at: 0, problem: false, tools: false, notes: true, tuma: true, loc: 'Kilimani', closing: false,
-  side: 'customer', orders: null, mine: null, open: '', tab: 'all', ask: '', size: '',
+  side: 'customer', orders: null, mine: null, open: '', tab: 'all', ask: '', size: '', low: false, r: freshRestaurant(),
 });
 let S = fresh();
 const $ = (id) => document.getElementById(id), app = $('app');
@@ -165,17 +165,17 @@ const CASES = {
   basket: ['Basket', {}], details: ['Details', { step: 'contact', ...WHO }], items: ['Check items', { step: 'items' }], four: ['Four choices', { step: 'delivery' }], pickup: ['Pickup', { step: 'delivery', way: 'pickup' }],
   door: ['TumaBoda price', { step: 'delivery', way: 'tuma', address: ADDRESSES[0] }], cbd: ['CBD by hand', { step: 'delivery', way: 'tuma', address: ADDRESSES[2], hand: true }], cbdfree: ['CBD, free from 5,000', { step: 'delivery', way: 'tuma', address: ADDRESSES[2], hand: true, qty: { cups: 3, boxes: 2, bags: 2 } }],
   out: ['TumaBoda cannot reach', { step: 'delivery', way: 'tuma', address: ADDRESSES[4] }], down: ['TumaBoda not available', { step: 'delivery', way: 'tuma', address: ADDRESSES[0], tuma: false }],
-  lockers: ['Lockers near Kilimani', { step: 'delivery', way: 'locker', ...kil }], map: ['Locker map', { step: 'delivery', way: 'locker', ...kil, view: 'map' }], areas: ['Lockers by area', { step: 'delivery', way: 'locker' }], refused: ['Location refused', { step: 'delivery', way: 'locker', refused: true, loc: 'refused' }],
+  lockers: ['Lockers near Kilimani', { step: 'delivery', way: 'locker', ...kil }], lockermap: ['Locker map', { step: 'delivery', way: 'locker', ...kil, view: 'map' }], areas: ['Lockers by area', { step: 'delivery', way: 'locker' }], refused: ['Location refused', { step: 'delivery', way: 'locker', refused: true, loc: 'refused' }],
   nakuru: ['No locker near', { step: 'delivery', way: 'locker', near: PLACES.Nakuru, nearName: 'Nakuru' }], chosen: ['Locker chosen', { step: 'delivery', ...chosen }], closed: ['Locker just closed', { step: 'delivery', way: 'locker', closed: chosen.locker, near: [chosen.locker.lat, chosen.locker.lon], nearName: 'Prestige Plaza' }],
   manual: ['Manual delivery', { step: 'delivery', way: 'manual', town: 'Nakuru' }], pay: ['Payment', { step: 'pay', ...chosen }], waiting: ['M-Pesa request', { step: 'pay', ...chosen, pay: 'wait' }], cancelled: ['Payment cancelled', { step: 'pay', ...chosen, pay: 'cancelled' }],
   paid: ['Order received', { step: 'track', ...chosen }], inlocker: ['In the locker', { step: 'track', ...chosen, at: 3 }], notcollected: ['Not collected', { step: 'track', ...chosen, at: 3, problem: true }], collected: ['Collected', { step: 'track', ...chosen, at: 4 }],
 };
-const openCase = (k) => { const c = CASES[k] || STAFF_CASES[k]; S = { ...fresh(), notes: S.notes, ...WHO, ...c[1] }; if (c[2]) c[2](openOrder()); };
+const openCase = (k) => { const c = CASES[k] || R_CASES[k] || STAFF_CASES[k]; S = { ...fresh(), notes: S.notes, ...WHO, ...c[1] }; if (c[2]) c[2](openOrder()); };
 
 /* ---------- what each button does ---------- */
 const locate = () => (S.loc === 'refused' ? null : S.loc);
 const DO = {
-  ...STAFF_DO,
+  ...STAFF_DO, ...R_DO,
   go: (v) => { if (v !== 'contact' || goods()) S.step = v; }, more: (v) => { S.qty[v]++; }, less: (v) => { S.qty[v] = Math.max(0, S.qty[v] - 1); },
   example: () => Object.assign(S, WHO, { tried: false }), contactNext: () => { S.tried = true; if (S.name.trim() && phoneOk() && (!S.email || emailOk())) Object.assign(S, { step: 'items', tried: false }); },
   way: (v) => Object.assign(S, { way: v, refused: false, unknown: '' }), hand: (v) => { S.hand = !!v; }, tumaBack: () => { S.tuma = true; },
@@ -188,17 +188,18 @@ const DO = {
   toPay: () => { if (fee() !== null) Object.assign(S, { step: 'pay', pay: 'ready' }); },
   request: () => { if (S.closing && S.way === 'locker') Object.assign(S, { step: 'delivery', closed: S.locker, near: [S.locker.lat, S.locker.lon], nearName: S.locker.name, mine: false, anyway: false, locker: null, closing: false }); else S.pay = 'wait'; },
   paid: () => Object.assign(S, { step: 'track', at: 0, problem: false, mine: null }), payAs: (v) => { S.pay = v; }, next: () => { S.at++; S.mine = null; }, problem: () => { S.problem = true; S.mine = null; }, restart: () => { S = { ...fresh(), notes: S.notes, side: S.side }; },
-  tools: () => { S.tools = !S.tools; }, notes: () => { S.notes = !S.notes; }, tumaSet: (v) => { S.tuma = !!v; if (!v && S.address?.cbd) S.hand = true; }, locSet: (v) => { S.loc = v; }, closing: () => { S.closing = !S.closing; }, case: (v) => { openCase(v); },
+  tools: () => { S.tools = !S.tools; }, notes: () => { S.notes = !S.notes; }, lowSet: (v) => { S.low = !!v; }, tumaSet: (v) => { S.tuma = !!v; if (!v && S.address?.cbd) S.hand = true; }, locSet: (v) => { S.loc = v; }, closing: () => { S.closing = !S.closing; }, case: (v) => { openCase(v); },
 };
-const STAY = ['more', 'less', 'tools', 'notes', 'tumaSet', 'locSet', 'closing', 'hand', 'view', 'next', 'problem', 'example', 'contactNext'];
+const STAY = ['lowSet', 'more', 'less', 'tools', 'notes', 'tumaSet', 'locSet', 'closing', 'hand', 'view', 'next', 'problem', 'example', 'contactNext'];
 
 function draw() {
   const on = (b) => (b ? 'on' : ''), chip = (d, v, t, b) => `<button data-do="${d}" data-v="${v}" class="${on(b)}" aria-pressed="${!!b}">${t}</button>`;
   const staff = S.side === 'staff', side = (v, t) => `<button data-do="side" data-v="${v}" class="${on(S.side === v)}" aria-pressed="${S.side === v}">${t}</button>`;
-  $('bar').innerHTML = `<div class="barrow"><span><b>TEST.</b> Practice page. No order, payment or message is real.</span><span class="sides">${side('customer', 'Customer')}${side('staff', 'Staff')}</span><button data-do="tools" aria-expanded="${S.tools}">${S.tools ? 'Close' : 'Try cases'}</button></div>${S.tools ? `<div class="tools"><div>${[['Customer: jump to', CASES], ['Staff: jump to', STAFF_CASES]].map(([t, list]) => `<div><b>${t}</b><div class="chips">${Object.entries(list).map(([k, c]) => chip('case', k, c[0])).join('')}</div></div>`).join('')}
-<div><b>TumaBoda</b><div class="chips">${chip('tumaSet', '1', 'Available', S.tuma)}${chip('tumaSet', '', 'Not available', !S.tuma)}</div></div><div><b>When “Use my location” is tapped</b><div class="chips">${chip('locSet', 'Kilimani', 'Customer is in Kilimani', S.loc === 'Kilimani')}${chip('locSet', 'Nakuru', 'Customer is in Nakuru', S.loc === 'Nakuru')}${chip('locSet', 'refused', 'Customer refuses', S.loc === 'refused')}</div></div>
+  $('bar').innerHTML = `<div class="barrow"><span><b>TEST.</b> Practice page. No order, payment or message is real.</span><span class="sides">${side('customer', 'Customer')}${side('restaurant', 'Restaurant')}${side('staff', 'Staff')}</span><button data-do="tools" aria-expanded="${S.tools}">${S.tools ? 'Close' : 'Try cases'}</button></div>${S.tools ? `<div class="tools"><div>${[['Customer: jump to', CASES], ['Restaurant: jump to', R_CASES], ['Staff: jump to', STAFF_CASES]].map(([t, list]) => `<div><b>${t}</b><div class="chips">${Object.entries(list).map(([k, c]) => chip('case', k, c[0])).join('')}</div></div>`).join('')}
+<div><b>TumaBoda</b><div class="chips">${chip('tumaSet', '1', 'Available', S.tuma)}${chip('tumaSet', '', 'Not available', !S.tuma)}${chip('lowSet', '', 'Balance is enough', !S.low)}${chip('lowSet', '1', 'Balance is too low', S.low)}</div></div><div><b>When “Use my location” is tapped</b><div class="chips">${chip('locSet', 'Kilimani', 'Customer is in Kilimani', S.loc === 'Kilimani')}${chip('locSet', 'Nakuru', 'Customer is in Nakuru', S.loc === 'Nakuru')}${chip('locSet', 'refused', 'Customer refuses', S.loc === 'refused')}</div></div>
 <div><b>Other</b><div class="chips">${chip('closing', '', 'The locker closes just before payment', S.closing)}${chip('notes', '', 'Show the reasons', S.notes)}${chip('restart', '', 'Start again')}</div></div></div></div>` : ''}`;
-  $('steps').hidden = staff; document.body.classList.toggle('staff', staff); if (staff) { $('basket').textContent = 'Staff pages (example)'; app.innerHTML = staffPage(); return; }
+  $('steps').hidden = S.side !== 'customer'; document.body.classList.toggle('staff', staff); if (staff) { $('basket').textContent = 'Staff pages (example)'; app.innerHTML = staffPage(); return; }
+  if (S.side === 'restaurant') { $('basket').textContent = 'Restaurant pages (example)'; app.innerHTML = restaurantPage(); return; }
   const order = ['shop', 'contact', 'items', 'delivery', 'pay', 'track'], i = order.indexOf(S.step);
   $('steps').innerHTML = ['Basket', 'Details', 'Items', 'Delivery', 'Pay', 'Track'].map((t, n) => `<span class="${n < i ? 'done' : n === i ? 'now' : ''}">${t}</span>`).join('');
   const count = Object.values(S.qty).reduce((a, b) => a + b, 0); $('basket').textContent = `Basket: ${count} ${count === 1 ? 'pack' : 'packs'}`;
@@ -206,9 +207,12 @@ function draw() {
 }
 function drawMap() {
   const m = $('map'); if (!m) return;
-  if (!window.L) { m.textContent = 'The map needs the internet. The list works without it.'; return; }
-  const top = near().slice(0, 4), M = L.map(m, { scrollWheelZoom: false }), pin = (at, html, cls) => L.marker(at, { icon: L.divIcon({ className: cls, html }) }).addTo(M);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(M);
+  if (!window.L) { m.textContent = 'The map did not load. The list works without it.'; return; }
+  const top = near().slice(0, 4), M = L.map(m, { scrollWheelZoom: false, maxZoom: 16 }), pin = (at, html, cls) => L.marker(at, { icon: L.divIcon({ className: cls, html }) }).addTo(M);
+  const lines = (list) => list.map((q) => q.flatMap((v, i) => (i % 2 ? [] : [[-v / 1e4, 36 + q[i + 1] / 1e4]]))), ink = L.canvas();
+  M.attributionControl.setPrefix(false).addAttribution('Main roads © OpenStreetMap contributors');
+  for (const [k, color, weight] of [['s', '#d9cdbb', 2], ['b', '#c9b18c', 4]]) L.polyline(lines(ROADS[k]), { color, weight, renderer: ink, interactive: false }).addTo(M);
+  Object.entries(PLACES).filter(([n]) => n !== S.nearName).forEach(([n, at]) => L.marker(at, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'place', html: n, iconSize: [90, 16] }) }).addTo(M));
   pin(S.near, '', 'pin me'); top.forEach((x, i) => pin([x.l.lat, x.l.lon], String(i + 1), 'pin').bindPopup(esc(x.l.name)));
   M.fitBounds([S.near, ...top.map((x) => [x.l.lat, x.l.lon])], { padding: [34, 34], animate: false });
 }
@@ -217,7 +221,7 @@ document.addEventListener('click', (e) => {
   const what = b.dataset.do, before = S.step, v = b.dataset.v ?? '';
   DO[what](v); if (what === 'case') S.tools = false; draw();
   const again = document.querySelector(`[data-do="${what}"][data-v="${CSS.escape(v)}"]`) || document.querySelector(`[data-do="${what}"]`);
-  if (S.side === 'staff' || what === 'side') { if (['side', 'tab', 'open', 'case', 'restart', 'step', 'sendAs'].includes(what)) scrollTo(0, 0); }
+  if (S.side !== 'customer' || what === 'side') { if (['money', 'rGo', 'rPaid', 'rNot', 'rBack', 'rAgain', 'rStaff', 'side', 'tab', 'open', 'case', 'restart', 'step', 'sendAs'].includes(what)) scrollTo(0, 0); }
   else if (S.step !== before || what === 'case' || what === 'restart') scrollTo(0, 0);
   else if (!STAY.includes(what)) { const open = document.querySelector('.panel, .c.on'); if (open) scrollTo(0, scrollY + open.getBoundingClientRect().top - 70); }
   if (again) again.focus({ preventScroll: true });
@@ -238,7 +242,9 @@ document.addEventListener('keydown', (e) => {
   if (['name', 'phone', 'email'].includes(k) && S.step === 'contact') { DO.contactNext(); draw(); }
 });
 let w = wide(); addEventListener('resize', () => { if (wide() !== w) { w = wide(); draw(); } });
-const see = new URLSearchParams(location.search); if (see.has('plain')) S.notes = false; if (CASES[see.get('see')] || STAFF_CASES[see.get('see')]) openCase(see.get('see'));
+const see = new URLSearchParams(location.search); if (see.has('plain')) S.notes = false; const want = () => see.get('see') || location.hash.slice(1), known = (k) => Object.hasOwn(CASES, k) || Object.hasOwn(R_CASES, k) || Object.hasOwn(STAFF_CASES, k);
+if (known(want())) openCase(want());
+addEventListener('hashchange', () => { const k = location.hash.slice(1); if (known(k)) { openCase(k); draw(); scrollTo(0, 0); } });
 draw();
 // Only for taking pictures: start the page at the opened choice.
 if (see.has('focus') && S.side === 'customer' && S.way && S.step === 'delivery') { document.querySelector('header').hidden = true; $('steps').hidden = true; const o = document.querySelector(wide() ? 'h1' : '.c.on'); app.style.marginTop = -(o.offsetTop - $('bar').offsetHeight - 14) + 'px'; }

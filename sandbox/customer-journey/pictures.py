@@ -48,14 +48,30 @@ STAFF = [
  ('courier', 'Staff: manual delivery', 'Staff agree the courier and the cost with the customer, then mark each step.'),
  ('shopready', 'Staff: pickup at the shop', 'Call the customer, then hand the order over.'),
 ]
-STAFF_CASES = [p[0] for p in STAFF]; P += STAFF
+REST = [
+ ('rchoose', 'Restaurant: order on credit', 'The goods go on the credit. Delivery does not: it is shown apart and paid first.'),
+ ('rwait', 'Restaurant: delivery paid by M-Pesa first', 'The request is for delivery only. The order goes to Moments after this payment.'),
+ ('rcancel', 'Restaurant: when delivery is not paid', 'The order is saved but not sent to Moments. Moments still keeps a record of the try.'),
+ ('rlow', 'Restaurant: when the TumaBoda balance is too low', 'TumaBoda can still be chosen. The page says that Moments staff may change the delivery and will tell the restaurant.'),
+ ('rsigned', 'Restaurant: signed and ready', 'The email at signing says “signed and ready”. “On its way” is said only once the parcel has left.'),
+ ('rswitched', 'Restaurant: when delivery is changed', 'The restaurant gets an email about the new way, and pays nothing more for the change.'),
+]
+STAFF += [
+ ('rsign', 'Staff: a restaurant order to sign', 'The delivery is already paid. Signing books TumaBoda at once.'),
+ ('rbooked', 'Staff: signed, TumaBoda booked', 'The order shows what TumaBoda took for it, once.'),
+ ('rpoor', 'Staff: when the TumaBoda balance is too low', 'Nothing is charged. Staff top up and try again, or send it another way.'),
+ ('rchanged', 'Staff: sent another way', 'Staff and the restaurant both get an email that the order goes another way because of technical issues.'),
+ ('unclear', 'Staff: when TumaBoda does not answer', 'Staff compare the balance before booking again, so no delivery is charged twice.'),
+ ('money', 'Staff: balance and charges', 'The TumaBoda balance, one line for each delivery charge, and every delivery payment from restaurants, completed or not.'),
+]
+STAFF_CASES = [p[0] for p in STAFF]; P += REST + STAFF; STAFF_CASES += [p[0] for p in REST]
 TALL = ('pickup', 'door', 'cbd', 'out', 'down', 'lockers', 'areas', 'nakuru', 'chosen', 'closed', 'manual', 'inlocker', 'notcollected', 'collected', 'four')
 url = f'file:///{here}/site/index.html?plain&focus&see='
 def shoot(job):
     n, case, size, w, h, scale = job
     subprocess.run([exe, '--hide-scrollbars', f'--force-device-scale-factor={scale}', f'--window-size={w},{h}', '--virtual-time-budget=9000', f'--screenshot={pics}\\{n:02d}-{case}-{size}.png', url + case], capture_output=True, timeout=240)
 if len(sys.argv) < 3:
-    jobs = [(n, p[0], *s) for n, p in enumerate(P, 1) for s in (('phone', 390, 1130 if p[0] in TALL or p[0] in STAFF_CASES else 844, 2), ('computer', 1280, 1180 if p[0] in ('lockers', 'closed', 'toobig', 'board', 'cameback', 'lockershut') else 860, 1.5))]
+    jobs = [(n, p[0], *s) for n, p in enumerate(P, 1) for s in (('phone', 390, 1130 if p[0] in TALL or p[0] in STAFF_CASES else 844, 2), ('computer', 1280, 1180 if p[0] in ('lockers', 'closed', 'toobig', 'board', 'cameback', 'lockershut', 'money', 'rchanged') else 860, 1.5))]
     with ThreadPoolExecutor(3) as ex: list(ex.map(shoot, jobs))
 def src(n, case, size):
     i = Image.open(f'{pics}/{n:02d}-{case}-{size}.png').convert('RGB'); b = io.BytesIO(); i.save(b, 'JPEG', quality=88); return 'data:image/jpeg;base64,' + base64.b64encode(b.getvalue()).decode()
@@ -65,19 +81,20 @@ flow = lambda t: '<span>' + '</span><i>&rarr;</i><span>'.join(t) + '</span>'
 doc = f'''<meta charset="utf-8"><title>Moments Packaging: checkout and delivery journey</title><style>
 @page{{size:A4 landscape;margin:0}}*{{box-sizing:border-box}}body{{margin:0;font:12pt/1.45 Inter,"Segoe UI",sans-serif;color:#26302a}}
 section{{width:297mm;height:209.5mm;padding:12mm 14mm;page-break-after:always;position:relative;overflow:hidden;background:#fdfaf3}}section:last-child{{page-break-after:auto}}
-h1{{font:600 30pt/1.2 Georgia,serif;color:#1a472a;margin:8mm 0 3mm}}h2{{font:600 20pt/1.2 Georgia,serif;color:#1a472a;margin:0}}p{{margin:1.5mm 0 5mm;max-width:250mm}}
+h1{{font:600 24pt/1.2 Georgia,serif;color:#1a472a;margin:4mm 0 2mm}}h2{{font:600 20pt/1.2 Georgia,serif;color:#1a472a;margin:0}}p{{margin:1.5mm 0 5mm;max-width:260mm}}
 .s{{display:flex;gap:10mm;align-items:flex-start}}.s img{{border:.4mm solid #cfc3b3;display:block}}.ph{{height:153mm;border-radius:5mm}}.co{{max-width:186mm;max-height:153mm;border-radius:2mm}}
-.f{{display:flex;flex-wrap:wrap;align-items:center;gap:2mm;margin:0 0 5mm}}.f b{{width:52mm}}.f span{{background:#fff;border:.4mm solid #1a472a;border-radius:3mm;padding:2mm 3mm}}.f i{{font-style:normal;color:#b4532a}}
+.f{{display:flex;flex-wrap:wrap;align-items:center;gap:2mm;margin:0 0 3mm;font-size:11pt}}.f b{{width:52mm}}.f span{{background:#fff;border:.4mm solid #1a472a;border-radius:3mm;padding:1.6mm 2.6mm}}.f i{{font-style:normal;color:#b4532a}}
 footer{{position:absolute;bottom:5mm;left:14mm;right:14mm;font-size:8.5pt;color:#6b6459;display:flex;justify-content:space-between}}</style>
-<section><img src="{logo}" style="height:20mm"><h1>Checkout and delivery: customer and staff</h1><p>How a customer goes from the basket to receiving the order, with Chui lockers as a new choice, and then what staff do.</p><p> This is a recommendation. Nothing here is live.</p>
+<section><img src="{logo}" style="height:15mm"><h1>Checkout and delivery: customer, restaurant and staff</h1><p>How a customer goes from the basket to receiving the order, with Chui lockers as a new choice, then how a restaurant orders on credit, and what staff do. This is a recommendation. Nothing here is live.</p>
 <div class="f"><b>Every order</b>{flow(['Basket', 'Details', 'Check items', 'Choose delivery', 'Pay', 'Follow the order'])}</div>
 <div class="f"><b>1. Pick up at our shop</b>{flow(['No delivery fee', 'We call when ready', 'Collected'])}</div>
 <div class="f"><b>2. TumaBoda to the door</b>{flow(['Price by location', 'Rider booked', 'On the way', 'Delivered'])}</div>
 <div class="f"><b>&nbsp;&nbsp;&nbsp;&nbsp;In the CBD, by hand</b>{flow(['KES 150, free from KES 5,000', 'On the way', 'Delivered'])}</div>
 <div class="f"><b>3. Chui smart locker</b>{flow(['KES 249 flat', 'Choose a locker', 'On the way', 'Code from Chui', 'Collected within 3 days'])}</div>
 <div class="f"><b>4. Manual delivery</b>{flow(['Outside Nairobi', 'Courier agreed by phone', 'Customer pays the courier', 'Received'])}</div>
+<div class="f"><b>Restaurant on credit</b>{flow(['Goods on credit', 'Delivery paid by M-Pesa', 'Moments signs', 'TumaBoda booked', 'Delivered'])}</div>
 <div class="f"><b>Staff, for a locker</b>{flow(['Check payment', 'Pack', 'Choose size', 'Book with Chui', 'Label, hand over', 'Follow it'])}</div>
-<p style="font-size:10pt;color:#6b6459">Locker names and places come from Chui's list. Product prices, TumaBoda prices and the customer are examples.</p><footer><span>Moments Packaging, customer and staff journeys</span><span>29 December 2026</span></footer></section>'''
+<p style="font-size:10pt;color:#6b6459">Locker names and places come from Chui's list. Product prices, TumaBoda prices and the customer are examples.</p><footer><span>Moments Packaging, customer, restaurant and staff journeys</span><span>29 December 2026</span></footer></section>'''
 for n, (c, t, d) in enumerate(P, 1):
     doc += f'<section><h2>{e(t)}</h2><p>{e(d)}</p><div class="s"><img class="ph" src="{src(n, c, "phone")}"><img class="co" src="{src(n, c, "computer")}"></div><footer><span>Practice page, not live</span><span>{n} of {len(P)}</span></footer></section>'
 tmp = os.path.join(here, 'flow-tmp.html'); open(tmp, 'w', encoding='utf-8').write(doc)
