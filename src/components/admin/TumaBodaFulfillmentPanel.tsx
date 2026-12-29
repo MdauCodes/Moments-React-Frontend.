@@ -12,7 +12,7 @@ import { resolveStatusDisplay } from "@/lib/orderStatusV2";
 import { tumaBodaHasMovedPastPickup } from "@/lib/fulfillmentBoardColumns";
 import { formatKes, formatDate } from "@/components/admin/commerceUi";
 import { retryTumaBodaDelivery, restartTumaBodaDelivery, rerouteToManualDelivery, getOrder, checkTumaBodaStatusNow } from "@/services/commerceApi";
-import { reportAdminError, riderMayBeBooked } from "@/lib/adminErrorToast";
+import { reportAdminError, riderMayBeBooked, riderWaitsForFee } from "@/lib/adminErrorToast";
 import type { OrderRecord } from "@/services/commerceMock";
 
 /** Order.status has reached READY_FOR_DISPATCH — the order has been marked ready, even if
@@ -190,8 +190,11 @@ export function TumaBodaFulfillmentPanel({
 
   async function handleReroute() {
     if (!window.confirm(
-      `Switch order ${order.reference} to Manual Delivery? The delivery fee already charged at ` +
-      `checkout will carry over as paid — no new charge — but TumaBoda will no longer be involved.`
+      `Switch order ${order.reference} to Manual Delivery? ` +
+      (riderWaitsForFee(o.tumabodaBookingFailureReason) === "unpaid"
+        ? `The delivery fee is not paid yet and stays owed: ask for it from the order page. `
+        : `The delivery fee already charged at checkout will carry over as paid, with no new charge. `) +
+      `TumaBoda will no longer be involved.`
     )) return;
     setRerouteBusy(true);
     try {
@@ -224,7 +227,7 @@ export function TumaBodaFulfillmentPanel({
         {readyOrBeyond && !o.tumabodaDeliveryId && (
           <>
             <div className="mb-2 rounded-md border border-dashed bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {riderMayBeBooked(o.tumabodaBookingFailureReason) ? o.tumabodaBookingFailureReason : (
+              {riderMayBeBooked(o.tumabodaBookingFailureReason) || riderWaitsForFee(o.tumabodaBookingFailureReason) ? o.tumabodaBookingFailureReason : (
                 <>
                   {o.tumabodaBookingFailureReason
                     ? `Booking failed: ${o.tumabodaBookingFailureReason}`
