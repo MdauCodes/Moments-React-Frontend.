@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { reportAdminError, reportTumaBodaBookingFailure } from "@/lib/adminErrorToast";
+import { TumaBodaBookingFacts } from "@/components/admin/TumaBodaBookings";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { ComboThumb } from "@/components/admin/combos/ComboThumb";
 import { groupOrderLines } from "@/lib/combos";
@@ -377,6 +378,7 @@ function AdminOrderDetailPage() {
                   <div style={{ marginTop: 4, fontSize: 13, fontFamily: "monospace" }}>{(order as any).promoCode}</div>
                 </>
               )}
+              <TumaBodaBookingFacts orderId={order.id} booking={order.tumabodaBooking} />
               {order.tumabodaTrackingCode && (
                 <>
                   <div style={{ marginTop: 10 }} className="admin-label">

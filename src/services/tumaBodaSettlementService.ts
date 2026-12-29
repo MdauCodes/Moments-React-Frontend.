@@ -84,6 +84,24 @@ export interface TumaBodaWalletSync {
   realSpendableAfterReservations: number | null;
 }
 
+/** The booking history of one order in a few facts. */
+export interface TumaBodaBookingSummary {
+  orderId: string;
+  orderReference: string;
+  bookedTries: number;
+  totalExpectedCharge: number;
+  chargedTwice: boolean;
+  needsCheck: boolean;
+  /** For needsCheck: what the balance did around the unanswered try. A hint only. */
+  balanceNote?: string | null;
+}
+
+export interface TumaBodaBookings {
+  spendable: number | null;
+  readAt: string;
+  orders: TumaBodaBookingSummary[];
+}
+
 export interface TumaBodaReconciliation {
   id: string;
   checkedAt: string;
@@ -135,6 +153,8 @@ function unwrap<T>(data: { content?: T[]; totalElements?: number; totalPages?: n
 
 export const tumaBodaSettlementApi = {
   getWalletSync: () => adminJson<TumaBodaWalletSync>("/api/v1/admin/tumaboda-settlements/wallet-sync"),
+
+  getBookings: () => adminJson<TumaBodaBookings>("/api/v1/admin/tumaboda-settlements/bookings"),
 
   getFunding: () => adminJson<TumaBodaFunding>("/api/v1/admin/tumaboda-settlements/funding"),
 

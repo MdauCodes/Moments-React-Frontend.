@@ -61,7 +61,9 @@ export function OrderList({
                   </div>
                   <div className="mt-1">
                     <Pill tone={highlight ? "wait" : st.tone}>
-                      {highlight && r.awaitingPayment
+                      {highlight && r.stage === "AWAITING_DELIVERY_PAYMENT"
+                        ? "Pay for delivery"
+                        : highlight && r.awaitingPayment
                         ? r.amountDue
                           ? `Pay ${kes(r.amountDue)}`
                           : "Pay now"

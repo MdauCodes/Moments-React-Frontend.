@@ -21,6 +21,7 @@ import {
 } from "@/components/admin/commerceUi";
 import { keepServerNotes } from "@/components/admin/ChuiLockerPanel";
 import { tumaBodaOrderIsReadyOrBeyond } from "@/components/admin/TumaBodaFulfillmentPanel";
+import { TumaBodaBookingFacts } from "@/components/admin/TumaBodaBookings";
 import { FULFILLMENT_MODES, type FulfillmentModeKey } from "@/lib/fulfillmentModes";
 import { resolveStatusDisplay, canSetByHand } from "@/lib/orderStatusV2";
 import {
@@ -346,6 +347,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                 {o.fulfillmentType === "TUMABODA_DELIVERY" && (
                   <Row label="Phone given to TumaBoda" value={o.tumabodaContactPhone || "—"} />
                 )}
+                <TumaBodaBookingFacts orderId={o.id} booking={o.tumabodaBooking} />
               </Section>
 
               {/* Fulfillment — genuinely distinct per mode, not a shared shell with conditionals.

@@ -600,3 +600,40 @@ it("clears an untouched courier suggestion when the county is changed by hand", 
   chooseCounty("Meru");
   await waitFor(() => expect(screen.queryByDisplayValue("2NK")).toBeNull());
 });
+
+const tumaQuote = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes("tumaboda/quote"));
+async function chooseTuma() {
+  await delivery();
+  fireEvent.click(await screen.findByTestId("way-tuma"));
+  click(/^Mock destination$/);
+  await waitFor(() => expect(tumaQuote().length).toBeGreaterThan(0));
+}
+
+it.each([
+  ["a guest", false],
+  ["a signed-in shopper who is not a member", true],
+])("sends %s's TumaBoda quote as before, with no notice", async (_, signedIn) => {
+  m.auth = { authChecked: true, isAuthenticated: signedIn, user: signedIn ? { id: "u", email: "a@example.com" } : null };
+  m.quote = { available: true, mode: "UPFRONT", customerFacingFeeKes: 300, deliveryMayChange: null };
+  await chooseTuma();
+  await waitFor(() => expect(summary()).toContain("KES 300"));
+  expect(tumaQuote()).toHaveLength(1);
+  expect(tumaQuote()[0][1]).not.toHaveProperty("credentials");
+  expect(screen.queryByTestId("delivery-may-change")).toBeNull();
+});
+
+it("tells a restaurant member TumaBoda may be changed, keeps it selectable and lets them order", async () => {
+  m.auth = { authChecked: true, isAuthenticated: true, user: { id: "u", email: "a@example.com" } };
+  m.member = true;
+  m.quote = { available: true, mode: "UPFRONT", customerFacingFeeKes: 300, deliveryMayChange: true };
+  await chooseTuma();
+  await waitFor(() => expect(screen.getAllByTestId("delivery-may-change").length).toBeGreaterThan(1));
+  expect(tumaQuote().at(-1)![1]).toHaveProperty("credentials", "include");
+  expect(screen.getAllByTestId("delivery-may-change")[0].textContent).toBe(
+    "Moments staff may change this delivery to another way that suits you better. We will tell you if we do.");
+  expect(screen.getByTestId("way-tuma").getAttribute("aria-pressed")).toBe("true");
+  fireEvent.change(screen.getByPlaceholderText("0712 345 678 or 0112 345 678"), { target: { value: "0712345678" } });
+  await toPayment();
+  expect(screen.getByTestId("delivery-may-change")).toBeTruthy();
+});
+

@@ -6,6 +6,15 @@ const solid = "inline-flex min-h-11 items-center justify-center rounded-full bg-
 const line = "inline-flex min-h-11 items-center justify-center rounded-full border border-primary/40 bg-background px-4 text-sm font-semibold text-primary";
 const warn = "rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950";
 
+/** Shown to a restaurant member when TumaBoda's balance is too low right now. */
+export function DeliveryMayChange() {
+  return (
+    <p role="note" data-testid="delivery-may-change" className={warn}>
+      Moments staff may change this delivery to another way that suits you better. We will tell you if we do.
+    </p>
+  );
+}
+
 export interface TumaBodaPanelProps {
   /** The address search, shown until an address (or a county) is given. */
   search: ReactNode;
@@ -18,7 +27,7 @@ export interface TumaBodaPanelProps {
   /** TumaBoda (or the check) did not answer: the address is kept and can be tried again. */
   down: boolean;
   onRetry: () => void;
-  quote: { mode: "UPFRONT" | "POD"; feeKes: number } | null;
+  quote: { mode: "UPFRONT" | "POD"; feeKes: number; mayChange?: boolean } | null;
   /** Only a county so far: the rider still needs an exact address. */
   pin: ReactNode;
   lockersOffered: boolean;
@@ -104,6 +113,7 @@ export function TumaBodaPanel(p: TumaBodaPanelProps) {
               <p>Added to your total and paid now with your order.</p>
             </>
           )}
+          {p.quote.mayChange && <div className="mt-2"><DeliveryMayChange /></div>}
         </div>
       ) : null}
     </div>

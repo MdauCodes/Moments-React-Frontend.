@@ -55,7 +55,7 @@ import { isStoreCreditChanged, STORE_CREDIT_CHANGED, storeCreditLine } from "@/l
 import { focusFirstError } from "@/lib/formFocus";
 import { DeliveryChoices, DeliverySummary, kesWords, type DeliveryWay } from "@/components/checkout/DeliveryChoices";
 import { emailLooksRight, LockerPicker } from "@/components/checkout/LockerPicker";
-import { TumaBodaPanel } from "@/components/checkout/TumaBodaPanel";
+import { DeliveryMayChange, TumaBodaPanel } from "@/components/checkout/TumaBodaPanel";
 import { useLockerOffer, useRestaurantMember } from "@/components/checkout/useLockerOffer";
 import { isLockerRefusal, LockerRefusedError, type LockerRefusal } from "@/lib/lockerClosedError";
 import type { PublicLocker } from "@/services/chuiLockersApi";
@@ -388,6 +388,8 @@ function CheckoutModal() {
   const [quotePreview, setQuotePreview] = useState<{
     mode: "UPFRONT" | "POD";
     feeKes: number;
+    /** Restaurant members only: TumaBoda's balance is low, so staff may send it another way. */
+    mayChange?: boolean;
   } | null>(null);
   const [quoteChecking, setQuoteChecking] = useState(false);
   const [quoteUnavailable, setQuoteUnavailable] = useState(false);
@@ -912,25 +914,34 @@ function CheckoutModal() {
     let cancelled = false;
     setQuoteChecking(true);
     setQuoteUnavailable(false);
+    // Wait until we know whether this is a restaurant member: asked without their sign-in, the answer can wrongly be no.
+    if (!authChecked || restaurantMember === null) return;
     const t = setTimeout(async () => {
       try {
         // POST body rather than a query string — this carries the customer's name and location,
         // which shouldn't land in access logs, browser history, or Referer headers.
-        const res = await fetch(apiUrl(`/api/v1/public/tumaboda/quote`), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            lat: resolvedAddress.latitude,
-            lng: resolvedAddress.longitude,
-            subtotal: cartTotal,
-            contactName: name.trim(),
-            location: resolvedAddress.description ?? "",
-          }),
-        });
+        const ask = {
+          lat: resolvedAddress.latitude,
+          lng: resolvedAddress.longitude,
+          subtotal: cartTotal,
+          contactName: name.trim(),
+          location: resolvedAddress.description ?? "",
+        };
+        // Only a restaurant member says who they are; everybody else asks as before.
+        const res = restaurantMember === true
+          ? await apiFetch(`/api/v1/public/tumaboda/quote`, { method: "POST", auth: true, json: ask })
+          : await fetch(apiUrl(`/api/v1/public/tumaboda/quote`), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(ask),
+            });
         if (cancelled) return;
         const data = await res.json();
         if (data.available) {
-          setQuotePreview({ mode: data.mode, feeKes: Number(data.customerFacingFeeKes) });
+          setQuotePreview({
+            mode: data.mode, feeKes: Number(data.customerFacingFeeKes),
+            ...(data.deliveryMayChange === true ? { mayChange: true } : {}),
+          });
           setQuoteUnavailable(false);
         } else {
           setQuotePreview(null);
@@ -949,7 +960,7 @@ function CheckoutModal() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [way, covered, resolvedAddress, cartTotal, contactReady, tumaRetry]);
+  }, [way, covered, resolvedAddress, cartTotal, contactReady, tumaRetry, authChecked, restaurantMember]);
 
   // Payment state
   const [payState, setPayState] = useState<PayState>("idle");
@@ -2046,6 +2057,8 @@ function CheckoutModal() {
     : quotePreview ? (quotePreview.mode === "POD" ? `${kesWords(quotePreview.feeKes)} on delivery` : kesWords(quotePreview.feeKes))
     : "Choose above";
 
+  const riderMayChange = fulfillment === "TUMABODA_DELIVERY" && !!quotePreview?.mayChange;
+
   // A remembered locker is dropped once the store's list is in and does not have it (or lockers are not offered).
   useEffect(() => {
     if (!lockersKnown || !draftReady || resuming || orderId || fulfillment !== "CHUI_LOCKER") return;
@@ -2925,6 +2938,7 @@ function CheckoutModal() {
                   total={cartTotal + shippingFee - (appliedPromo?.discount ?? 0) - (appliedRedemption?.discount ?? 0)}
                 />
               )}
+              {riderMayChange && <DeliveryMayChange />}
 
               {fulfillment && (
                 <div className="rounded-2xl border border-border bg-secondary/30 p-4">
@@ -3277,6 +3291,7 @@ function CheckoutModal() {
                     <dl className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
                       <Row label="Subtotal" value={fmt(cartTotal)} />
                       <Row label={shippingLabel} value={shippingValue} />
+                      {riderMayChange && <DeliveryMayChange />}
                       {appliedPromo && <Row label="Discount" value={`-${fmt(quote?.promo ?? appliedPromo.discount)}`} />}
                       {appliedRedemption && <Row label="Reward Coupons redeemed" value={`-${fmt(quote?.rewards ?? appliedRedemption.discount)}`} />}
                       <div className="flex justify-between border-t border-border pt-2.5 font-display text-base">

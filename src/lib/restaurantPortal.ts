@@ -420,6 +420,10 @@ export function poStageText(
       return { label: "Bank transfer · Moments is confirming", tone: "info" };
     case "AWAITING_TOP_UP":
       return { label: "Moments changed the total · top up", tone: "wait" };
+    case "AWAITING_DELIVERY_PAYMENT":
+      return { label: "Pay for delivery", tone: "wait" };
+    case "SIGNED_READY":
+      return { label: "Signed and ready", tone: "good" };
     case "CHECKING_SIGNED_COPY":
       return { label: "With Moments · checking the signed copy", tone: "info" };
     case "SENT_BACK":
@@ -468,7 +472,15 @@ export function poStageExplain(
         };
       }
       return {
-        text: `Your heads haven't signed it yet, and Moments doesn't see a PO until they have. Download it, have it signed and upload the signed copy; then ${credit ? "it goes on your credit account" : "you pay"} and it goes to Moments.`,
+        text: `Your heads haven't signed it yet, and Moments doesn't see a PO until they have. Download it, have it signed and upload the signed copy; then ${credit ? "you pay any delivery charge by M-Pesa, the goods go on your credit account" : "you pay"} and it goes to Moments.`,
+      };
+    case "AWAITING_DELIVERY_PAYMENT":
+      return {
+        text: "Your heads have approved it. Moments gets it once the delivery charge is paid by M-Pesa. Delivery is not part of your credit.",
+      };
+    case "SIGNED_READY":
+      return {
+        text: "Moments has signed your order and it is ready. It has not left yet; you'll be told when it is on its way.",
       };
     case "AWAITING_PAYMENT":
       return {
@@ -782,7 +794,11 @@ export function deliveryMethodText(method: string | null | undefined): string {
 export function signedCopyLabel(status: string, stage: string): { label: string; tone: Tone } {
   if (status === "ACCEPTED") return { label: "Accepted", tone: "good" };
   if (status === "SENT_BACK") return { label: "Sent back", tone: "bad" };
-  if (stage === "AWAITING_PAYMENT" || stage === "CONFIRMING_PAYMENT") {
+  if (
+    stage === "AWAITING_PAYMENT" ||
+    stage === "CONFIRMING_PAYMENT" ||
+    stage === "AWAITING_DELIVERY_PAYMENT"
+  ) {
     return { label: "Approved by you", tone: "good" };
   }
   return { label: "Moments is checking", tone: "info" };
@@ -808,6 +824,7 @@ export function poPaymentBadge(
   stage: string,
 ): { label: string; tone: Tone } {
   if (stage === "CANCELLED") return { label: "Cancelled", tone: "muted" };
+  if (stage === "AWAITING_DELIVERY_PAYMENT") return { label: "Delivery to pay", tone: "wait" };
   if (paymentMethod === "CREDIT") return { label: "On credit", tone: "info" };
   if (!money) return { label: "Not paid yet", tone: "muted" };
   if (money.amountDue <= 0 && money.paidAmount >= money.total)

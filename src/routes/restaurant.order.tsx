@@ -315,7 +315,11 @@ function OrderBody() {
           )}
           <Muted className="mt-2 text-[12.5px]">
             {pay === "CREDIT"
-              ? `Nothing to pay: once your heads approve it, it goes on your credit account, due ${live?.paymentTermsDays ?? restaurant.paymentTermsDays ?? 30} days after delivery.`
+              ? `${
+                  delivery.method === "PICKUP"
+                    ? "Nothing to pay now: once your heads approve it, it goes on your credit account"
+                    : "Once your heads approve it, you pay any delivery charge by M-Pesa; the goods go on your credit account"
+                }, due ${live?.paymentTermsDays ?? restaurant.paymentTermsDays ?? 30} days after delivery.`
               : "Nothing is charged now. Once your heads approve it (the signed copy is uploaded), you pay and it goes to Moments. Any balance Moments holds for you is used first."}
           </Muted>
         </PortalCard>

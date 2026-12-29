@@ -167,6 +167,7 @@ function normalizeOrder(raw: any): OrderRecord {
     tumabodaPickupOtpExpiresAt: raw?.tumabodaPickupOtpExpiresAt ?? null,
     tumabodaPickupOtpVerifiedAt: raw?.tumabodaPickupOtpVerifiedAt ?? null,
     tumabodaBookingFailureReason: raw?.tumabodaBookingFailureReason ?? null,
+    tumabodaBooking: raw?.tumabodaBooking ?? null,
     tumabodaDeliveryAttempts: raw?.tumabodaDeliveryAttempts ?? null,
     tumabodaAutoRetryExhausted: raw?.tumabodaAutoRetryExhausted ?? null,
     tumabodaContactPhone: raw?.tumabodaContactPhone ?? null,

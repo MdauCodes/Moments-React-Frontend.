@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatKes } from "@/components/admin/commerceUi";
 import { reportAdminError } from "@/lib/adminErrorToast";
+import { TumaBodaBookingsPanel } from "@/components/admin/TumaBodaBookings";
 import { tumaBodaSettlementApi, type TumaBodaWalletSync } from "@/services/tumaBodaSettlementService";
 
 const TOLERANCE_KES = 1;
@@ -47,6 +48,8 @@ export function TumaBodaWalletSyncPanel() {
   );
 
   return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <TumaBodaBookingsPanel />
     <div className="admin-panel" style={{ padding: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <div>
@@ -90,6 +93,7 @@ export function TumaBodaWalletSyncPanel() {
           </p>
         </div>
       )}
+    </div>
     </div>
   );
 }

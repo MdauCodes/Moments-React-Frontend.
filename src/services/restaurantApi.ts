@@ -157,6 +157,7 @@ export type PoStage =
   | "AWAITING_PAYMENT"
   | "CONFIRMING_PAYMENT"
   | "AWAITING_TOP_UP"
+  | "AWAITING_DELIVERY_PAYMENT"
   | "CHECKING_SIGNED_COPY"
   | "SENT_BACK"
   | "HELD"
@@ -164,6 +165,7 @@ export type PoStage =
   | "BEING_PREPARED"
   | "AWAITING_FINAL_SIGNATURE"
   | "READY_FOR_PICKUP"
+  | "SIGNED_READY"
   | "ON_ITS_WAY"
   | "DELIVERED"
   | "CANCELLED";
@@ -316,6 +318,25 @@ export interface PoDetail {
   changeUnderReview?: boolean;
   /** What this person may do now and, when not, the store's own words for why (§23.10). */
   actions?: PoAction[];
+  /** Only for a credit order whose delivery charge is paid on its own, before Moments gets it. */
+  deliveryPayment?: DeliveryPayment | null;
+}
+
+/** One try at paying the delivery charge. status: PENDING, PAID, FAILED or CANCELLED. Phone is masked. */
+export interface DeliveryTry {
+  at: string;
+  phone?: string | null;
+  amount: number;
+  status: string;
+  receipt?: string | null;
+  reason?: string | null;
+}
+
+/** status: UNPAID, PENDING (a prompt is out) or PAID. Tries newest first. */
+export interface DeliveryPayment {
+  amount: number;
+  status: "UNPAID" | "PENDING" | "PAID";
+  tries: DeliveryTry[];
 }
 
 /**
@@ -865,6 +886,13 @@ export const restaurantApi = {
       { headers: { "X-Session-Id": getSessionId() } },
       "We couldn't check the payment yet.",
     ),
+  payDelivery: (orderId: string, phone: string) =>
+    post<DeliveryPayment>(
+      `/api/v1/restaurant/me/purchase-orders/${orderId}/delivery-payment`,
+      { phone },
+      "Couldn't send the M-Pesa prompt.",
+    ),
+
   /** Paying by bank instead of M-Pesa: the restaurant says the transfer is sent (§23.7). */
   bankTransferSent: (orderId: string, reference?: string) =>
     post<PoDetail>(

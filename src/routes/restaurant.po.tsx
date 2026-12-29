@@ -3,13 +3,14 @@
 // signed copy (or a new version Moments changed), pay (M-Pesa or bank, balance used first), top up,
 // or cancel before it reaches Moments; then sections that open and close: payment, versions, items,
 // signatures, delivery, terms, history.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, Download, FileText } from "lucide-react";
 
 import { PortalShell, usePortal } from "@/components/restaurant/PortalShell";
 import { SignedCopyUpload } from "@/components/restaurant/SignedCopyUpload";
 import { PoPayNow } from "@/components/restaurant/PoPayNow";
+import { DeliveryPayNow } from "@/components/restaurant/DeliveryPayNow";
 import {
   ComingSoon,
   ErrorText,
@@ -83,6 +84,15 @@ function PoBody() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Right after the signed copy goes up, the delivery charge is the next step: take them to it.
+  const deliveryRef = useRef<HTMLDivElement>(null);
+  const toDelivery = justUploaded && po?.stage === "AWAITING_DELIVERY_PAYMENT";
+  useEffect(() => {
+    if (!toDelivery) return;
+    deliveryRef.current?.scrollIntoView?.({ block: "start" });
+    deliveryRef.current?.focus({ preventScroll: true });
+  }, [toDelivery]);
 
   const back = (
     <Link
@@ -260,14 +270,18 @@ function PoBody() {
         </div>
       </PortalCard>
 
-      {justUploaded && (
+      {justUploaded && po.stage !== "AWAITING_SIGNED_COPY" && po.stage !== "SENT_BACK" && (
         <p
           role="status"
           className="rounded-[12px] p-3.5 text-[14px]"
           style={{ background: "#E3EEF0", color: "#1D4F5A" }}
         >
           <strong>Signed copy uploaded: your order is approved.</strong>{" "}
-          {po.paymentMethod === "CREDIT"
+          {po.stage === "AWAITING_DELIVERY_PAYMENT"
+            ? "Pay for delivery below and it goes to Moments."
+            : po.deliveryPayment
+            ? "The goods go on your credit account."
+            : po.paymentMethod === "CREDIT"
             ? "It goes on your credit account and on to Moments."
             : "Pay for it below and it goes to Moments."}
         </p>
@@ -306,6 +320,17 @@ function PoBody() {
           </strong>{" "}
           Download the new version, have it signed, and upload it.
         </p>
+      )}
+
+      {po.deliveryPayment && (
+        <div ref={deliveryRef} tabIndex={-1} className="scroll-mt-4 outline-none">
+          <DeliveryPayNow
+            key={po.orderId}
+            po={po}
+            defaultPhone={po.money?.defaultPayerPhone || me?.phone || po.delivery?.phone || ""}
+            onFresh={setPo}
+          />
+        </div>
       )}
 
       {canPayNow && (
@@ -523,6 +548,9 @@ function PoBody() {
           {po.creditDueDays ? (
             <li>On credit: pay within {po.creditDueDays} days of delivery.</li>
           ) : null}
+          {po.deliveryPayment && (
+            <li>The delivery charge is paid by M-Pesa first. It is not part of your credit.</li>
+          )}
           <li>
             An overdue bill or an order above the credit left is held until Moments approves it.
           </li>

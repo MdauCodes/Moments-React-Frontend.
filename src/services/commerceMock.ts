@@ -43,6 +43,8 @@ export interface OrderItem {
 }
 
 export interface OrderRecord {
+  /** Only on the staff order GET: TumaBoda booking tries, null when there were none. */
+  tumabodaBooking?: import("./tumaBodaSettlementService").TumaBodaBookingSummary | null;
   id: string;
   reference: string;
   status: OrderStatus;
