@@ -56,7 +56,7 @@ import { focusFirstError } from "@/lib/formFocus";
 import { DeliveryChoices, DeliverySummary, kesWords, type DeliveryWay } from "@/components/checkout/DeliveryChoices";
 import { emailLooksRight, LockerPicker } from "@/components/checkout/LockerPicker";
 import { TumaBodaPanel } from "@/components/checkout/TumaBodaPanel";
-import { useLockerOffer } from "@/components/checkout/useLockerOffer";
+import { useLockerOffer, useRestaurantMember } from "@/components/checkout/useLockerOffer";
 import { isLockerRefusal, LockerRefusedError, type LockerRefusal } from "@/lib/lockerClosedError";
 import type { PublicLocker } from "@/services/chuiLockersApi";
 
@@ -191,6 +191,9 @@ type SavedGuestCheckoutDetails = {
   postalCode?: string;
   collectorName?: string;
   lockerCode?: string;
+  courierType?: CourierType | "";
+  courierServiceName?: string;
+  courierStageOrOffice?: string;
   fulfillment?: FulfillmentType;
   resolvedAddress?: ResolvedAddress | null;
 };
@@ -321,7 +324,9 @@ function CheckoutModal() {
   // word itself is said above the choices.
   const [lockersOff, setLockersOff] = useState(false);
   const [lockerNotice, setLockerNotice] = useState("");
-  const lockerOffer = lockersOff ? null : lockers.offer;
+  const restaurantMember = useRestaurantMember(isAuthenticated);
+  const lockerOffer = lockersOff || restaurantMember !== false ? null : lockers.offer;
+  const lockersKnown = lockers.loaded && restaurantMember !== null;
   const locker = lockerOffer?.lockers.find((l) => l.code === lockerCode) ?? null;
   const [courierType, setCourierType] = useState<CourierType | "">("");
   const [courierServiceName, setCourierServiceName] = useState("");
@@ -778,6 +783,24 @@ function CheckoutModal() {
     }
   }
 
+  // A county or town typed on the manual card is the newer answer: the address picked before, and its pin, go.
+  function forgetPin() {
+    setResolvedAddress(null);
+    setAddressText("");
+    setGpsFallback(null);
+  }
+
+  function editManualCounty(next: string) {
+    forgetPin();
+    setCounty(next);
+    if (city.trim() && city.trim() === lastCityGuessRef.current) setCity("");
+  }
+
+  function editManualTown(next: string) {
+    forgetPin();
+    setCity(next);
+  }
+
   function changeDeliveryAddress() {
     setResolvedAddress(null);
     setAddressText("");
@@ -832,7 +855,8 @@ function CheckoutModal() {
         const res = await apiFetch(`/api/v1/public/courier-suggestion?town=${encodeURIComponent(city.trim())}`);
         if (cancelled || res.status === 204 || !res.ok) return;
         const suggestion = await res.json();
-        if (cancelled) return;
+        // Hand delivery is chosen inside the TumaBoda card only: as a suggestion it would move the shopper there.
+        if (cancelled || suggestion.courierType === "HAND_DELIVERY") return;
         setCourierType((prev) => prev || suggestion.courierType || "");
         setCourierServiceName((prev) => prev || suggestion.courierServiceName || "");
         setCourierStageOrOffice((prev) => prev || suggestion.courierStageOrOffice || "");
@@ -1330,15 +1354,22 @@ function CheckoutModal() {
     } else if (saved.resolvedAddress) {
       setResolvedAddress(saved.resolvedAddress);
       setAddressText(saved.resolvedAddress.description);
-      if (saved.county) setCounty(saved.county);
+      setCounty(saved.county || "");
       if (saved.city) setCity((prev) => prev || saved.city || "");
       if (saved.address) setAddress((prev) => prev || saved.address || "");
       if (saved.collectorName) setCollectorName((prev) => prev || saved.collectorName || "");
       const { latitude, longitude } = saved.resolvedAddress;
       if (saved.fulfillment !== "MANUAL_DELIVERY") setFulfillment("TUMABODA_DELIVERY");
-      // Our own team only brings CBD orders, so a saved manual order there was a hand delivery.
-      else if (latitude != null && longitude != null && isWithinNairobiCbd(latitude, longitude)) chooseByHand(true);
-      else setFulfillment("MANUAL_DELIVERY");
+      else if (saved.courierType === "HAND_DELIVERY" && latitude != null && longitude != null && isWithinNairobiCbd(latitude, longitude)) {
+        chooseByHand(true);
+      } else {
+        setFulfillment("MANUAL_DELIVERY");
+        if (saved.courierType && saved.courierType !== "HAND_DELIVERY") {
+          setCourierType(saved.courierType);
+          setCourierServiceName(saved.courierServiceName ?? "");
+          setCourierStageOrOffice(saved.courierStageOrOffice ?? "");
+        }
+      }
     }
     setSavedGuestShortcut(null);
   }
@@ -1596,11 +1627,15 @@ function CheckoutModal() {
           enterWaiting(placedId, placedRef);
           return;
         }
-        released = action === "retry" || action === "closed";
+        // "retry" means the store has not cancelled it: keep it.
+        released = action === "closed";
       }
       if (!released) {
-        // Not known whether the order was released: keep it, and leave the shopper the button that tries again.
-        setErrorMsg(`${said} Tap "Cancel unpaid order and edit" to choose again.`);
+        // The order stands and a prompt may have gone out for it, so nothing is claimed about money.
+        const what = reason === "LOCKERS_UNAVAILABLE"
+          ? "Parcel lockers are not available right now."
+          : `${gone?.name ?? "That locker"} has just closed.`;
+        setErrorMsg(`${what} If you already entered your PIN, wait for the M-Pesa message before paying again. Tap Try again, or contact us with order reference ${placedRef}.`);
         setPayState("failed");
         return;
       }
@@ -1741,6 +1776,7 @@ function CheckoutModal() {
               name, email, phone, tumabodaPhone, city, county, address, postalCode, collectorName,
               fulfillment: fulfillment ?? undefined,
               lockerCode: fulfillment === "CHUI_LOCKER" ? lockerCode : undefined,
+              ...(fulfillment === "MANUAL_DELIVERY" ? { courierType, courierServiceName, courierStageOrOffice } : {}),
             };
             // Only worth restoring for a delivery mode if there's a real resolved address to go
             // with it — without one (e.g. the "pick your county instead" escape hatch), the
@@ -1956,12 +1992,14 @@ function CheckoutModal() {
 
   // A remembered locker is dropped once the store's list is in and does not have it (or lockers are not offered).
   useEffect(() => {
-    if (!lockers.loaded || !draftReady || resuming || orderId || fulfillment !== "CHUI_LOCKER") return;
+    if (!lockersKnown || !draftReady || resuming || orderId || fulfillment !== "CHUI_LOCKER") return;
     if (lockerOffer && (!lockerCode || locker)) return;
+    // Where lockers are not offered nothing is said about them.
+    if (lockerOffer && lockerCode) setLockerNotice("The locker you chose before is no longer listed. Please choose another.");
     setLockerCode("");
     if (!lockerOffer) setFulfillment(null);
     setDetailsConfirmed(false);
-  }, [lockers.loaded, lockerOffer, draftReady, resuming, orderId, fulfillment, lockerCode, locker]);
+  }, [lockersKnown, lockerOffer, draftReady, resuming, orderId, fulfillment, lockerCode, locker]);
   // A restored payment screen whose TumaBoda price cannot be had would sit with Pay disabled: go back to the card,
   // which says why and offers Try again and the other ways.
   useEffect(() => {
@@ -2298,6 +2336,13 @@ function CheckoutModal() {
                 </div>
               )}
 
+              {savedGuestShortcut?.fulfillment === "CHUI_LOCKER" && !fulfillment && lockerOffer
+                && !lockerOffer.lockers.some((l) => l.code === savedGuestShortcut.lockerCode) && (
+                <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                  The locker you used last time is no longer listed. Please choose how to receive this order.
+                </p>
+              )}
+
               {(lockerNotice || (closedLocker && !lockerOffer)) && (
                 <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                   {lockerNotice || `${closedLocker!.name} has just closed. Nothing was charged. Please choose another way to receive your order.`}
@@ -2384,6 +2429,7 @@ function CheckoutModal() {
                               longitude: gpsFallback.longitude,
                               county: gpsFallback.county,
                             });
+                            setCounty(gpsFallback.county ?? "");
                             setGpsFallback(null);
                           }}
                           onReject={() => setGpsFallback(null)}
@@ -2394,7 +2440,7 @@ function CheckoutModal() {
                           onChange={setAddressText}
                           onSelect={(addr) => {
                             setResolvedAddress(addr);
-                            if (addr.county) setCounty(addr.county);
+                            setCounty(addr.county ?? "");
                           }}
                           id="delivery-search"
                           placeholder="e.g. Yaya Centre or Westlands"
@@ -2449,6 +2495,7 @@ function CheckoutModal() {
                                       longitude: gpsFallback.longitude,
                                       county: gpsFallback.county,
                                     });
+                                    setCounty(gpsFallback.county ?? "");
                                     setGpsFallback(null);
                                   }}
                                   onReject={() => setGpsFallback(null)}
@@ -2461,7 +2508,10 @@ function CheckoutModal() {
                                   <AddressAutocompleteInput
                                     value={addressText}
                                     onChange={setAddressText}
-                                    onSelect={(addr) => setResolvedAddress(addr)}
+                                    onSelect={(addr) => {
+                                      setResolvedAddress(addr);
+                                      setCounty(addr.county ?? "");
+                                    }}
                                     id="rider-search"
                                     placeholder="e.g. Yaya Centre or Westlands"
                                   />
@@ -2604,7 +2654,7 @@ function CheckoutModal() {
                             <label className={labelCls}>
                               County <span className="text-destructive">*</span>
                             </label>
-                            <CountySelect value={county} onChange={setCounty} placeholder="Select county…" />
+                            <CountySelect value={county} onChange={editManualCounty} placeholder="Select county…" />
                           </div>
                           <div className="sm:col-span-2">
                             <label className={labelCls}>
@@ -2615,7 +2665,7 @@ function CheckoutModal() {
                               className={inputCls}
                               required
                               value={city}
-                              onChange={(e) => setCity(e.target.value)}
+                              onChange={(e) => editManualTown(e.target.value)}
                               placeholder="e.g. Nyeri, Meru, Eldoret"
                             />
                           </div>

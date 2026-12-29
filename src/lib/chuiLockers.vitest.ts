@@ -1,6 +1,6 @@
 // The locker list answer, the order sent for a locker, and the areas worked out from positions.
 import { afterEach, expect, it, vi } from "vitest";
-import { readLockerOffer } from "@/services/chuiLockersApi";
+import { hoursText, readLockerOffer } from "@/services/chuiLockersApi";
 import { orderStore } from "@/services/orderStore";
 import { LockerRefusedError } from "@/lib/lockerClosedError";
 import { areaOf, hoursWords } from "@/lib/lockerAreas";
@@ -23,7 +23,7 @@ const order = {
 
 it.each(["LOCKER_CLOSED", "LOCKERS_UNAVAILABLE"])("sends the locker code and reports %s at creation and at payment", async (code) => {
   const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) =>
-    new Response(JSON.stringify({ error: code, message: "Refused" }), { status: 409 }));
+    new Response(JSON.stringify({ error: "Conflict", code, message: "Refused" }), { status: 409 }));
   vi.stubGlobal("fetch", fetcher);
   const refused = await orderStore.placeOrder(order).catch((e) => e);
   expect(refused).toBeInstanceOf(LockerRefusedError);
@@ -40,4 +40,13 @@ it("gives a locker the nearest known area and words its hours", () => {
   expect(hoursWords("8am - 8pm")).toBe("Listed hours: 8am - 8pm");
   expect(hoursWords("{broken")).toBe("Opening hours not given");
   expect(hoursWords("")).toBe("Opening hours not given");
+});
+
+it("reads hours in the form Chui really sends them, day by day", () => {
+  const week = (h: string, sunday = h) => ({ Friday: h, Monday: h, Sunday: sunday, Tuesday: h, Saturday: h, Thursday: h, Wednesday: h });
+  expect(hoursWords(hoursText(week("00:00-24:00")))).toBe("Listed as open 24 hours");
+  expect(hoursWords(hoursText(week("NaN:NaN-NaN:NaN")))).toBe("Opening hours not given");
+  expect(hoursWords(hoursText(week("08:00-20:00", "10:00-16:00")))).toBe("Listed hours: Monday to Saturday 08:00-20:00, Sunday 10:00-16:00");
+  expect(hoursWords(hoursText({ Monday: "08:00-20:00" }))).toBe("Opening hours not given");
+  expect(hoursText(null)).toBe("");
 });

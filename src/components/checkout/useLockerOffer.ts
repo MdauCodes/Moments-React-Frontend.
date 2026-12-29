@@ -1,5 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { getLockerOffer, type LockerOffer } from "@/services/chuiLockersApi";
+import { restaurantApi } from "@/services/restaurantApi";
+
+/** Restaurant account members are not offered lockers. null until the store has said; a guest is never a member. */
+export function useRestaurantMember(signedIn: boolean): boolean | null {
+  const [member, setMember] = useState<boolean | null>(null);
+  useEffect(() => {
+    setMember(null);
+    if (!signedIn) return;
+    let cancelled = false;
+    restaurantApi.mine()
+      .then((r) => { if (!cancelled) setMember(!!r); })
+      .catch(() => { if (!cancelled) setMember(false); });
+    return () => { cancelled = true; };
+  }, [signedIn]);
+  return signedIn ? member : false;
+}
 
 /** `loaded` turns true once the store has answered (or failed); until then a saved locker must not be dropped. */
 export function useLockerOffer() {

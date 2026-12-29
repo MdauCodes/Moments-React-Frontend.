@@ -472,7 +472,8 @@ export const orderStore = {
       const comboConflict = parseComboPriceConflict(res.status, err);
       if (comboConflict) throw new ComboPriceChangedError(comboConflict);
       // The chosen locker (or all lockers) stopped taking parcels between choosing and paying.
-      const refusal = (err as any).error ?? (err as any).code;
+      // ApiError is { error: "Conflict", code: "LOCKER_CLOSED", message }: the reason is in `code`.
+      const refusal = (err as any).code ?? (err as any).error;
       if (res.status === 409 && isLockerRefusal(refusal)) throw new LockerRefusedError(refusal, (err as any).message);
       const actualTotal = Number((err as any).actualTotal);
       if (res.status === 409 && (err as any).code === "TOTAL_CHANGED" && Number.isFinite(actualTotal) && actualTotal > 0) {
@@ -539,8 +540,8 @@ export const orderStore = {
     let message = `Payment initiation failed (${res.status})`;
 
     try {
-      const err = (await res.json()) as { errorCode?: string; error?: string; message?: string };
-      errorCode = err.errorCode ?? err.error ?? errorCode;
+      const err = (await res.json()) as { code?: string; errorCode?: string; error?: string; message?: string };
+      errorCode = err.code ?? err.errorCode ?? err.error ?? errorCode;
       message = err.message ?? message;
     } catch {
       /* non-JSON body */

@@ -99,7 +99,7 @@ export function matchPlaces(text: string): Place[] {
 export function hoursWords(raw: string): string {
   const h = raw.trim();
   if (/24\s*(\/\s*7|h\b|hrs?\b|hours?\b)|^0?0[:.]00\s*(-|to)\s*(23[:.]59|24[:.]00|0?0[:.]00)$/i.test(h)) return "Listed as open 24 hours";
-  if (h.length <= 60 && /\d{1,2}([:.]\d{2})?\s*(am|pm)?\s*(-|to)\s*\d{1,2}([:.]\d{2})?\s*(am|pm)?/i.test(h) && !/[{}\[\]<>]|null|undefined/i.test(h)) {
+  if (h.length <= 160 && /\d{1,2}([:.]\d{2})?\s*(am|pm)?\s*(-|to)\s*\d{1,2}([:.]\d{2})?\s*(am|pm)?/i.test(h) && !/[{}\[\]<>]|null|undefined/i.test(h)) {
     return "Listed hours: " + h;
   }
   return "Opening hours not given";

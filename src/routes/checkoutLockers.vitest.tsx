@@ -5,11 +5,15 @@ import { MemoryRouter } from "react-router-dom";
 const m = vi.hoisted(() => ({
   cart: {} as any, place: vi.fn(), status: vi.fn(), stk: vi.fn(),
   lockers: {} as any, covered: true, quote: {} as any, slowQuote: false, reopen: 200,
+  auth: { authChecked: true, isAuthenticated: false, user: null as any },
+  member: false, suggestion: null as any,
 }));
 vi.mock("@/contexts/CartContext", () => ({ useCart: () => m.cart }));
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ authChecked: true, isAuthenticated: false, user: null }),
-  authFetch: vi.fn(),
+  useAuth: () => m.auth,
+  authFetch: vi.fn(async (url: any) => String(url).includes("restaurant/me")
+    ? new Response(JSON.stringify(m.member ? { restaurantName: "R" } : {}), { status: m.member ? 200 : 404 })
+    : new Response("{}", { status: 503 })),
 }));
 vi.mock("@/services/orderStore", () => ({
   orderStore: { getPaymentStatus: m.status, placeOrder: m.place, startMpesaStk: m.stk },
@@ -21,6 +25,9 @@ vi.mock("@/components/CheckoutFeedbackCards", () => ({ PaymentFailedFeedback: ()
 vi.mock("@/components/AddressAutocompleteInput", () => ({
   AddressAutocompleteInput: ({ onSelect }: any) => (
     <>
+      <button type="button" onClick={() => onSelect({ county: null, description: "Unknown Place", latitude: -1.26, longitude: 36.8 })}>
+        Mock destination without county
+      </button>
       <button type="button" onClick={() => onSelect({ county: "Nairobi", description: "Westlands", latitude: -1.26, longitude: 36.8 })}>
         Mock destination
       </button>
@@ -61,6 +68,9 @@ beforeEach(() => {
   m.covered = true;
   m.slowQuote = false;
   m.reopen = 200;
+  m.auth = { authChecked: true, isAuthenticated: false, user: null };
+  m.member = false;
+  m.suggestion = null;
   m.quote = { available: true, mode: "UPFRONT", customerFacingFeeKes: 300 };
   m.cart = {
     items: [{ id: "p", productId: "p", productName: "Cup", quantity: 1, unitPrice: 1000, lineTotal: 1000 }],
@@ -73,6 +83,7 @@ beforeEach(() => {
     if (u.includes("delivery-coverage")) return json({ covered: m.covered });
     if (u.includes("tumaboda/quote")) return m.slowQuote ? new Promise<Response>(() => {}) : json(m.quote);
     if (u.includes("cart/totals")) return json({ finalTotal: m.cart.cartTotal + JSON.parse(req.body).deliveryFee });
+    if (u.includes("courier-suggestion")) return m.suggestion ? json(m.suggestion) : json({}, 503);
     if (u.includes("cart/reopen")) return json({}, m.reopen);
     return json({}, 503);
   }));
@@ -347,6 +358,7 @@ it("hides the locker card when lockers were switched off before the order was ma
 
 it.each([200, 409])("releases the unpaid order and uses a new key when the locker closes at payment (reopen %i)", async (status) => {
   m.reopen = status;
+  m.status.mockResolvedValue({ status: "FAILED", orderClosed: status === 409 });
   await lockerToPayment();
   m.stk.mockResolvedValueOnce({ success: false, errorCode: "LOCKER_CLOSED" });
   payNow();
@@ -381,7 +393,7 @@ it("keeps the order when the re-open call gives no answer", async () => {
   await lockerToPayment();
   m.stk.mockResolvedValueOnce({ success: false, errorCode: "LOCKER_CLOSED" });
   payNow();
-  await screen.findByText(/Tap "Cancel unpaid order and edit"/);
+  await screen.findByText(/If you already entered your PIN/);
   expect(screen.getByText("Cancel unpaid order and edit")).toBeTruthy();
 });
 
@@ -406,4 +418,90 @@ it("asks M-Pesa for the store's own total when it differs, as for a test account
   click(/^Pay Ksh 1,001$/);
   await waitFor(() => expect(m.stk).toHaveBeenCalled());
   expect(m.stk.mock.calls[0][3]).toBe(1001);
+});
+
+const chosen = (way: string) => card(way).getAttribute("aria-pressed");
+const typeTown = (v: string) => fireEvent.change(screen.getByLabelText("Destination town"), { target: { value: v } });
+
+it("keeps an order the store has not cancelled, claims nothing about money and lets the shopper try again", async () => {
+  m.reopen = 409;
+  await lockerToPayment();
+  m.stk.mockResolvedValueOnce({ success: false, errorCode: "LOCKER_CLOSED" });
+  payNow();
+  const said = await screen.findByText(/has just closed\./);
+  expect(said.textContent).toContain("If you already entered your PIN, wait for the M-Pesa message before paying again");
+  expect(said.textContent).toContain("order reference R");
+  expect(said.textContent).not.toContain("Nothing was charged");
+  click(/^Try again$/);
+  await waitFor(() => expect(m.stk).toHaveBeenCalledTimes(2));
+  expect(m.place).toHaveBeenCalledTimes(1);
+});
+
+it("stays on manual delivery when the courier suggestion is hand delivery", async () => {
+  m.suggestion = { courierType: "HAND_DELIVERY", courierServiceName: "Moments Packaging (in-house)" };
+  await delivery();
+  fireEvent.click(card("manual"));
+  typeTown("Nairobi CBD");
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes("courier-suggestion"))).toBe(true));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(chosen("manual")).toBe("true");
+  expect(chosen("tuma")).toBe("false");
+});
+
+it("takes the county from every new address, blank when unknown", async () => {
+  await delivery();
+  fireEvent.click(card("tuma"));
+  click(/^Mock destination$/);
+  click(/^Change$/);
+  click(/^Mock destination$/);
+  click(/^Change$/);
+  click(/Mock destination without county/);
+  expect(screen.getByText("Confirm your county")).toBeTruthy();
+});
+
+it("drops the old pin when the town is typed by hand on manual delivery", async () => {
+  await delivery();
+  fireEvent.click(card("tuma"));
+  click(/^Mock destination$/);
+  fireEvent.click(card("manual"));
+  expect(screen.getByText("Delivering to")).toBeTruthy();
+  typeTown("Nakuru");
+  await waitFor(() => expect(screen.getByText("Delivering to").parentElement!.textContent).not.toContain("Westlands"));
+});
+
+it("restores a saved CBD sacco order as manual delivery, not hand delivery", async () => {
+  localStorage.setItem("mpk_guest_checkout_details_v1", JSON.stringify({
+    name: "Test", email: "a@example.com", fulfillment: "MANUAL_DELIVERY", courierType: "MATATU", courierServiceName: "2NK",
+    county: "Nairobi", resolvedAddress: { county: "Nairobi", description: "Kimathi Street", latitude: -1.2841, longitude: 36.8233, placeId: null },
+    expiresAt: Date.now() + 60000,
+  }));
+  await delivery();
+  fireEvent.click(await screen.findByText("Use these"));
+  expect(chosen("manual")).toBe("true");
+  expect(chosen("tuma")).toBe("false");
+  expect(screen.getByDisplayValue("2NK")).toBeTruthy();
+});
+
+it("says so when a saved locker has vanished", async () => {
+  draft({ lockerCode: "GONE" });
+  mount();
+  await screen.findByText("The locker you chose before is no longer listed. Please choose another.");
+  cleanup();
+  sessionStorage.clear();
+  localStorage.setItem("mpk_guest_checkout_details_v1", JSON.stringify({
+    fulfillment: "CHUI_LOCKER", lockerCode: "GONE", expiresAt: Date.now() + 60000,
+  }));
+  await delivery();
+  await screen.findByText(/The locker you used last time is no longer listed/);
+});
+
+it.each([[true, 3, "three"], [false, 4, "four"]])("restaurant member %s sees %i choices and the right count", async (member, count, word) => {
+  m.member = member as boolean;
+  m.auth = { authChecked: true, isAuthenticated: true, user: { id: "u", firstName: "Test", lastName: "User", email: "a@example.com" } };
+  draft({ owner: "u", fulfillment: "PICKUP", lockerCode: "" });
+  mount();
+  await waitFor(() => expect(screen.getAllByTestId(/^way-/)).toHaveLength(count as number));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getAllByTestId(/^way-/)).toHaveLength(count as number);
+  expect(screen.getByText(`Choose one of the ${word} options.`)).toBeTruthy();
 });
