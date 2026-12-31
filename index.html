@@ -182,10 +182,10 @@
         #mpk-orb .wheel b { transition: none; }
       }
       @keyframes digit-tick {
-        0%, 35%, 100% { translate: 0 0; }
-        8% { translate: 0 2px; }
-        17% { translate: 0 -4px; }
-        25% { translate: 0 1px; }
+        0%, 48%, 100% { translate: 0 0; }
+        10% { translate: 0 1px; }
+        24% { translate: 0 -3px; }
+        37% { translate: 0 .6px; }
       }
       @keyframes cheer-in {
         from { opacity: 0; transform: translateY(5px); }
@@ -234,11 +234,9 @@
       // ResizeObserver starts the clock only while CSS actually displays the loader.
       (() => {
         const shell = document.getElementById("mpk-orb");
-        const canvas = shell.querySelector("canvas");
-        const ctx = canvas.getContext("2d");
-        if (!ctx || !window.ResizeObserver) return;
+        let canvas = shell.querySelector("canvas");
+        if (!window.ResizeObserver) return;
         const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const tau = 2 * Math.PI;
         const logo = shell.querySelector(".wordmark");
         const motion = matchMedia("(prefers-reduced-motion: reduce)");
         // New Year in Nairobi. Only the final digit rolls. The 7 straightens at midnight.
@@ -259,93 +257,141 @@
           const boundary = now < midnight ? midnight : end;
           tick = setTimeout(updateYear, Math.min(1000, boundary - now));
         }
-        const colors = ["#ffcc57", "#ff6150", "#82f3a9", "#fff0ba"];
-        const glass = ctx.createRadialGradient(-36, -49, 0, 0, 0, 97);
-        glass.addColorStop(0, "#53925a");
-        glass.addColorStop(.23, "#256440");
-        glass.addColorStop(.62, "#063e30");
-        glass.addColorStop(.91, "#00231d");
-        glass.addColorStop(1, "#468051");
-        const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        halo.addColorStop(0, "#ffdc77c0");
-        halo.addColorStop(1, "#ffb74300");
+        // Self-contained so a dedicated worker can draw while the shop mounts.
+        // The same renderer runs directly on browsers without OffscreenCanvas.
+        function renderOrb(surface, scale, still) {
+          const ctx = surface.getContext("2d");
+          if (!ctx) return;
+          ctx.setTransform(scale, 0, 0, scale, 137 * scale, 137 * scale);
+          const tau = 2 * Math.PI;
+          const colors = ["#ffcc57", "#ff6150", "#82f3a9", "#fff0ba"];
+          const glass = ctx.createRadialGradient(-36, -49, 0, 0, 0, 97);
+          glass.addColorStop(0, "#53925a");
+          glass.addColorStop(.23, "#256440");
+          glass.addColorStop(.62, "#063e30");
+          glass.addColorStop(.91, "#00231d");
+          glass.addColorStop(1, "#468051");
+          const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+          halo.addColorStop(0, "#ffdc77c0");
+          halo.addColorStop(1, "#ffb74300");
 
-        function dot(x, y, r, color, alpha) {
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(x, y, r, 0, tau);
-          ctx.fill();
-        }
-        function glint(x, y, r) {
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.scale(r, r);
-          dot(0, 0, 1, halo, 0.72);
-          ctx.fillStyle = "#fff9d6";
-          ctx.globalAlpha = 1;
-          ctx.beginPath();
-          ctx.moveTo(0, -.66);
-          ctx.quadraticCurveTo(.04, -.04, .49, 0);
-          ctx.quadraticCurveTo(.04, .04, 0, .66);
-          ctx.quadraticCurveTo(-.04, .04, -.49, 0);
-          ctx.quadraticCurveTo(-.04, -.04, 0, -.66);
-          ctx.fill();
-          ctx.restore();
-        }
+          function dot(x, y, r, color, alpha) {
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, tau);
+            ctx.fill();
+          }
+          function glint(x, y, r) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(r, r);
+            dot(0, 0, 1, halo, 0.72);
+            ctx.fillStyle = "#fff9d6";
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, -.66);
+            ctx.quadraticCurveTo(.04, -.04, .49, 0);
+            ctx.quadraticCurveTo(.04, .04, 0, .66);
+            ctx.quadraticCurveTo(-.04, .04, -.49, 0);
+            ctx.quadraticCurveTo(-.04, -.04, 0, -.66);
+            ctx.fill();
+            ctx.restore();
+          }
 
-        function paint(t) {
-          ctx.clearRect(-137, -137, 274, 274);
-          ctx.save();
-          const size = 1 - .18 * Math.exp(-t * 8) + .023 * Math.sin(2 * t);
-          ctx.scale(size, size);
-          dot(0, 0, 96, glass, .82);
-          ctx.lineWidth = 1.2;
-          ctx.strokeStyle = "#ffce776e";
-          ctx.stroke();
-          // Dotted garlands wrap a tilted sphere. Depth changes each light's
-          // brightness and diameter. Keep a quiet centre for the real emblem.
+          // Latitude, phase and colour never change during a spin.
+          const lights = [];
           for (let row = 0; row < 14; row++) {
             const latitude = (row + .5) * Math.PI / 14;
             const ring = Math.sin(latitude);
             const count = Math.round(40 * ring);
             for (let i = 0; i < count; i++) {
-              const a = tau * i / count + t * 1.55 + row * .33;
-              const x = ring * Math.cos(a);
-              const z = ring * Math.sin(a);
-              const y = Math.cos(latitude) + .053 * ring * Math.sin(a * 3 + row * .46 - t * 2);
+              lights.push({
+                ring, base: Math.cos(latitude), angle: tau * i / count + row * .33,
+                wave: row * .46, blink: i * 2.1 + row * 2,
+                color: colors[row % 4], sparkle: (row * 7 + i) % 13 === 0,
+              });
+            }
+          }
+          function paint(t) {
+            ctx.clearRect(-137, -137, 274, 274);
+            ctx.save();
+            const size = 1 - .18 * Math.exp(-t * 8) + .023 * Math.sin(2 * t);
+            ctx.scale(size, size);
+            dot(0, 0, 96, glass, .82);
+            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = "#ffce776e";
+            ctx.stroke();
+            // Dotted garlands wrap a tilted sphere. Depth changes each light's
+            // brightness and diameter. Keep a quiet centre for the real emblem.
+            for (const light of lights) {
+              const a = light.angle + t * 1.4;
+              const x = light.ring * Math.cos(a);
+              const z = light.ring * Math.sin(a);
+              const y = light.base + .053 * light.ring * Math.sin(a * 3 + light.wave - t * 2);
               const px = 90 * (.91 * x - .414 * y);
               const py = 90 * (.414 * x + .91 * y);
               if (Math.abs(px) < 79 && Math.abs(py) < 33) continue;
               const front = (z + 1) / 2;
-              const lit = .5 + .5 * Math.cos(i * 2.1 + row * 2 - t * 4);
+              const lit = .5 + .5 * Math.cos(light.blink - t * 4);
               const r = 1.05 + front * (1.5 + lit);
-              const color = colors[row % 4];
-              dot(px, py, r, color, .15 + .85 * front);
-              if ((row * 7 + i) % 13 === 0 && front > .5) glint(px, py, r * 4);
+              dot(px, py, r, light.color, .15 + .85 * front);
+              if (light.sparkle && front > .5) glint(px, py, r * 4);
               if (lit > .85 && front > .65) dot(px - r * .25, py - r * .32, r * .4, "#fffacf", .9);
             }
+            ctx.restore();
+            for (let i = 0; i < 7; i++) {
+              const a = i * tau / 7 - .16;
+              glint(Math.cos(a) * 115, Math.sin(a) * 115, 9 + 6 * Math.sin(t * 4 + i * 4));
+            }
           }
-          ctx.restore();
-          for (let i = 0; i < 7; i++) {
-            const a = i * tau / 7 - .16;
-            glint(Math.cos(a) * 115, Math.sin(a) * 115, 9 + 6 * Math.sin(t * 4 + i * 4));
+
+          const start = performance.now();
+          let frame;
+          function draw(now) {
+            paint(still ? 1 : Math.max(0, now - start) / 1000);
+            if (!still) frame = requestAnimationFrame(draw);
           }
+          draw(start);
+          return () => cancelAnimationFrame(frame);
         }
 
-        let frame, start, visible = false, last = -Infinity;
-        function draw(now) {
-          const still = reduced();
-          if (still || now - last >= 1000 / 30 - 1) {
-            paint(still ? 1 : (now - start) / 1000);
-            last = now;
-          }
-          if (!still) frame = requestAnimationFrame(draw);
-        }
+        let visible = false, stopDrawing;
         function refresh() {
-          cancelAnimationFrame(frame);
-          last = -Infinity;
-          if (visible) draw(performance.now());
+          stopDrawing?.();
+          stopDrawing = undefined;
+          if (!visible) return;
+          canvas.width = canvas.height = Math.round(274 * dpr);
+          if (!reduced() && shell.hasAttribute("data-opening") &&
+              canvas.transferControlToOffscreen && window.Worker) {
+            let worker, url;
+            const restore = () => {
+              worker?.terminate();
+              // A transferred surface cannot be reused on the main thread.
+              const fresh = canvas.cloneNode(false);
+              canvas.replaceWith(fresh);
+              canvas = fresh;
+            };
+            try {
+              const source = "onmessage = ({data}) => (" + renderOrb.toString() + ")(data.surface, data.scale, false);";
+              url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+              worker = new Worker(url);
+              const surface = canvas.transferControlToOffscreen();
+              worker.postMessage({surface, scale: dpr}, [surface]);
+              stopDrawing = restore;
+              worker.onerror = () => {
+                if (stopDrawing !== restore || !visible) return;
+                restore();
+                stopDrawing = renderOrb(canvas, dpr, reduced());
+              };
+              return;
+            } catch {
+              restore();
+            } finally {
+              if (url) URL.revokeObjectURL(url);
+            }
+          }
+          stopDrawing = renderOrb(canvas, dpr, reduced());
         }
         const waiting = document.getElementById("mpk-wait");
         const reduced = () => motion.matches || document.documentElement.classList.contains("a11y-reduce-motion");
@@ -371,8 +417,9 @@
           window.addEventListener("mpk:home-ready", async () => {
             const started = await firstPaint;
             if (skipped) return;
-            // The reference has roughly 400 ms of orb before its 550 ms flight.
-            hold = setTimeout(release, Math.max(0, 400 - (performance.now() - started)));
+            // Keep a full four seconds of motion before the flight. Download
+            // time counts toward this so a slow connection does not add a wait.
+            hold = setTimeout(release, Math.max(0, 4200 - (performance.now() - started)));
           }, once);
           for (const name of ["pointerdown", "keydown", "wheel", "pagehide"]) {
             window.addEventListener(name, skip, once);
@@ -388,7 +435,8 @@
         function finish() {
           stopFlight();
           clearTimeout(tick);
-          cancelAnimationFrame(frame);
+          stopDrawing?.();
+          stopDrawing = undefined;
           shell.style.display = "";
           canvas.width = canvas.height = 0;
           if (shell.hasAttribute("data-opening")) {
@@ -406,7 +454,7 @@
             .map(el => el.getBoundingClientRect())
             .find(r => r.width && r.top >= 0 && r.bottom <= innerHeight);
           const from = logo.getBoundingClientRect();
-          const duration = target ? 550 : 240;
+          const duration = target ? 650 : 240;
           const play = (el, keys, ms) => {
             const animation = el.animate(keys, { duration: ms, fill: "both", easing: "cubic-bezier(.38,0,.2,1)" });
             flights.push(animation);
@@ -439,15 +487,11 @@
           if (pending === visible) return;
           visible = pending;
           if (!visible) {
-            cancelAnimationFrame(frame);
             handoff();
             return;
           }
           stopFlight();
           shell.style.display = "grid";
-          canvas.width = canvas.height = Math.round(274 * dpr);
-          ctx.setTransform(dpr, 0, 0, dpr, 137 * dpr, 137 * dpr);
-          start = performance.now();
           updateYear();
           refresh();
         }).observe(waiting);
