@@ -1,10 +1,10 @@
+import { YearEndGreeting } from "@/components/christmas/YearEndGreeting";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { SantaHat } from "@/components/christmas/SantaHat";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Menu, X, ChevronDown, Search, ShoppingCart, User, HelpCircle, MessageSquareText } from "lucide-react";
 import { useEnquiry } from "@/contexts/EnquiryContext";
-import logoUrl from "@/assets/moments_logo_without_background.png";
 import { categories } from "@/data/products";
 import { SearchCommand } from "@/components/SearchCommand";
 import { ShopMegaMenu } from "@/components/ShopMegaMenu";
@@ -44,7 +44,7 @@ const navAfterShop: readonly SimpleNav[] = [
  *  nothing breaks before this effect's first paint. */
 const HEADER_BOTTOM_VAR = "--site-header-bottom";
 
-export function SiteHeader() {
+export function SiteHeader({ yearEnd = false }: { yearEnd?: boolean }) {
   const [open, setOpen] = useState(false);
   const [mobileShopOpen, setMobileShopOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -175,6 +175,7 @@ export function SiteHeader() {
         className="sticky z-40 border-b border-border/60 bg-background/85 backdrop-blur-md"
         style={{ top: "var(--launch-banner-h, 0px)" }}
       >
+        {yearEnd && <YearEndGreeting />}
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-5 py-4 lg:gap-5 lg:px-8">
           <Link
             to="/"
@@ -183,10 +184,11 @@ export function SiteHeader() {
           >
             <span className="relative inline-block">
               <img
-                src={logoUrl}
+                data-moments-logo
+                src="/moments-wordmark.png"
                 alt="Moments Packaging Kenya logo"
-                width={160}
-                height={40}
+                width={341}
+                height={120}
                 className="h-9 w-auto sm:h-10 lg:h-11"
               />
               <SantaHat className="h-[58%]" />

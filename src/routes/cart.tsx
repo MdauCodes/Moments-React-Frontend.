@@ -425,7 +425,7 @@ function CartPage() {
 
           {/* Summary */}
           <aside className="lg:col-span-1">
-            <div className="sticky top-24 overflow-hidden rounded-2xl border border-forest/15 bg-card shadow-sm">
+            <div className="sticky top-[max(6rem,var(--site-header-bottom,0px))] overflow-hidden rounded-2xl border border-forest/15 bg-card shadow-sm">
               <div className="bg-forest px-5 py-4 sm:px-6">
                 <h2 className="font-display text-xl text-cream">Order summary</h2>
               </div>

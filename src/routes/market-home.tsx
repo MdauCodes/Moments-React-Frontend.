@@ -1,3 +1,4 @@
+import { useYearEnd, YearEndGreeting } from "@/components/christmas/YearEndGreeting";
 import { Link } from "react-router-dom";
 import { SantaHat } from "@/components/christmas/SantaHat";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -26,7 +27,6 @@ import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { EnquireFab } from "@/components/EnquireFab";
 import { PageProgressBar } from "@/components/PageProgressBar";
 import { CookieConsent } from "@/components/CookieConsent";
-import { AppSplash } from "@/components/AppSplash";
 import { BottomNav } from "@/components/BottomNav";
 import { AddToHomeScreenPrompt } from "@/components/AddToHomeScreenPrompt";
 import { CartAddedSheet } from "@/components/CartAddedSheet";
@@ -43,7 +43,6 @@ import type { Product } from "@/data/products";
 import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import { getQuickAddOptions, trackProductClick, type QuickAddOption } from "@/lib/quickAdd";
 import { getStockInfo } from "@/lib/stock";
-import logoUrl from "@/assets/moments_logo_without_background.png";
 
 /*
  * The front page in the manner of a big market (owner, 2026-11-01, after Alibaba): search first,
@@ -56,7 +55,6 @@ import logoUrl from "@/assets/moments_logo_without_background.png";
  * end date, every price exactly what checkout charges.
  */
 
-const SPLASH_KEY = "moments_splash_shown";
 const GOLD = "#e8c878";
 const FEED_BATCH = 12;
 const FEED_MAX = 96;
@@ -133,25 +131,10 @@ function useProducts(fetcher: () => Promise<Product[]>, deps: unknown[] = []) {
   return products;
 }
 
-// ── First-visit splash (same once-per-session key as the full page) ──
-
-function FirstVisitSplash() {
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem(SPLASH_KEY)) return;
-      sessionStorage.setItem(SPLASH_KEY, "1");
-      setShow(true);
-    } catch {
-      /* storage blocked: no splash */
-    }
-  }, []);
-  return show ? <AppSplash /> : null;
-}
-
 // ── Header: logo, a real search box, cart ──
 
 function MarketHeader() {
+  const yearEnd = useYearEnd();
   const { openLogin } = useAuthModal();
   const { isAuthenticated } = useAuth();
   const { itemCount } = useCart();
@@ -181,18 +164,20 @@ function MarketHeader() {
       className="sticky top-0 z-40 border-b border-white/10"
       style={{ background: HOME_GREEN }}
     >
+      {yearEnd && <YearEndGreeting />}
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5 lg:gap-6 lg:px-8">
         <Link
           to="/"
           aria-label="Moments Packaging Kenya — Home"
           className="flex shrink-0 items-center"
         >
-          <span className="relative inline-block">
+          <span className="relative inline-block rounded-lg bg-[#fffaed] px-1.5 py-1">
             <img
-              src={logoUrl}
+              data-moments-logo
+              src="/moments-wordmark.png"
               alt="Moments Packaging Kenya logo"
-              width={160}
-              height={40}
+              width={341}
+              height={120}
               className="h-8 w-auto sm:h-9"
             />
             <SantaHat />
@@ -917,7 +902,6 @@ function MarketHomePage() {
 
   return (
     <>
-      <FirstVisitSplash />
       <CookieConsent />
       <PageProgressBar />
       <div className="flex min-h-screen flex-col bg-background">

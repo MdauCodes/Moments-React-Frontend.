@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-tab.png" />
+    <link rel="icon" type="image/png" href="/moments-wordmark.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/moments-tab.svg" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/favicon.png?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -95,14 +96,335 @@
     <noscript>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" />
     </noscript>
-    <!-- Matches AppSplash's forest background so there's no white flash
-         between the raw HTML shell painting and React mounting/taking over. -->
+    <!-- Leave #root empty for the SEO renderer. Only the seasonal homepage gets a brief opening over prerendered content. -->
     <style>
-      html, body { background: #0d3320; margin: 0; }
+      html, body { background: #092c20; margin: 0; }
+      .mpk-loading { min-height: 100vh; }
+      #mpk-orb {
+        display: none;
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        place-content: center;
+        justify-items: center;
+        z-index: 9999;
+        color: #fff3d3;
+        font: 600 min(23px, 7vw) / 1.2 Georgia, serif;
+      }
+      #mpk-orb .wash {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: radial-gradient(ellipse 310px 290px at 50% 43%, #185237, #073122 63%, #06291f);
+      }
+      #mpk-wait { display: none; position: fixed; width: 1px; height: 1px; pointer-events: none; }
+      #root:empty + #mpk-wait,
+      #root:has(> script:only-child, .mpk-loading) + #mpk-wait,
+      .mpk-opening #root:has(> #seo-prerender[data-seo-path="/"]) + #mpk-wait { display: block; }
+      #mpk-orb .turn-year {
+        position: relative;
+        width: fit-content;
+        margin: 15px auto 0;
+        font: bold 38px/1 Georgia, serif;
+        font-variant-numeric: lining-nums tabular-nums;
+        color: #ffdd8b;
+      }
+      #mpk-orb .turn-year:not([hidden]) { display: flex; align-items: center; gap: 3px; }
+      #mpk-orb .turn-year::before, #mpk-orb .turn-year::after {
+        content: "";
+        width: 40px;
+        margin: 0 10px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, currentColor);
+        opacity: .6;
+      }
+      #mpk-orb .turn-year::after { transform: rotate(180deg); }
+      #mpk-orb .wheel {
+        position: relative;
+        width: 40px;
+        height: 64px;
+        overflow: hidden;
+        border-radius: 10px;
+        box-shadow: inset 0 0 0 1px #fff6, 0 3px 6px #21041524;
+        background: linear-gradient(175deg,#d49c3d,#fff3c4 45%,#f8d27c 80%,#d7a24d);
+        color: #123626;
+      }
+      #mpk-orb .wheel b {
+        position: absolute;
+        inset: 0;
+        text-align: center;
+        line-height: 64px;
+        transition: transform .36s ease-out, opacity .32s ease-out;
+      }
+      #mpk-orb .wheel .six {
+        opacity: calc(.88 * var(--lift));
+        transform: translateY(calc(-33px + 17px * var(--lift))) rotateX(38deg);
+      }
+      #mpk-orb .wheel .seven {
+        transform: translateY(calc(16px * var(--lift))) rotate(calc(-22deg * var(--left))) rotateX(calc(-32deg * var(--lift)));
+      }
+      #mpk-orb .turn-year em {
+        position: absolute;
+        top: 100%;
+        width: 100%;
+        text-align: center;
+        white-space: nowrap;
+        font: italic bold 19px/34px Georgia, serif;
+      }
+      #mpk-orb .turn-year:not(.arrived) em { display: none; }
+      @media (prefers-reduced-motion: no-preference) {
+        #mpk-orb .turn-year:not(.arrived) .wheel b { animation: digit-tick 1s infinite; }
+        #mpk-orb .turn-year.arrived em { animation: cheer-in .35s ease-out both; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #mpk-orb .wheel b { transition: none; }
+      }
+      @keyframes digit-tick {
+        0%, 35%, 100% { translate: 0 0; }
+        8% { translate: 0 2px; }
+        17% { translate: 0 -4px; }
+        25% { translate: 0 1px; }
+      }
+      @keyframes cheer-in {
+        from { opacity: 0; transform: translateY(5px); }
+      }
+      @media (max-height: 475px) {
+        #mpk-orb .turn-year { margin-top: 0; transform: scale(.78); }
+      }
+      #mpk-orb canvas { width: min(274px, 80vw, 69vh); height: min(274px, 80vw, 69vh); }
+      #mpk-orb .orb-stage { position: relative; }
+      #mpk-orb canvas { display: block; }
+      #mpk-orb .wordmark {
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        width: 55%;
+        height: auto;
+        padding: 2% 3% 3%;
+        box-sizing: content-box;
+        background: linear-gradient(#fffef8, #fff4d9);
+        border-radius: 16px;
+        box-shadow: 0 0 0 2px #eabd63, 0 5px 12px #021b1566;
+      }
+      @media (max-height: 440px) {
+        #mpk-orb canvas { width: 47vh; height: 47vh; }
+        #mpk-orb .turn-year { margin-top: 0; }
+      }
     </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="mpk-wait" aria-hidden="true"></div>
+    <div id="mpk-orb" aria-hidden="true">
+      <div class="wash"></div>
+      <div class="orb-stage">
+        <canvas width="0" height="0"></canvas>
+        <img class="wordmark" src="/moments-wordmark.png" width="341" height="120" alt="" />
+      </div>
+      <div class="turn-year" hidden>
+        <div>202</div>
+        <div class="wheel"><b class="six">6</b><b class="seven">7</b></div>
+        <em>Happy New Year!</em>
+      </div>
+    </div>
+    <script>
+      // One small drawing surface shared by startup and the lazy route fallback.
+      // ResizeObserver starts the clock only while CSS actually displays the loader.
+      (() => {
+        const shell = document.getElementById("mpk-orb");
+        const canvas = shell.querySelector("canvas");
+        const ctx = canvas.getContext("2d");
+        if (!ctx || !window.ResizeObserver) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const tau = 2 * Math.PI;
+        const logo = shell.querySelector(".wordmark");
+        const motion = matchMedia("(prefers-reduced-motion: reduce)");
+        // New Year in Nairobi. Only the final digit rolls. The 7 straightens at midnight.
+        const eve = Date.parse("2026-12-31T00:00:00+03:00");
+        const midnight = Date.parse("2027-01-01T00:00:00+03:00");
+        const end = Date.parse("2027-01-07T00:00:00+03:00");
+        const years = shell.querySelector(".turn-year");
+        let tick;
+        function updateYear() {
+          clearTimeout(tick);
+          const now = Date.now();
+          years.hidden = now < eve || now >= end;
+          if (years.hidden) return;
+          const left = Math.max(0, (midnight - now) / (midnight - eve));
+          years.style.setProperty("--left", left);
+          years.style.setProperty("--lift", Math.sqrt(left));
+          years.classList.toggle("arrived", now >= midnight);
+          const boundary = now < midnight ? midnight : end;
+          tick = setTimeout(updateYear, Math.min(1000, boundary - now));
+        }
+        // Leave static fallback pages accessible even if the bundle fails.
+        if (location.pathname === "/" && Date.now() >= eve && Date.now() < end && !motion.matches) {
+          document.documentElement.classList.add("mpk-opening");
+          const reveal = () => document.documentElement.classList.remove("mpk-opening");
+          setTimeout(reveal, 2200);
+          window.addEventListener("pointerdown", reveal, { once: true });
+          window.addEventListener("keydown", reveal, { once: true });
+        }
+        const colors = ["#ffcc57", "#ff6150", "#82f3a9", "#fff0ba"];
+        const glass = ctx.createRadialGradient(-36, -49, 0, 0, 0, 97);
+        glass.addColorStop(0, "#53925a");
+        glass.addColorStop(.23, "#256440");
+        glass.addColorStop(.62, "#063e30");
+        glass.addColorStop(.91, "#00231d");
+        glass.addColorStop(1, "#468051");
+        const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        halo.addColorStop(0, "#ffdc77c0");
+        halo.addColorStop(1, "#ffb74300");
+
+        function dot(x, y, r, color, alpha) {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, tau);
+          ctx.fill();
+        }
+        function glint(x, y, r) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(r, r);
+          dot(0, 0, 1, halo, 0.72);
+          ctx.fillStyle = "#fff9d6";
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, -.66);
+          ctx.quadraticCurveTo(.04, -.04, .49, 0);
+          ctx.quadraticCurveTo(.04, .04, 0, .66);
+          ctx.quadraticCurveTo(-.04, .04, -.49, 0);
+          ctx.quadraticCurveTo(-.04, -.04, 0, -.66);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function paint(t) {
+          ctx.clearRect(-137, -137, 274, 274);
+          ctx.save();
+          const size = 1 - .18 * Math.exp(-t * 8) + .023 * Math.sin(2 * t);
+          ctx.scale(size, size);
+          dot(0, 0, 96, glass, .82);
+          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = "#ffce776e";
+          ctx.stroke();
+          // Dotted garlands wrap a tilted sphere. Depth changes each light's
+          // brightness and diameter. Keep a quiet centre for the real emblem.
+          for (let row = 0; row < 14; row++) {
+            const latitude = (row + .5) * Math.PI / 14;
+            const ring = Math.sin(latitude);
+            const count = Math.round(40 * ring);
+            for (let i = 0; i < count; i++) {
+              const a = tau * i / count + t * 1.55 + row * .33;
+              const x = ring * Math.cos(a);
+              const z = ring * Math.sin(a);
+              const y = Math.cos(latitude) + .053 * ring * Math.sin(a * 3 + row * .46 - t * 2);
+              const px = 90 * (.91 * x - .414 * y);
+              const py = 90 * (.414 * x + .91 * y);
+              if (Math.abs(px) < 79 && Math.abs(py) < 33) continue;
+              const front = (z + 1) / 2;
+              const lit = .5 + .5 * Math.cos(i * 2.1 + row * 2 - t * 4);
+              const r = 1.05 + front * (1.5 + lit);
+              const color = colors[row % 4];
+              dot(px, py, r, color, .15 + .85 * front);
+              if ((row * 7 + i) % 13 === 0 && front > .5) glint(px, py, r * 4);
+              if (lit > .85 && front > .65) dot(px - r * .25, py - r * .32, r * .4, "#fffacf", .9);
+            }
+          }
+          ctx.restore();
+          for (let i = 0; i < 7; i++) {
+            const a = i * tau / 7 - .16;
+            glint(Math.cos(a) * 115, Math.sin(a) * 115, 9 + 6 * Math.sin(t * 4 + i * 4));
+          }
+        }
+
+        let frame, start, visible = false, last = -Infinity;
+        function draw(now) {
+          const still = reduced();
+          if (still || now - last >= 1000 / 30 - 1) {
+            paint(still ? 1 : (now - start) / 1000);
+            last = now;
+          }
+          if (!still) frame = requestAnimationFrame(draw);
+        }
+        function refresh() {
+          cancelAnimationFrame(frame);
+          last = -Infinity;
+          if (visible) draw(performance.now());
+        }
+        const waiting = document.getElementById("mpk-wait");
+        const reduced = () => motion.matches || document.documentElement.classList.contains("a11y-reduce-motion");
+        let flights = [];
+        function stopFlight() {
+          for (const animation of flights) animation.cancel();
+          flights = [];
+        }
+        function finish() {
+          stopFlight();
+          clearTimeout(tick);
+          cancelAnimationFrame(frame);
+          shell.style.display = "";
+          canvas.width = canvas.height = 0;
+        }
+        function handoff() {
+          if (reduced() || !shell.animate || document.hidden) return finish();
+          // Align the full wordmark with the visible header logo, even when the greeting is dismissed.
+          const target = [...document.querySelectorAll("[data-moments-logo]")]
+            .map(el => el.getBoundingClientRect())
+            .find(r => r.width && r.top >= 0 && r.bottom <= innerHeight);
+          const from = logo.getBoundingClientRect();
+          const duration = target ? 550 : 240;
+          const play = (el, keys, ms) => {
+            const animation = el.animate(keys, { duration: ms, fill: "both", easing: "cubic-bezier(.38,0,.2,1)" });
+            flights.push(animation);
+            return animation;
+          };
+          play(shell.querySelector(".wash"), [{ opacity: 1 }, { opacity: 0 }], duration * .86);
+          play(years, [{ opacity: 1 }, { opacity: 0 }], 175);
+          play(canvas, [
+            { opacity: 1, transform: "none" },
+            { opacity: 0, transform: "scale(1.22)" }
+          ], duration * .63);
+          let landing = "scale(.88)";
+          if (target) {
+            const dx = target.x + target.width / 2 - from.x - from.width / 2;
+            const dy = target.y + target.height / 2 - from.y - from.height / 2;
+            landing = "translate(" + dx + "px," + dy + "px) scale(" + target.width / (from.width - 2 * parseFloat(getComputedStyle(logo).paddingLeft)) + ")";
+          }
+          const flight = play(logo, [
+            { transform: "none", opacity: 1 },
+            { opacity: 1, offset: .72 },
+            { transform: landing, opacity: 0 }
+          ], duration);
+          flight.onfinish = () => { if (!visible && flights.includes(flight)) finish(); };
+        }
+
+        // Keep the drawing surface mounted for the exit. Only the marker follows
+        // Suspense, so a second navigation can cleanly interrupt a flight.
+        new ResizeObserver(([entry]) => {
+          const pending = entry.contentRect.width > 0;
+          if (pending === visible) return;
+          visible = pending;
+          if (!visible) {
+            cancelAnimationFrame(frame);
+            handoff();
+            return;
+          }
+          stopFlight();
+          shell.style.display = "grid";
+          canvas.width = canvas.height = Math.round(274 * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 137 * dpr, 137 * dpr);
+          start = performance.now();
+          updateYear();
+          refresh();
+        }).observe(waiting);
+        motion.addEventListener?.("change", () => {
+          if (!visible && flights.length) finish();
+          else refresh();
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

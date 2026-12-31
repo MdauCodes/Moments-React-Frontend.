@@ -1,3 +1,4 @@
+import { AppSplash } from "@/components/AppSplash";
 import { lazy, Suspense } from "react";
 import { MustReloadPrompt } from "@/components/MustReloadPrompt";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -234,22 +235,9 @@ function AdminRouteFallback() {
  *  link or a bookmark, where there is genuinely no previous page to hold. There is no shared
  *  layout element to keep mounted either (SiteLayout is rendered by each page itself, not as a
  *  parent route), so rather than fake a header skeleton that could drift out of sync with the real
- *  SiteHeader, this is a calm branded hold in the site's own forest/kraft palette — visually of a
- *  piece with AppSplash, which is what a first-time visitor sees on the homepage anyway. */
+ *  SiteHeader, show the same lightweight orb as the initial HTML shell. */
 function PublicRouteFallback() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background" role="status" aria-live="polite">
-      <span className="sr-only">Loading page…</span>
-      <div
-        aria-hidden="true"
-        className="h-9 w-9 animate-spin rounded-full border-[3px]"
-        style={{
-          borderColor: "color-mix(in oklab, var(--kraft) 28%, transparent)",
-          borderTopColor: "var(--forest)",
-        }}
-      />
-    </div>
-  );
+  return <AppSplash />;
 }
 
 export default function App() {

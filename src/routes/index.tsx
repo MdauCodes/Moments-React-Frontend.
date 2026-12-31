@@ -1,3 +1,4 @@
+import { useYearEnd, YearEndGreeting } from "@/components/christmas/YearEndGreeting";
 import { Link } from "react-router-dom";
 
 import { ChristmasBar } from "@/components/christmas/ChristmasBar";
@@ -14,7 +15,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
 import { useCartBump } from "@/hooks/useCartBump";
 import { SearchCommand } from "@/components/SearchCommand";
-import { AppSplash } from "@/components/AppSplash";
 import { BottomNav } from "@/components/BottomNav";
 import { AddToHomeScreenPrompt } from "@/components/AddToHomeScreenPrompt";
 import { GuaranteeBand } from "@/components/GuaranteeBand";
@@ -49,9 +49,6 @@ import { cloudinaryOptimized } from "@/lib/cloudinaryImage";
 import cloudV3 from "@/assets/packaging-cloud-hero-v3.webp";
 import cloudKraft from "@/assets/packaging-cloud-hero.webp";
 import ecoCluster from "@/assets/company-profile/eco-packaging-cluster.webp";
-import logoUrl from "@/assets/moments_logo_without_background.png";
-
-const SPLASH_KEY = "moments_splash_shown";
 
 const siteLd = {
   "@context": "https://schema.org",
@@ -84,25 +81,12 @@ const TRUST_STATS = [
 // CategoryRow (the "who we serve" strip right under the hero) is driven by
 // real backend Industries — see CategoryRow below — not a hardcoded list.
 
-// ── First-visit splash ──
-function FirstVisitSplash() {
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (sessionStorage.getItem(SPLASH_KEY)) return;
-    sessionStorage.setItem(SPLASH_KEY, "1");
-    setShow(true);
-  }, []);
-  if (!show) return null;
-  return <AppSplash />;
-}
-
 // ── Home nav — a real sticky top-level element (not absolutely overlaid
 // inside the hero) so it stays visible for the whole page scroll, matching
 // SiteHeader's behaviour on every other page. Logo is 2x the size used
 // elsewhere per request, so it needs its own solid background rather than
 // the hero's old transparent-over-image treatment. ──
-function HomeNav() {
+function HomeNav({ yearEnd }: { yearEnd: boolean }) {
   const { openLogin } = useAuthModal();
   const { itemCount } = useCart();
   const cartBump = useCartBump();
@@ -112,18 +96,20 @@ function HomeNav() {
       className="sticky top-0 z-40 border-b border-white/10 backdrop-blur-md"
       style={{ background: "color-mix(in oklab, var(--forest) 94%, black)" }}
     >
+      {yearEnd && <YearEndGreeting />}
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3 lg:px-8">
         <Link
           to="/"
           aria-label="Moments Packaging Kenya — Home"
           className="flex shrink-0 items-center"
         >
-          <span className="relative inline-block">
+          <span className="relative inline-block rounded-lg bg-[#fffaed] px-1.5 py-1">
             <img
-              src={logoUrl}
+              data-moments-logo
+              src="/moments-wordmark.png"
               alt="Moments Packaging Kenya logo"
-              width={160}
-              height={40}
+              width={341}
+              height={120}
               className="h-9 w-auto sm:h-10 lg:h-11"
             />
             <SantaHat />
@@ -1464,6 +1450,8 @@ function AccountTypesCallout() {
 function HomePage() {
   const { isAuthenticated } = useAuth();
 
+  const yearEnd = useYearEnd();
+
   // Signed-in customers with usable order history get a personalized mix (reorder-due + global
   // reorder popularity); everyone else gets the click-popularity feed. Remounting via `key` when
   // auth state resolves re-triggers ProductRow's own fetch (its internal effect only runs once
@@ -1474,7 +1462,6 @@ function HomePage() {
 
   return (
     <>
-      <FirstVisitSplash />
       {/* The welcome offer and the insider email prompt used to be mounted here as well as in
           SiteLayout. Both now go through the single engagement gate in App.tsx — see
           components/engagement/EngagementPrompts.tsx. CookieConsent stays: this page does not use
@@ -1484,8 +1471,8 @@ function HomePage() {
       <div className="flex min-h-screen flex-col" style={{ background: "var(--background)" }}>
         <AddToHomeScreenPrompt />
         <main className="flex-1 pb-16 md:pb-0">
-          <HomeNav />
-          <ChristmasBar />
+          <HomeNav yearEnd={yearEnd} />
+          {!yearEnd && <ChristmasBar />}
           <Hero />
           <PromoCarousel />
           <CategoryRow />
