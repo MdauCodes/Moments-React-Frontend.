@@ -14,6 +14,8 @@ const slides = [
   ["Asante sana for 2026!", "Happy 2027 from all of us at Moments."],
 ];
 const last = slides.length - 1;
+// Keep client-side navigation quiet. A new document always gets the opening again.
+let completedInDocument = false;
 const key = "moments:2026-toast";
 const motion = "(prefers-reduced-motion: reduce)";
 
@@ -25,9 +27,9 @@ function readStatus() {
   }
 }
 
-function remember(status: "seen" | "dismissed") {
+function dismiss() {
   try {
-    sessionStorage.setItem(key, status);
+    sessionStorage.setItem(key, "dismissed");
   } catch {
     // Private browsing can disable storage. The controls still work on this page.
   }
@@ -60,7 +62,8 @@ export function YearEndGreeting() {
   const [dismissed, setDismissed] = useState(() => readStatus() === "dismissed");
   const [reduced, setReduced] = useState(() => window.matchMedia?.(motion).matches ?? false);
   const staticView = reduced || prefs.reduceMotion;
-  const [index, setIndex] = useState(() => (readStatus() === "seen" ? last : 0));
+  const [index, setIndex] = useState(() => (completedInDocument ? last : 0));
+  const [ready, setReady] = useState(() => !document.querySelector("#mpk-orb[data-opening]"));
   const [paused, setPaused] = useState(false);
   const current = staticView ? last : index;
   const done = current === last;
@@ -74,14 +77,22 @@ export function YearEndGreeting() {
   }, []);
 
   useEffect(() => {
-    if (dismissed || paused || staticView) return;
+    if (ready) return;
+    const start = () => setReady(true);
+    window.addEventListener("mpk:opening-done", start);
+    if (!document.querySelector("#mpk-orb[data-opening]")) start();
+    return () => window.removeEventListener("mpk:opening-done", start);
+  }, [ready]);
+
+  useEffect(() => {
+    if (!ready || dismissed || paused || staticView) return;
     if (done) {
-      remember("seen");
+      completedInDocument = true;
       return;
     }
     const id = window.setTimeout(() => setIndex(index + 1), index < 2 ? 2300 : 3200);
     return () => window.clearTimeout(id);
-  }, [index, dismissed, paused, staticView, done]);
+  }, [index, dismissed, paused, staticView, done, ready]);
 
   if (dismissed) return null;
   const Control = done ? RotateCcw : paused ? Play : Pause;
@@ -99,7 +110,7 @@ export function YearEndGreeting() {
               alt=""
               width="816"
               height="136"
-              fetchPriority="low"
+              fetchPriority="high"
               style={{ transform: `translateX(-${(current * 100) / slides.length}%)` }}
             />
           </span>
@@ -126,7 +137,7 @@ export function YearEndGreeting() {
           type="button"
           aria-label="Dismiss greeting"
           onClick={() => {
-            remember("dismissed");
+            dismiss();
             setDismissed(true);
           }}
         >

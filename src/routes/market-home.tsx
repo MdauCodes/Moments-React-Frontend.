@@ -135,6 +135,9 @@ function useProducts(fetcher: () => Promise<Product[]>, deps: unknown[] = []) {
 
 function MarketHeader() {
   const yearEnd = useYearEnd();
+  useEffect(() => {
+    window.dispatchEvent(new Event("mpk:home-ready"));
+  }, []);
   const { openLogin } = useAuthModal();
   const { isAuthenticated } = useAuth();
   const { itemCount } = useCart();

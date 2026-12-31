@@ -27,6 +27,7 @@ const button = (name: string) => screen.getByRole("button", { name });
 const message = () => document.querySelector(".year-toast__copy[data-active=true]")?.textContent;
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-31T08:00:00+03:00"));
   mockMotion(false);
@@ -47,6 +48,22 @@ describe("2026 thank-you", () => {
     tick(7 * 86400000);
     expect(message()).toBeUndefined();
     expect(greetingWindow(Date.parse("2027-12-31T10:00:00Z")).active).toBe(false);
+  });
+  it("replays after an earlier visit and keeps the first line until the logo lands", () => {
+    sessionStorage.setItem("moments:2026-toast", "seen");
+    const shell = document.createElement("div");
+    shell.id = "mpk-orb";
+    shell.dataset.opening = "";
+    document.body.append(shell);
+    render(<Shop />);
+    tick(6000);
+    expect(message()).toContain("How was");
+    shell.remove();
+    act(() => { window.dispatchEvent(new Event("mpk:opening-done")); });
+    tick(2299);
+    expect(message()).toContain("How was");
+    tick(1);
+    expect(message()).toContain("Ours was better");
   });
   it("can pause, resume, finish once, replay and dismiss across shop pages", () => {
     const first = render(<Shop />);

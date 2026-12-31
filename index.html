@@ -5,6 +5,7 @@
     <link rel="icon" type="image/png" href="/moments-wordmark.png" />
     <link rel="icon" type="image/svg+xml" sizes="any" href="/moments-tab.svg" />
     <link rel="manifest" href="/manifest.json" />
+    <link rel="preload" as="image" href="/moments-wordmark.png" />
     <link rel="apple-touch-icon" href="/favicon.png?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2D5A3D" />
@@ -120,7 +121,8 @@
       #mpk-wait { display: none; position: fixed; width: 1px; height: 1px; pointer-events: none; }
       #root:empty + #mpk-wait,
       #root:has(> script:only-child, .mpk-loading) + #mpk-wait,
-      .mpk-opening #root:has(> #seo-prerender[data-seo-path="/"]) + #mpk-wait { display: block; }
+      .mpk-opening #mpk-wait { display: block; }
+      #mpk-orb[data-opening] { pointer-events: auto; }
       #mpk-orb .turn-year {
         position: relative;
         width: fit-content;
@@ -257,14 +259,6 @@
           const boundary = now < midnight ? midnight : end;
           tick = setTimeout(updateYear, Math.min(1000, boundary - now));
         }
-        // Leave static fallback pages accessible even if the bundle fails.
-        if (location.pathname === "/" && Date.now() >= eve && Date.now() < end && !motion.matches) {
-          document.documentElement.classList.add("mpk-opening");
-          const reveal = () => document.documentElement.classList.remove("mpk-opening");
-          setTimeout(reveal, 2200);
-          window.addEventListener("pointerdown", reveal, { once: true });
-          window.addEventListener("keydown", reveal, { once: true });
-        }
         const colors = ["#ffcc57", "#ff6150", "#82f3a9", "#fff0ba"];
         const glass = ctx.createRadialGradient(-36, -49, 0, 0, 0, 97);
         glass.addColorStop(0, "#53925a");
@@ -355,6 +349,37 @@
         }
         const waiting = document.getElementById("mpk-wait");
         const reduced = () => motion.matches || document.documentElement.classList.contains("a11y-reduce-motion");
+        // On a full home visit, start at first paint and wait for the real header.
+        // Suspense and the SEO snapshot can both disappear before the logo mounts.
+        const opening = new AbortController();
+        let fallback, hold, skipped = false;
+        const release = () => {
+          clearTimeout(hold);
+          document.documentElement.classList.remove("mpk-opening");
+        };
+        function skip() {
+          skipped = true;
+          release();
+          if (!visible) finish();
+        }
+        if (location.pathname === "/" && !/^staff(?:-test)?\./.test(location.hostname) &&
+            Date.now() >= eve && Date.now() < end && !reduced()) {
+          shell.dataset.opening = "";
+          document.documentElement.classList.add("mpk-opening");
+          const once = { once: true, signal: opening.signal };
+          const firstPaint = new Promise(resolve => requestAnimationFrame(resolve));
+          window.addEventListener("mpk:home-ready", async () => {
+            const started = await firstPaint;
+            if (skipped) return;
+            // The reference has roughly 400 ms of orb before its 550 ms flight.
+            hold = setTimeout(release, Math.max(0, 400 - (performance.now() - started)));
+          }, once);
+          for (const name of ["pointerdown", "keydown", "wheel", "pagehide"]) {
+            window.addEventListener(name, skip, once);
+          }
+          // Keep the prerendered shop usable if JavaScript never boots.
+          fallback = setTimeout(skip, 12000);
+        }
         let flights = [];
         function stopFlight() {
           for (const animation of flights) animation.cancel();
@@ -366,9 +391,16 @@
           cancelAnimationFrame(frame);
           shell.style.display = "";
           canvas.width = canvas.height = 0;
+          if (shell.hasAttribute("data-opening")) {
+            clearTimeout(fallback);
+            opening.abort();
+            delete shell.dataset.opening;
+            window.dispatchEvent(new Event("mpk:opening-done"));
+          }
+          skipped = false;
         }
         function handoff() {
-          if (reduced() || !shell.animate || document.hidden) return finish();
+          if (skipped || reduced() || !shell.animate || document.hidden) return finish();
           // Align the full wordmark with the visible header logo, even when the greeting is dismissed.
           const target = [...document.querySelectorAll("[data-moments-logo]")]
             .map(el => el.getBoundingClientRect())
@@ -420,7 +452,8 @@
           refresh();
         }).observe(waiting);
         motion.addEventListener?.("change", () => {
-          if (!visible && flights.length) finish();
+          if (motion.matches && shell.hasAttribute("data-opening")) skip();
+          else if (!visible && flights.length) finish();
           else refresh();
         });
       })();
